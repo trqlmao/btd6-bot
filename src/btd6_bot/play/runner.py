@@ -1,4 +1,10 @@
-"""Play one match by running a strategy's steps."""
+"""Play one match by running a strategy's steps.
+
+The match is over when the game shows its victory or defeat screen
+(`game.menu()`), not when `gameWon` is set: that flag stays on through
+freeplay. Only a game without the menu reader is judged by the won and
+lost flags.
+"""
 
 import time
 
@@ -15,6 +21,10 @@ STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
 POLL_DELAY = 2.0  # seconds between looks at the match while waiting
 POPUP_DELAY = 0.3  # pause after each click that dismisses a popup
+PAUSE_LIMIT = 5 * 60  # the pause menu open this long: try the recovery, else the match is stuck
+ENDING_GRACE = 15  # seconds the won or lost flag may stand before the end screen is named
+END_SCREENS = {"VictoryUI": records.VICTORY, "DefeatUI": records.DEFEAT}  # game menu name -> result
+PAUSE_SCREEN = "PauseScreenUI"  # the escape menu inside a match
 
 
 class Runner:
@@ -25,8 +35,13 @@ class Runner:
     that `$farm` stands for, or None.
     """
 
-    def __init__(self, actions, game, strategy, spots, lists, farmed=None, probes=None):
-        """Prepare a match; spot lists are used in a fresh random order."""
+    def __init__(self, actions, game, strategy, spots, lists, farmed=None, probes=None, recover=None):
+        """Prepare a match; spot lists are used in a fresh random order.
+
+        `recover` is called when the match sits on the pause menu for
+        PAUSE_LIMIT seconds; it returns True once play goes on. Without it
+        such a match ends as stuck.
+        """
         self.actions = actions
         self.game = game
         self.strategy = strategy
@@ -40,6 +55,11 @@ class Runner:
         self.started = time.perf_counter()
         self.last_round, self.last_change = None, self.started
         self.stalls = 0  # stalls in a row, for the stuck watchdog
+        self.recover = recover
+        self.summary = None  # game.end_summary() read on the end screen, when it can be
+        self.progress = None  # what last showed the match moving: round, lives, cash while a round runs
+        self.paused_since = None  # when the pause menu was first seen open
+        self.ending_since = None  # when won or lost was first set without an end screen
 
     # -- steps ----------------------------------------------------------------
 
@@ -146,6 +166,77 @@ class Runner:
 
     # -- waiting --------------------------------------------------------------
 
+    def ended(self, state):
+        """Return the match result once the game shows an end screen, else None.
+
+        The end screen's summary is kept in `summary`. A game without the
+        menu reader is judged by its won and lost flags.
+        """
+        read = getattr(self.game, "menu", None)
+        if read is None:
+            if state is None:
+                return None
+            return records.VICTORY if state["won"] else records.DEFEAT if state["lost"] else None
+        menu = read()  # None while a scene changes: look again next time
+        result = END_SCREENS.get(menu["name"]) if menu else None
+        if result:
+            read_summary = getattr(self.game, "end_summary", None)
+            self.summary = read_summary() if read_summary else None
+        return result
+
+    def on_pause_menu(self):
+        """Return True while the game shows its pause menu."""
+        read = getattr(self.game, "menu", None)
+        menu = read() if read else None
+        return bool(menu) and menu["name"] == PAUSE_SCREEN
+
+    def moved(self, state):
+        """Return True when the match moved since the last look.
+
+        A new round is progress. Where the state says so, lives changing,
+        or cash changing while a round runs, is progress too: a long round
+        is not a stall.
+        """
+        running = state.get("round_running")
+        now = (state["round"], state.get("lives"), state["cash"] if running else None)
+        if now == self.progress:
+            return False
+        self.progress = now
+        return True
+
+    def ending(self, state):
+        """Return True while won or lost is set but the end screen is not named yet.
+
+        Clicks then would land on an end screen still animating in. In
+        freeplay won stays set with no end screen, so after ENDING_GRACE
+        the match is watched as usual again.
+        """
+        if getattr(self.game, "menu", None) is None or not (state["won"] or state["lost"]):
+            self.ending_since = None
+            return False
+        if self.ending_since is None:
+            self.ending_since = time.perf_counter()
+        return time.perf_counter() - self.ending_since < ENDING_GRACE
+
+    def paused(self):
+        """Handle the pause menu. Return None to keep watching, or STUCK when it stays open.
+
+        A paused match is not a stall: it is not clicked at and does not
+        count towards the stuck watchdog. Left open for PAUSE_LIMIT, the
+        recovery is asked to resume play.
+        """
+        now = time.perf_counter()
+        self.last_change = now
+        if self.paused_since is None:
+            self.paused_since = now
+            ui.detail("match paused from its menu")
+        if now - self.paused_since < PAUSE_LIMIT:
+            return None
+        self.paused_since = None
+        if self.recover and self.recover():
+            return None
+        return records.STUCK
+
     def popup_showing(self, state):
         """Return why the match looks paused by a popup, or None."""
         if screens.seen(self.probes, "level_up"):
@@ -165,14 +256,23 @@ class Runner:
         """
         while time.perf_counter() - self.started < GAME_TIMEOUT:
             state = self.game.state()
+            result = self.ended(state)
+            if result:
+                return result
             if state is not None:
-                if state["won"]:
-                    return records.VICTORY
-                if state["lost"]:
-                    return records.DEFEAT
                 if done(state):
                     return None
-                if state["round"] != self.last_round:
+                if self.ending(state):
+                    inputs.sleep(POLL_DELAY)
+                    continue
+                if state.get("paused") and self.on_pause_menu():
+                    result = self.paused()
+                    if result:
+                        return result
+                    inputs.sleep(POLL_DELAY)
+                    continue
+                self.paused_since = None
+                if self.moved(state):
                     self.last_round, self.last_change = state["round"], time.perf_counter()
                     self.stalls = 0
                 reason = self.popup_showing(state)

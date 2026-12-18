@@ -1,7 +1,7 @@
 """Running strategy steps against a fake game."""
 
 import pytest
-from conftest import SAFE, spot
+from conftest import SAFE, FakeGame, spot
 
 from btd6_bot.human import inputs
 from btd6_bot.play import runner, strategy
@@ -129,3 +129,93 @@ def test_remove_clicks_the_obstacle_then_confirms(play):
     run.spots = {**SPOTS, "rock": {"fx": 0.2, "fy": 0.2}, "ok": {"fx": 0.5, "fy": 0.6}}
     assert run.do({"do": "remove", "spot": "rock", "confirm": "ok"}) is None
     assert game.clicks[:2] == [run.spots["rock"], run.spots["ok"]]
+
+
+class MenuGame(FakeGame):
+    """A FakeGame that also names the menu on screen and the end screen's summary."""
+
+    def __init__(self, cash, **kwargs):
+        super().__init__(cash, **kwargs)
+        self.menu_name = None  # what menu() names: None in play
+        self.paused = False
+        self.screen_after = None  # state() calls after which the victory screen shows
+        self.summary = {"screen": "VictoryUI", "final_round": 39, "monkey_money": 120, "freeplay": False}
+
+    def state(self):
+        if self.screen_after is not None:
+            self.screen_after -= 1
+            if self.screen_after <= 0:
+                self.menu_name = "VictoryUI"
+        return {**super().state(), "lives": 100, "round_running": True, "paused": self.paused}
+
+    def menu(self):
+        return {"name": self.menu_name, "stack": [], "transitioning": False, "lock": 0, "in_game": True, "scene": None}
+
+    def end_summary(self):
+        return self.summary if self.menu_name in runner.END_SCREENS else None
+
+
+@pytest.fixture
+def menu_play(play, monkeypatch):
+    """Like `play`, on a MenuGame wired to `inputs`."""
+
+    def build(steps, recover=None):
+        run, fake = play(0, steps)
+        game = MenuGame(0)
+        for name in ("press", "click", "tap"):
+            monkeypatch.setattr(inputs, name, getattr(game, name))
+        run.game = run.actions.game = game
+        run.recover = recover
+        return run, game
+
+    return build
+
+
+def test_won_alone_does_not_end_the_match_but_the_victory_screen_does(menu_play):
+    run, game = menu_play([])
+    game.won = True  # stays set through freeplay
+    game.screen_after = 5
+    assert run.run() == "victory"
+    assert game.screen_after <= 0
+    assert run.summary["monkey_money"] == 120
+
+
+def test_the_defeat_screen_ends_the_match(menu_play):
+    run, game = menu_play([{"do": "wait", "round": 99}])
+    game.menu_name = "DefeatUI"
+    assert run.run() == "defeat"
+
+
+def test_the_pause_menu_is_not_a_stall(menu_play, monkeypatch):
+    monkeypatch.setattr(runner, "STALL_SECONDS", -1)
+    run, game = menu_play([])
+    game.paused, game.menu_name = True, runner.PAUSE_SCREEN
+    game.screen_after = 6  # then the victory screen replaces the pause menu
+    assert run.run() == "victory"
+    assert run.stalls == 0 and game.clicks == []
+
+
+def test_a_pause_menu_left_open_tries_the_recovery(menu_play, monkeypatch):
+    monkeypatch.setattr(runner, "PAUSE_LIMIT", -1)
+    resumed = []
+    run, game = menu_play([], recover=lambda: resumed.append(True) or False)
+    game.paused, game.menu_name = True, runner.PAUSE_SCREEN
+    assert run.run() == "stuck"
+    assert resumed == [True] and game.clicks == []
+
+
+def test_a_running_round_whose_cash_moves_is_not_stalled(menu_play, monkeypatch):
+    monkeypatch.setattr(runner, "STALL_SECONDS", 0.5)
+    run, game = menu_play([])
+    ticks = iter(range(1000))
+    monkeypatch.setattr(runner.time, "perf_counter", lambda: next(ticks) * 0.3)
+    original = game.state
+
+    def earning():
+        game.cash += 5
+        return original()
+
+    game.state = earning
+    game.screen_after = 8
+    assert run.run() == "victory"
+    assert game.clicks == []
