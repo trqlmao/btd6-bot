@@ -1,0 +1,44 @@
+import pytest
+
+from btd6_farm import towers
+
+
+def test_normalize_names_aliases_and_raw_hotkeys():
+    assert towers.normalize(" Druid ") == "druid"
+    assert towers.normalize("boat") == "buccaneer"
+    assert towers.normalize("p") == "p"
+    with pytest.raises(ValueError, match="unknown tower"):
+        towers.normalize("nonsense")
+
+
+def test_key_lookup_both_ways():
+    assert towers.key("ace") == "v"
+    assert towers.key("p") == "p"
+    assert towers.name_for_key("g") == "druid"
+    assert towers.name_for_key("p") == "p"
+
+
+@pytest.mark.parametrize("upgrades", ["0-0-0", "2-0-5", "0-3-2", "5-2-0"])
+def test_legal_upgrades(upgrades):
+    assert towers.upgrade_problem(upgrades) is None
+
+
+@pytest.mark.parametrize("upgrades", ["205", "2-0-6", "1-1-1", "3-3-0", "5-0-3"])
+def test_illegal_upgrades(upgrades):
+    assert towers.upgrade_problem(upgrades)
+
+
+def test_plan_round_trip():
+    plan = towers.parse_plan("druid:2-0-5, boat:0-2-4 ace")
+    assert plan == [
+        {"tower": "druid", "upgrades": "2-0-5"},
+        {"tower": "buccaneer", "upgrades": "0-2-4"},
+        {"tower": "ace", "upgrades": "0-0-0"},
+    ]
+    assert towers.parse_plan(towers.format_plan(plan)) == plan
+
+
+@pytest.mark.parametrize("text", ["", "druid:9-9-9", "nonsense:2-0-5"])
+def test_bad_plans(text):
+    with pytest.raises(ValueError):
+        towers.parse_plan(text)
