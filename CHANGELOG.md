@@ -52,6 +52,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Menu navigation is checked by memory: every click waits for the screen,
+  map page or pick it should bring, a click that did nothing is retried
+  once, and the bot finds its own way home from the map, difficulty, mode,
+  pause, victory and defeat screens. Timed clicks remain only when the menu
+  reader fails.
+- `overwrite_saves` setting, off by default: a save on the strategy's map
+  of another difficulty or mode is not replaced without asking you.
+- Placements and upgrades are confirmed by the game's tower list and
+  upgrade panel; blocked spots are skipped before a click.
+- A match ends on the victory or defeat screen, not the won flag, which
+  stays on in freeplay. The pause menu no longer counts as a stall. The
+  history records the end screen's monkey money, final round and freeplay.
+- Account pages for saved games, progress, lifetime statistics and events;
+  a medal details table; a game screen row in the status panel.
+- Read-only MCP tools: `game_screen`, `saved_games`, `account_progress`,
+  `lifetime_stats`, `events`, `medal_details`, `match_towers`.
 - `sound` setting (menu 7): off makes the bot silent.
 - Menu clicks head for the next button while the screen changes, and
   menu waits are shorter.
