@@ -1,9 +1,115 @@
-"""Readers of the player's account: profile, tower XP, heroes, medals, knowledge, keys."""
+"""Readers of the player's account: profile, tower XP, heroes, medals, knowledge, keys.
+
+Also saves, progression, lifetime stats, event info and audio settings.
+Everything here only reads; nothing claims a reward or changes a setting.
+"""
 
 import array
+import datetime
+import struct
+import time
 
 from ...rules import towers
-from ..process import ARRAY_ITEMS, or_none
+from ..process import ARRAY_ITEMS, UNREADABLE, or_none
+
+# Knowledge is read again after this long, so points spent mid-session show up.
+KNOWLEDGE_TTL = 600.0  # seconds
+
+# .NET DateTime: ticks of 100 ns since 0001-01-01; the top 2 bits hold the Kind.
+TICKS_PER_SECOND = 10_000_000
+TICKS_MASK = (1 << 62) - 1
+DOTNET_EPOCH = datetime.datetime(1, 1, 1, tzinfo=datetime.UTC)
+
+# Profile progression held in KonFuze numbers, by the name the bot uses.
+PROGRESS_NUMBERS = {
+    "veteran_xp": "veteranXp",
+    "veteran_rank": "veteranRank",
+    "knowledge_points": "knowledgePoints",
+    "trophies": "trophies",
+    "lifetime_trophies": "lifetimeTrophies",
+}
+
+# Profile HashSet<string> fields of unlocks, by the name the bot uses.
+PROGRESS_SETS = {
+    "unlocked_towers": "unlockedTowers",
+    "paragons_purchased": "paragonUpgradesPurchased",
+    "tower_skins": "unlockedTowerSkins",
+}
+
+# Lifetime counters in profile.analyticsKonFuze, all KonFuze.
+STAT_COUNTERS = (
+    "gamesPlayed",
+    "bloonsPopped",
+    "moabsPopped",
+    "bfbsPopped",
+    "zomgsPopped",
+    "ddtsPopped",
+    "badsPopped",
+    "camosPopped",
+    "ceramicsPopped",
+    "leadPopped",
+    "totalTowersPlaced",
+    "totalTowersSold",
+    "totalUpgradesPurchased",
+    "totalAbilitiesActivated",
+    "totalPowersActivated",
+    "monkeyMoneyEarned",
+    "cashEarned",
+    "instaMonkeysUsed",
+    "bloonsLeaked",
+)
+
+# Plain int32 counters on the profile itself.
+PROFILE_COUNTERS = ("completedGame", "highestSeenRound")
+
+# Collection event amounts, all KonFuze, by the name the bot uses.
+COLLECTION_AMOUNTS = {
+    "collected": "amountCollected",
+    "rewarded_for": "amountRewardedFor",
+    "last_seen": "amountLastSeen",
+}
+
+# Audio channels: audioSettings.bools holds "<channel>Muted" for each muted one,
+# and audioSettings.floats maps "<channel>Modifier" to its volume.
+AUDIO_CHANNELS = ("fx", "music", "heroVO", "petSounds")
+MUTED_SUFFIX = "Muted"
+VOLUME_SUFFIX = "Modifier"
+
+
+def ticks_to_datetime(ticks):
+    """Return a .NET DateTime's raw 64-bit value as an aware UTC datetime, or None.
+
+    The low 62 bits count 100 ns ticks from 0001-01-01; the top 2 hold the
+    Kind (unspecified, UTC or local), which is ignored. 0 means unset.
+    """
+    if ticks is None:
+        return None
+    ticks &= TICKS_MASK
+    if not ticks:
+        return None
+    try:
+        return DOTNET_EPOCH + datetime.timedelta(microseconds=ticks // 10)
+    except OverflowError:
+        return None  # past year 9999: not a real date
+
+
+def inline_float(raw):
+    """Return the float kept inline in a dictionary value slot read as a u64."""
+    return struct.unpack("<f", struct.pack("<Q", raw)[:4])[0]
+
+
+def readable(read, *args):
+    """Return `read(*args)`, or None if memory does not read cleanly."""
+    try:
+        return read(*args)
+    except UNREADABLE:
+        return None
+
+
+def whole(number):
+    """Return `number` as an int, or None if it is None."""
+    return None if number is None else int(number)
+
 
 # Fields of each knowledge effect, by the class that holds them: (key, field, type).
 EFFECTS = {
@@ -108,11 +214,30 @@ class AccountReader:
         selected = process.string(process.follow(profile, "primaryHero"))
         return {"owned": owned, "prices": prices, "selected": selected} if prices else None
 
-    @or_none
     def medals(self):
         """Return {map: {difficulty: {mode: times completed}}} from the profile, or None.
 
-        Only maps the player has opened are in the profile.
+        Only maps the player has opened are in the profile. A mode whose
+        count does not read is left out, never counted as 0.
+        """
+        details = self.medal_details()
+        if details is None:
+            return None
+        return {
+            name: {
+                difficulty: {mode: info["times"] for mode, info in modes.items() if info["times"] is not None}
+                for difficulty, modes in record.items()
+            }
+            for name, record in details.items()
+        }
+
+    @or_none
+    def medal_details(self):
+        """Return {map: {difficulty: {mode: {"times", "best_round", "no_save"}}}}, or None.
+
+        `times` is how often the mode was won, `best_round` the best round
+        reached, `no_save` whether it was won without loading a save. A
+        field that does not read is None.
         """
         process = self.process
         result = {}
@@ -122,7 +247,11 @@ class AccountReader:
                 modes = record.setdefault(difficulty, {})
                 for mode, mode_info in process.dictionary(process.follow(detail, "modes")):
                     if mode_info:
-                        modes[mode] = process.i32(process.field(mode_info, "timesCompleted")) or 0
+                        modes[mode] = {
+                            "times": process.i32(process.field(mode_info, "timesCompleted")),
+                            "best_round": process.i32(process.field(mode_info, "bestRound")),
+                            "no_save": process.boolean(process.field(mode_info, "completedWithoutLoadingSave")),
+                        }
         return result or None
 
     @or_none
@@ -159,7 +288,8 @@ class AccountReader:
 
         Each is {"name", "progress", "goal", "claimed", "coop", "hidden",
         "loot"}; `loot` is the game's reward text, such as
-        "MonkeyMoney:250#InstaMonkey:BombShooter,000".
+        "MonkeyMoney:250#InstaMonkey:BombShooter,000". A field that does not
+        read is None, not 0 or False.
         """
         process = self.process
         manager = process.follow(self._game(), "achievementManager")
@@ -168,12 +298,12 @@ class AccountReader:
             model = process.u64(process.field(item, "achievementModel"))
             found.append({
                 "name": (process.string_field(model, "type") or "").removeprefix("Achievement"),
-                "progress": process.unpack(process.field(item, "currentProgress"), "<f") or 0.0,
-                "goal": process.i32(process.field(model, "achievementGoal")) or 0,
-                "claimed": bool(process.boolean(process.field(item, "claimed"))),
-                "coop": bool(process.boolean(process.field(model, "isCoop"))),
-                "hidden": bool(process.boolean(process.field(model, "hidden"))),
-                "loot": process.string_field(model, "loot") or "",
+                "progress": process.unpack(process.field(item, "currentProgress"), "<f"),
+                "goal": process.i32(process.field(model, "achievementGoal")),
+                "claimed": process.boolean(process.field(item, "claimed")),
+                "coop": process.boolean(process.field(model, "isCoop")),
+                "hidden": process.boolean(process.field(model, "hidden")),
+                "loot": process.string_field(model, "loot"),
             })  # fmt: skip
         return found or None
 
@@ -214,10 +344,13 @@ class AccountReader:
         The answer is {"enabled", "owned", "disabled", "effects"}: effects
         are dicts as knowledge.py describes, for owned and enabled
         knowledge only. Effects of other kinds are listed by kind alone.
-        Read once per game launch; knowledge does not change mid-session.
+        Kept for KNOWLEDGE_TTL seconds, so points spent mid-session are seen
+        by the next match.
         """
-        if self._knowledge is None:
+        now = time.monotonic()
+        if self._knowledge is None or now - getattr(self, "_knowledge_at", now) >= KNOWLEDGE_TTL:
             self._knowledge = self._read_knowledge()
+            self._knowledge_at = now
         return self._knowledge
 
     @or_none
@@ -249,3 +382,129 @@ class AccountReader:
             else:
                 effect[key] = process.unpack(address, kind_of)
         return effect
+
+    # -- saves, progress, stats, events, audio --------------------------------
+
+    @or_none
+    def saved_games(self):
+        """Return the unfinished games kept in the profile, or None if unreadable.
+
+        Each is {"key", "map", "difficulty", "mode", "round", "won",
+        "health", "version"}. `key` is the profile's save slot; it is
+        usually the map id but not always ("DC" holds FourCircles), so use
+        `map`. `won` means the save was kept after a win, into freeplay.
+        """
+        process = self.process
+        found = []
+        for key, save in process.dictionary(process.follow(self.profile(), "savedMaps")):
+            if not save:
+                continue
+            found.append({
+                "key": key,
+                "map": process.string_field(save, "mapName"),
+                "difficulty": process.string_field(save, "mapDifficulty"),
+                "mode": process.string_field(save, "modeName"),
+                "round": process.i32(process.field(save, "round")),
+                "won": process.boolean(process.field(save, "matchWon")),
+                "health": process.unpack(process.field(save, "health"), "<f"),
+                "version": process.string_field(save, "gameVersion"),
+            })  # fmt: skip
+        return found
+
+    def has_save(self, map_id):
+        """Return whether the profile holds a save on map `map_id`, or None if unreadable.
+
+        Picking a map that has one brings up the "Overwrite save?" popup,
+        whatever its difficulty and mode.
+        """
+        saves = self.saved_games()
+        if saves is None:
+            return None
+        return any(save["map"] == map_id for save in saves)
+
+    @or_none
+    def progress(self):
+        """Return account progression beyond rank and monkey money, or None.
+
+        {"veteran_xp", "veteran_rank", "knowledge_points", "trophies",
+        "lifetime_trophies"} are numbers, None where unreadable;
+        "unlock_progress" maps a tower still being unlocked to its XP;
+        "unlocked_towers", "paragons_purchased" and "tower_skins" are sets
+        (None if unreadable); "primary_hero" and "secondary_hero" are hero
+        ids or None.
+        """
+        process, profile = self.process, self.profile()
+        found = {key: whole(readable(process.konfuze, profile, field)) for key, field in PROGRESS_NUMBERS.items()}
+        found["unlock_progress"] = {
+            name: int(process.f64(process.field(value, "honey")))
+            for name, value in process.dictionary(process.follow(profile, "towerUnlockProgresses"))
+            if value
+        }
+        for key, field in PROGRESS_SETS.items():
+            found[key] = readable(process.hashset, process.follow(profile, field))
+        for key, field in (("primary_hero", "primaryHero"), ("secondary_hero", "secondaryHero")):
+            found[key] = process.string(process.follow(profile, field))
+        return found
+
+    @or_none
+    def stats(self):
+        """Return lifetime counters, by the game's field names, or None if unreadable.
+
+        Holds the analytics counters in STAT_COUNTERS (gamesPlayed,
+        bloonsPopped, cashEarned...) and the profile's completedGame and
+        highestSeenRound. A counter that does not read is None.
+        """
+        process, profile = self.process, self.profile()
+        analytics = process.follow(profile, "analyticsKonFuze")
+        found = {name: whole(readable(process.konfuze, analytics, name)) for name in STAT_COUNTERS}
+        for name in PROFILE_COUNTERS:
+            found[name] = readable(lambda field: process.i32(process.field(profile, field)), name)
+        return found
+
+    @or_none
+    def events(self):
+        """Return event info from the profile, read only, or None if unreadable.
+
+        {"collection": {event id: {"collected", "rewarded_for",
+        "last_seen"}}, "daily_reward": {"index", "next"}, "bosses",
+        "quests"}. `next` is when the next daily reward is due, as a UTC
+        datetime, or None. `bosses` and `quests` are only the number of
+        entries kept, or None.
+        """
+        process, profile = self.process, self.profile()
+        collection = {}
+        for event, data in process.dictionary(process.follow(profile, "collectionEventData")):
+            if data:
+                collection[event] = {
+                    key: whole(readable(process.konfuze, data, field)) for key, field in COLLECTION_AMOUNTS.items()
+                }
+        ticks = process.unpack(process.field(profile, "nextDailyRewardDateTime"), "<Q")
+        bosses, quests = (process.follow(profile, field) for field in ("bossesEventData", "questsSaveData"))
+        return {
+            "collection": collection,
+            "daily_reward": {
+                "index": process.i32(process.field(profile, "dailyRewardIndex")),
+                "next": ticks_to_datetime(ticks),
+            },
+            "bosses": len(process.items(bosses)) if bosses else None,
+            "quests": len(process.items(quests)) if quests else None,
+        }
+
+    @or_none
+    def audio(self):
+        """Return {"muted": {channel: bool}, "volume": {channel: float}}, or None.
+
+        Channels are those in AUDIO_CHANNELS. A volume missing from the
+        profile is None.
+        """
+        process = self.process
+        settings = process.follow(self.profile(), "audioSettings")
+        flags = process.hashset(process.follow(settings, "bools"))
+        volumes = {
+            name.removesuffix(VOLUME_SUFFIX): inline_float(raw)
+            for name, raw in process.dictionary(process.follow(settings, "floats"))
+        }
+        return {
+            "muted": {channel: channel + MUTED_SUFFIX in flags for channel in AUDIO_CHANNELS},
+            "volume": {channel: volumes.get(channel) for channel in AUDIO_CHANNELS},
+        }
