@@ -21,7 +21,8 @@ STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
 POLL_DELAY = 2.0  # seconds between looks at the match while waiting
 POPUP_DELAY = 0.3  # pause after each click that dismisses a popup
-PAUSE_LIMIT = 5 * 60  # the pause menu open this long: try the recovery, else the match is stuck
+PAUSE_LIMIT = 5 * 60  # the pause menu open this long: close it once, and if it is back the match is stuck
+RESUME_KEY = "esc"  # closes the pause menu
 ENDING_GRACE = 15  # seconds the won or lost flag may stand before the end screen is named
 END_SCREENS = {"VictoryUI": records.VICTORY, "DefeatUI": records.DEFEAT}  # game menu name -> result
 PAUSE_SCREEN = "PauseScreenUI"  # the escape menu inside a match
@@ -35,13 +36,8 @@ class Runner:
     that `$farm` stands for, or None.
     """
 
-    def __init__(self, actions, game, strategy, spots, lists, farmed=None, probes=None, recover=None):
-        """Prepare a match; spot lists are used in a fresh random order.
-
-        `recover` is called when the match sits on the pause menu for
-        PAUSE_LIMIT seconds; it returns True once play goes on. Without it
-        such a match ends as stuck.
-        """
+    def __init__(self, actions, game, strategy, spots, lists, farmed=None, probes=None):
+        """Prepare a match; spot lists are used in a fresh random order."""
         self.actions = actions
         self.game = game
         self.strategy = strategy
@@ -55,7 +51,7 @@ class Runner:
         self.started = time.perf_counter()
         self.last_round, self.last_change = None, self.started
         self.stalls = 0  # stalls in a row, for the stuck watchdog
-        self.recover = recover
+        self.resumed = False  # the pause menu was closed once already
         self.summary = None  # game.end_summary() read on the end screen, when it can be
         self.progress = None  # what last showed the match moving: round, lives, cash while a round runs
         self.paused_since = None  # when the pause menu was first seen open
@@ -222,8 +218,9 @@ class Runner:
         """Handle the pause menu. Return None to keep watching, or STUCK when it stays open.
 
         A paused match is not a stall: it is not clicked at and does not
-        count towards the stuck watchdog. Left open for PAUSE_LIMIT, the
-        recovery is asked to resume play.
+        count towards the stuck watchdog. Left open for PAUSE_LIMIT, it is
+        closed once (the user may have stepped away); open that long again,
+        the match is stuck and the session stops.
         """
         now = time.perf_counter()
         self.last_change = now
@@ -233,9 +230,12 @@ class Runner:
         if now - self.paused_since < PAUSE_LIMIT:
             return None
         self.paused_since = None
-        if self.recover and self.recover():
-            return None
-        return records.STUCK
+        if self.resumed:
+            return records.STUCK
+        self.resumed = True
+        inputs.call_user("the match has been paused for a while: resuming")
+        inputs.press(RESUME_KEY)
+        return None
 
     def popup_showing(self, state):
         """Return why the match looks paused by a popup, or None."""

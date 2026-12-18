@@ -159,13 +159,12 @@ class MenuGame(FakeGame):
 def menu_play(play, monkeypatch):
     """Like `play`, on a MenuGame wired to `inputs`."""
 
-    def build(steps, recover=None):
+    def build(steps):
         run, fake = play(0, steps)
         game = MenuGame(0)
         for name in ("press", "click", "tap"):
             monkeypatch.setattr(inputs, name, getattr(game, name))
         run.game = run.actions.game = game
-        run.recover = recover
         return run, game
 
     return build
@@ -195,13 +194,12 @@ def test_the_pause_menu_is_not_a_stall(menu_play, monkeypatch):
     assert run.stalls == 0 and game.clicks == []
 
 
-def test_a_pause_menu_left_open_tries_the_recovery(menu_play, monkeypatch):
+def test_a_pause_menu_left_open_is_closed_once_then_the_match_is_stuck(menu_play, monkeypatch):
     monkeypatch.setattr(runner, "PAUSE_LIMIT", -1)
-    resumed = []
-    run, game = menu_play([], recover=lambda: resumed.append(True) or False)
+    run, game = menu_play([])
     game.paused, game.menu_name = True, runner.PAUSE_SCREEN
     assert run.run() == "stuck"
-    assert resumed == [True] and game.clicks == []
+    assert game.keys == [runner.RESUME_KEY] and game.clicks == []
 
 
 def test_a_running_round_whose_cash_moves_is_not_stalled(menu_play, monkeypatch):
