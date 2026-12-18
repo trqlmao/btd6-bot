@@ -18,7 +18,7 @@ import time
 
 from rich.markup import escape
 
-from . import calibrate, inputs, maps, mcp_server, pages, progress, screens, settings, strategy, towers, ui
+from . import calibrate, inputs, maps, mcp_server, pages, progress, recorder, screens, settings, strategy, towers, ui
 from .control import ControlError, Controller
 
 
@@ -228,6 +228,22 @@ def record_screens(cfg):
             ui.ok("Saved.")
 
 
+def record_strategy(controller):
+    """Ask for a name, then record the match the user plays as a strategy."""
+    ui.heading("Strategy recorder")
+    ui.say("Open the match to record, before its first round, then come back here.")
+    ui.say("Play it as usual: tower hotkeys, clicks and the upgrade keys are recorded")
+    ui.say("when your cash shows they went through. Nothing is sent to the game.")
+    key = ui.ask("Strategy name", "my-strategy", lambda a: None if a.replace("-", "").replace("_", "").isalnum()
+                 else "letters, digits, - and _ only")  # fmt: skip
+    try:
+        path = recorder.record(controller.attach(), controller.cfg, key)
+    except (ControlError, RuntimeError, strategy.Invalid) as problem:
+        ui.error(str(problem))
+        return
+    ui.ok(f"Saved {path}. Pick it under Strategy (menu 4), or use it in a medal run.")
+
+
 # -- commands -----------------------------------------------------------------
 
 
@@ -316,6 +332,7 @@ IDLE_MENU = [
     "Record",
     ("5", "Positions (be inside a match)"),
     ("6", "Screen probes"),
+    ("r", "Strategy recorder: play a match yourself, get a strategy"),
     "Look",
     ("8", "Statistics"),
     ("9", "Account: heroes, medals, achievements, instas, powers"),
@@ -366,7 +383,11 @@ def menu(controller):
         if choice == "q":
             controller.stop()
             return
-        if choice in ("1", "m"):
+        if choice == "r":
+            ui.clear()
+            record_strategy(controller)
+            ui.back()
+        elif choice in ("1", "m"):
             ui.clear()
             if not start(controller, medals=choice == "m"):
                 ui.back()  # keep the reason on screen
