@@ -1,0 +1,38 @@
+# btd6-farm
+
+> A Windows bot that farms tower XP in Bloons TD 6 by looping Monkey Meadow on
+> Deflation. Python; real mouse and keyboard input plus a read-only game memory
+> reader.
+
+The repository is private for now, so these links need access to resolve.
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/README.md): Overview, install, quickstart, configuration.
+- [CLAUDE.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CLAUDE.md): AI guide — mental model, patterns, pitfalls.
+- [CONTRIBUTING.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CONTRIBUTING.md): PR workflow, commit policy.
+- [DISCLAIMER.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/DISCLAIMER.md): Unofficial status and account risk.
+- [SECURITY.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/SECURITY.md): Vulnerability reporting.
+- [CHANGELOG.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CHANGELOG.md): Released + unreleased changes.
+
+## Core source
+
+- [cli.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/cli.py): Entry point; interactive menu and the run/calibrate/config commands.
+- [bot.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/bot.py): Buying logic, one-match flow, session and daily limits.
+- [inputs.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/inputs.py): Mouse and keyboard motion, focus guard, tab-in alert, idle cursor behaviour.
+- [mem.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mem.py): Read-only process memory reader; IL2CPP classes and fields by name; Game.state().
+- [layout.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/layout.py): Menu button positions and the randomised menu route.
+- [window.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/window.py): Game window rect, focus, point conversion and scatter.
+- [settings.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/settings.py): Config defaults, load/save/migrate, run history.
+- [towers.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/towers.py): Tower names, hotkeys, upgrade notation, plan parsing.
+- [calibrate.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/calibrate.py): Recording map positions with F8/F9.
+- [ui.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/ui.py): Coloured output and prompts.
+
+## Tests
+
+- [test_bot.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_bot.py): Buying logic against a fake game; the pattern for new bot tests.
+- [conftest.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/conftest.py): Isolated settings folder and a fake game window.
+
+## Optional
+
+- [Issues](https://github.com/trqlmao/btd6-farm/issues)
