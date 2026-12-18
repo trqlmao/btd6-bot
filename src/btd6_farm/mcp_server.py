@@ -48,6 +48,19 @@ def allowed_key(key):
     return len(key) == 1 or key in ALLOWED_KEYS
 
 
+def achievement_view(achievements):
+    """Return solo achievement progress in plain data, with readable rewards."""
+    summary = progress.achievement_summary(achievements)
+
+    def item(entry):
+        return {"name": entry["name"], "progress": entry["progress"], "goal": entry["goal"],
+                "reward": progress.parse_loot(entry["loot"])}  # fmt: skip
+
+    return {"solo": summary["solo"], "claimed": summary["claimed"],
+            "ready_to_claim": [item(e) for e in summary["ready"]],
+            "nearest": [item(e) for e in summary["closest"][:15]]}  # fmt: skip
+
+
 def build(controller):
     """Return an MCP server whose tools act on `controller`."""
     from mcp.server.mcpserver import Image, MCPServer
@@ -181,7 +194,7 @@ def build(controller):
 
     @tool
     def account() -> dict:
-        """Return monkey money, rank, game settings, heroes owned and missing, medals, and monkey knowledge."""
+        """Return money, rank, settings, heroes, medals, achievements, insta monkeys, powers and knowledge."""
         game = controller.attach()
         info = game.knowledge() or {}
         effects = [{**effect, "does": knowledge.describe(effect)} for effect in knowledge.active(info)]
@@ -198,6 +211,10 @@ def build(controller):
                 **{k: v for k, v in medals.items() if k != "closest"},
                 "closest": [{"map": m, "earned": e, "missing": x} for m, e, x in medals["closest"][:10]],
             },
+            "insta_monkeys": game.insta_monkeys(),
+            "insta_goals_left": progress.insta_goals_left(controller.cfg.get("insta_goals"), game.insta_monkeys()),
+            "powers": game.powers(),
+            "achievements": achievement_view(game.achievements()),
             "knowledge_enabled": info.get("enabled"),
             "knowledge_owned": info.get("owned", []),
             "knowledge_disabled": info.get("disabled", []),

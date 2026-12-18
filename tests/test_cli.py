@@ -42,26 +42,14 @@ def test_unknown_commands_are_rejected():
         cli.main(["dance"])
 
 
-def test_statistics_and_account_are_pages_that_wait_for_enter(monkeypatch, capsys):
-    """Each page is cleared to, then held until Enter, before the menu comes back."""
-    answers = iter(["8", "", "9", "", "q"])
+def test_statistics_is_a_page_and_account_opens_its_own_menu(monkeypatch, capsys):
+    """Statistics is cleared to and held until Enter; the account has its own menu."""
+    answers = iter(["8", "", "9", "q"])
     events = []
     monkeypatch.setattr(cli.ui.console, "input", lambda prompt="": events.append("input") or next(answers))
     monkeypatch.setattr(cli.ui, "clear", lambda: events.append("clear"))
-    monkeypatch.setattr(cli, "show_account", lambda controller: events.append("account"))
-    controller = cli.Controller(settings.load())
-    cli.menu(controller)
+    monkeypatch.setattr(cli.pages, "account_menu", lambda controller: events.append("account"))
+    cli.menu(cli.Controller(settings.load()))
     assert "Statistics" in capsys.readouterr().out
-    assert events == [
-        "clear",
-        "input",
-        "clear",
-        "input",
-        "clear",
-        "input",
-        "clear",
-        "account",
-        "input",
-        "clear",
-        "input",
-    ]
+    expected = ["clear", "input", "clear", "input", "clear", "input", "clear", "account", "clear", "input"]
+    assert events == expected

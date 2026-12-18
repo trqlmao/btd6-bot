@@ -12,6 +12,8 @@ not counted.
 
 import re
 
+from . import towers
+
 # Single-player modes that give a medal, by the game's own names. CHIMPS is "Clicks".
 MEDAL_MODES = {
     "Easy": ["Standard", "PrimaryOnly", "Deflation"],
@@ -112,3 +114,104 @@ def medal_summary(medals):
         "possible": len(rows) * MEDALS_PER_MAP,
         "closest": unfinished,
     }
+
+
+# -- achievements -----------------------------------------------------------------
+
+
+def parse_loot(text):
+    """Turn the game's reward text into short readable parts.
+
+    "MonkeyMoney:250#InstaMonkey:BombShooter,000#Power:MoabMine,3" becomes
+    ["250 MM", "Bomb Shooter 0-0-0 insta", "3 Moab Mine"].
+    """
+    parts = []
+    for item in filter(None, (text or "").split("#")):
+        kind, _, value = item.partition(":")
+        name, _, extra = value.strip().partition(",")
+        if kind == "MonkeyMoney":
+            parts.append(f"{int(name):,} MM" if name.isdigit() else item)
+        elif kind == "InstaMonkey":
+            tiers = "-".join(extra.strip()) if extra.strip().isdigit() else extra.strip()
+            parts.append(f"{shown(name.strip())} {tiers} insta")
+        elif kind == "Power":
+            parts.append(f"{extra.strip() or 1} {shown(name.strip())}")
+        elif kind == "KnowledgePoints":
+            parts.append(f"{name} knowledge point" + ("s" if name != "1" else ""))
+        else:
+            parts.append(shown(kind or item))
+    return parts
+
+
+def achievement_summary(achievements):
+    """Return solo achievement progress: totals, ready to claim, and closest to done.
+
+    Co-op achievements are left out. The answer is {"solo", "claimed",
+    "ready", "closest"}: ready lists achievements done but not claimed,
+    and closest lists unfinished ones, nearest to their goal first.
+    """
+    solo = [a for a in achievements or [] if not a["coop"]]
+    open_ = [a for a in solo if not a["claimed"]]
+    ready = [a for a in open_ if a["goal"] and a["progress"] >= a["goal"]]
+    unfinished = [a for a in open_ if a not in ready]
+    closest = sorted(unfinished, key=lambda a: -(a["progress"] / a["goal"]) if a["goal"] else 0)
+    return {"solo": len(solo), "claimed": len(solo) - len(open_), "ready": ready, "closest": closest}
+
+
+# -- insta monkeys and powers ------------------------------------------------------
+
+
+def insta_total(instas, tower=None):
+    """Return how many insta monkeys are owned, of one tower id or of all."""
+    if not instas:
+        return 0
+    chosen = [instas.get(tower, {})] if tower else instas.values()
+    return sum(sum(owned.values()) for owned in chosen)
+
+
+def parse_insta_goals(text, game_id):
+    """Parse 'total:200 druid:10' into {"total": 200, "druid": 10}; '-' is none.
+
+    `game_id` turns a typed tower name into its catalogue name, raising
+    ValueError for an unknown one.
+    """
+    goals = {}
+    for entry in text.replace(",", " ").split():
+        if entry == "-":
+            continue
+        name, _, count = entry.partition(":")
+        if not count.isdigit():
+            raise ValueError(f"{entry}: write total:count or tower:count, e.g. total:200 druid:10")
+        goals["total" if name.lower() == "total" else game_id(name)] = int(count)
+    return goals
+
+
+def insta_goals_left(goals, instas):
+    """Return {goal: missing count} of insta goals not reached yet.
+
+    `goals` maps "total" or a tower id to a count, e.g. {"total": 200,
+    "Druid": 10}.
+    """
+    left = {}
+    for key, wanted in (goals or {}).items():
+        have = insta_total(instas, None if key == "total" else towers.GAME_IDS.get(key, key))
+        if have < wanted:
+            left[key] = wanted - have
+    return left
+
+
+# Short mode names, for listing many missing medals on one line.
+SHORT_MODES = {
+    "Standard": "Std", "Primary Only": "Primary", "Deflation": "Deflation", "Military Only": "Military",
+    "Apopalypse": "Apop", "Reverse": "Reverse", "Magic Only": "Magic", "Double HP MOABs": "DHP",
+    "Half Cash": "Half", "Alternate Bloons Rounds": "ABR", "Impoppable": "Imp", "CHIMPS": "CHIMPS",
+}  # fmt: skip
+
+
+def compact_missing(missing):
+    """Shorten ['Hard Magic Only', 'Hard CHIMPS'] to 'Hard: Magic, CHIMPS'."""
+    groups = {}
+    for medal in missing:
+        difficulty, _, mode = medal.partition(" ")
+        groups.setdefault(difficulty, []).append(SHORT_MODES.get(mode, mode))
+    return "  ".join(f"{difficulty}: {', '.join(modes)}" for difficulty, modes in groups.items())

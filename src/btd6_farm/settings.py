@@ -35,6 +35,9 @@ DEFAULTS = {
     # Monkey money balance at which the session ends: 0 for none, a number,
     # or "heroes" for the price of every hero not owned yet.
     "money_goal": 0,
+    # Insta monkey counts at which the session ends, by "total" or tower,
+    # e.g. {"total": 200, "druid": 10}. Every goal must be reached.
+    "insta_goals": {},
     # Per map: where it is in the menu, and the positions recorded on it.
     "maps": {"monkey_meadow": {**maps.KNOWN["monkey_meadow"], "spots": {}, "lists": {}}},
     # Recorded screen probes, by screen name.

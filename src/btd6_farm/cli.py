@@ -18,7 +18,7 @@ import time
 
 from rich.markup import escape
 
-from . import calibrate, inputs, knowledge, maps, mcp_server, progress, screens, settings, strategy, towers, ui
+from . import calibrate, inputs, maps, mcp_server, pages, progress, screens, settings, strategy, towers, ui
 from .control import ControlError, Controller
 
 
@@ -59,6 +59,8 @@ def show_status(cfg, bot=None):
         goal = cfg.get("money_goal", 0)
         shown_goal = "price of every hero not owned" if goal == "heroes" else f"{goal:,}" if goal else ""
         rows.append(("Money goal", ui.paint(shown_goal) if shown_goal else ui.paint("none", "dim")))
+        instas = "  ".join(f"{key} {count}" for key, count in cfg.get("insta_goals", {}).items())
+        rows.append(("Insta goals", ui.paint(instas) if instas else ui.paint("none", "dim")))
         rows.append(
             ("Positions", ui.paint("missing: " + ", ".join(gaps), "warn") if gaps else ui.paint("recorded", "good"))
         )
@@ -129,6 +131,15 @@ def goal_problem(text):
     return None
 
 
+def insta_goal_problem(text):
+    """Return what is wrong with typed insta goals, or None."""
+    try:
+        progress.parse_insta_goals(text, towers.normalize)
+    except ValueError as problem:
+        return str(problem)
+    return None
+
+
 def edit_targets(cfg):
     """Change the tower XP at which a tower stops being farmed."""
     ui.heading("XP targets")
@@ -140,6 +151,13 @@ def edit_targets(cfg):
     ui.say("The session also ends at a monkey money balance: a number, 'heroes' for the")
     ui.say("price of every hero you do not own yet, or 0 for none.")
     cfg["money_goal"] = progress.parse_goal(ask_line("Monkey money goal", str(cfg.get("money_goal", 0)), goal_problem))
+    ui.say()
+    ui.say("And at insta monkey counts: total:200 for all of them, or a tower, e.g. druid:10.")
+    ui.say("Insta monkeys come from collection events and achievements, not from plain wins. '-' for none.")
+    current = " ".join(f"{key}:{count}" for key, count in cfg.get("insta_goals", {}).items()) or "-"
+    cfg["insta_goals"] = progress.parse_insta_goals(
+        ask_line("Insta goals", current, insta_goal_problem), towers.normalize
+    )
 
 
 def edit_strategy(cfg):
@@ -259,109 +277,6 @@ def show_stats():
     ])  # fmt: skip
 
 
-MEDAL_ROWS = 8  # maps listed as closest to every medal
-
-
-def show_account(controller):
-    """Print monkey money, rank and the monkey knowledge that changes what the bot pays."""
-    try:
-        game = controller.attach()
-    except ControlError as problem:
-        ui.warn(str(problem))
-        return
-    account = game.account()
-    info = game.knowledge()
-    rows = []
-    if account:
-        rows += [
-            ("Monkey money", ui.paint(f"{account['monkey_money']:,}", "accent")),
-            ("Rank", ui.paint(account["rank"])),
-        ]
-        per_match = settings.expected_money(controller.cfg["strategy"])
-        if per_match:
-            rows.append(("Per match", ui.paint(f"about +{per_match:,.0f}", "good")))
-    options = game.game_settings()
-    if options:
-        names = {"auto_start": "auto start", "double_cash": "double cash", "drop_and_lock": "drop and lock",
-                 "hints": "hints"}  # fmt: skip
-        rows.append(("Game settings", "  ".join(
-            ui.paint(f"{label} {'on' if options[key] else 'off'}", "good" if options[key] else "dim")
-            for key, label in names.items()
-        )))  # fmt: skip
-    if info:
-        state = ui.paint("on", "good") if info["enabled"] else ui.paint("switched off in the game", "warn")
-        rows.append(("Knowledge", ui.paint(f"{len(info['owned'])} owned, ") + state))
-        if info["disabled"]:
-            rows.append(("Disabled", ui.paint(", ".join(info["disabled"]), "warn")))
-    ui.console.print()
-    ui.panel("Account", rows or [("Profile", ui.paint("cannot be read", "warn"))])
-    show_heroes(game, account)
-    show_medals(game)
-    if not info:
-        return
-    effects = knowledge.active(info)
-    groups = [
-        ("Tower prices", "TowerDiscount"),
-        ("Upgrade prices", "UpgradeCost"),
-        ("Free towers", "FreeTower"),
-        ("Starting cash", "StartingCash"),
-        ("Tower XP", "TowerXp"),
-        ("Monkey money", "MonkeyMoney"),
-    ]
-    body = []
-    for title, kind in groups:
-        for index, effect in enumerate(e for e in effects if e["kind"] == kind):
-            label = ui.paint(title, "label") if index == 0 else ""
-            body.append([label, escape(effect["knowledge"]), escape(knowledge.describe(effect))])
-    if body:
-        ui.table(["", "Knowledge", "Effect"], body, title="What the bot accounts for")
-
-
-def show_heroes(game, account):
-    """Print the heroes not owned yet, their prices, and what is left to save."""
-    heroes = game.heroes()
-    if not heroes:
-        ui.warn("Heroes cannot be read.")
-        return
-    missing = progress.missing_heroes(heroes)
-    selected = progress.shown(heroes["selected"] or "?")
-    owned = len(heroes["owned"] & heroes["prices"].keys())  # the profile also keeps heroes no longer sold
-    title = f"Heroes: {owned} of {len(heroes['prices'])} owned, {selected} selected"
-    if not missing:
-        ui.heading(title)
-        ui.say(ui.paint("Every hero is owned.", "good"))
-        return
-    balance = account["monkey_money"] if account else None
-    body, running = [], 0
-    for hero, price in missing:
-        running += price
-        reach = ui.paint("affordable", "good") if balance is not None and balance >= running else ""
-        body.append([escape(progress.shown(hero)), f"{price:,}", f"{running:,}", reach])
-    ui.table(["Hero to buy", "Price>", "Running total>", ""], body, title=title)
-    if balance is not None:
-        ui.say(
-            ui.paint(f"{max(progress.heroes_cost(heroes) - balance, 0):,} monkey money to go for all of them.", "dim")
-        )
-
-
-def show_medals(game):
-    """Print single-player medal totals and the maps closest to every medal."""
-    summary = progress.medal_summary(game.medals())
-    if not summary["maps"]:
-        ui.warn("Medals cannot be read.")
-        return
-    title = (
-        f"Medals: {summary['earned']:,} of {summary['possible']:,} on {summary['maps']} maps you have opened, "
-        f"{summary['complete']} complete"
-    )
-    body = [
-        [escape(progress.shown(name)), f"{earned}/{progress.MEDALS_PER_MAP}", escape(", ".join(missing))]
-        for name, earned, missing in summary["closest"][:MEDAL_ROWS]
-    ]
-    ui.table(["Closest maps", "Medals>", "Missing"], body, title=title)
-    ui.say(ui.paint("Single-player medals only; co-op medals are not counted.", "dim"))
-
-
 def show_strategies(copy=None):
     """List the strategies, or copy one into the user's folder for editing."""
     if copy:
@@ -387,7 +302,7 @@ IDLE_MENU = [
     ("1", "Start (be on the BTD6 home screen)"),
     "Set up",
     ("2", "Towers to farm"),
-    ("3", "XP and monkey money goals"),
+    ("3", "Goals: XP, monkey money, insta monkeys"),
     ("4", "Strategy"),
     ("7", "Session and daily limits"),
     "Record",
@@ -395,7 +310,7 @@ IDLE_MENU = [
     ("6", "Screen probes"),
     "Look",
     ("8", "Statistics"),
-    ("9", "Account: money, heroes, medals, knowledge"),
+    ("9", "Account: heroes, medals, achievements, instas, powers"),
     ("q", "Quit"),
 ]
 RUNNING_MENU = [
@@ -406,11 +321,11 @@ RUNNING_MENU = [
     ("r", "Refresh"),
     "Change from the next match",
     ("2", "Towers to farm"),
-    ("3", "XP and monkey money goals"),
+    ("3", "Goals: XP, monkey money, insta monkeys"),
     ("7", "Session and daily limits"),
     "Look",
     ("8", "Statistics"),
-    ("9", "Account: money, heroes, medals, knowledge"),
+    ("9", "Account: heroes, medals, achievements, instas, powers"),
     ("q", "Quit (stops the session)"),
 ]
 EDITS = {
@@ -449,8 +364,11 @@ def menu(controller):
                 ui.back()  # keep the reason on screen
         elif choice in ("8", "9"):
             ui.clear()
-            show_stats() if choice == "8" else show_account(controller)
-            ui.back()
+            if choice == "8":
+                show_stats()
+                ui.back()
+            else:
+                pages.account_menu(controller)
         elif choice in ("p", "f", "s"):
             try:
                 {"p": lambda: controller.pause(not inputs.paused), "f": controller.finish, "s": controller.stop}[
@@ -525,7 +443,7 @@ def main(argv=None):
     elif args.command == "stats":
         show_stats()
     elif args.command == "account":
-        show_account(controller)
+        pages.show_everything(controller)
     else:
         show_status(cfg)
         ui.say(ui.paint(f"Settings file: {settings.config_path()}", "dim"))

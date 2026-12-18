@@ -199,6 +199,10 @@ class Session:
         money = self.monkey_money() if goal else None
         if goal and money is not None and money >= goal:
             return f"monkey money goal of {goal:,} reached"
+        goals = self.cfg.get("insta_goals")
+        instas = self.game.insta_monkeys() if goals and hasattr(self.game, "insta_monkeys") else None
+        if goals and instas is not None and not progress.insta_goals_left(goals, instas):
+            return "every insta monkey goal reached"
         return None
 
     def farm(self, runs=None, hours=None):

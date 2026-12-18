@@ -503,6 +503,79 @@ class Game:
         except (TypeError, KeyError, struct.error):
             return None
 
+    def _list(self, obj):
+        """Return the object pointers in a managed List<T>."""
+        process = self.process
+        fields = process.object_fields(obj) if obj else {}
+        if "_items" not in fields:
+            return []
+        items = process.u64(obj + fields["_items"])
+        count = min(process.i32(obj + fields["_size"]) or 0, 5000)
+        return [process.u64(items + ARRAY_ITEMS + index * 8) for index in range(count)]
+
+    def insta_monkeys(self):
+        """Return {tower id: {"t-m-b": count}} of the insta monkeys owned, or None.
+
+        Entries with a count of 0 (used up) are left out.
+        """
+        process = self.process
+        try:
+            result = {}
+            for tower, entries in self._dictionary(process.follow(self.profile(), "instaTowers")):
+                owned = {}
+                for insta in self._list(entries):
+                    tiers = process.follow(insta, "tiers")
+                    path = [process.i32(tiers + ARRAY_ITEMS + 4 * index) for index in range(3)]
+                    count = int(self._konfuze(insta, "quantity"))
+                    if count > 0:
+                        key = "-".join(str(tier) for tier in path)
+                        owned[key] = owned.get(key, 0) + count
+                if owned:
+                    result[tower] = owned
+            return result
+        except (TypeError, KeyError, struct.error):
+            return None
+
+    def powers(self):
+        """Return {power id: count} of the powers owned, or None."""
+        try:
+            items = self._dictionary(self.process.follow(self.profile(), "powersData"))
+            return {name: int(self._konfuze(data, "quantity")) for name, data in items if data}
+        except (TypeError, KeyError, struct.error):
+            return None
+
+    def achievements(self):
+        """Return every achievement with its progress, or None if unreadable.
+
+        Each is {"name", "progress", "goal", "claimed", "coop", "hidden",
+        "loot"}; `loot` is the game's reward text, such as
+        "MonkeyMoney:250#InstaMonkey:BombShooter,000".
+        """
+        process = self.process
+        try:
+            manager = process.follow(process.u64(self._static("Game", "instance") or 0), "achievementManager")
+            found = []
+            for item in self._list(process.follow(manager, "activeAchievements")):
+                fields = process.object_fields(item)
+                model = process.u64(item + fields["achievementModel"])
+                about = process.object_fields(model)
+
+                def text(name, model=model, about=about):
+                    return process.string(process.u64(model + about[name])) or ""
+
+                found.append({
+                    "name": text("type").removeprefix("Achievement"),
+                    "progress": process.unpack(item + fields["currentProgress"], "<f") or 0.0,
+                    "goal": process.i32(model + about["achievementGoal"]) or 0,
+                    "claimed": bool(process.unpack(item + fields["claimed"], "<?")),
+                    "coop": bool(process.unpack(model + about["isCoop"], "<?")),
+                    "hidden": bool(process.unpack(model + about["hidden"], "<?")),
+                    "loot": text("loot"),
+                })  # fmt: skip
+            return found or None
+        except (TypeError, KeyError, struct.error):
+            return None
+
     def game_settings(self):
         """Return the in-game settings the bot cares about, as booleans, or None."""
         process = self.process

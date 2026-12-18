@@ -177,3 +177,22 @@ def test_the_session_ends_once_the_heroes_are_affordable(monkeypatch):
 
 def test_no_money_goal_never_ends_the_session():
     assert session.Session(config(), MoneyGame(10**9)).limit_reached(0, None, 0) is None
+
+
+class InstaGame(XpGame):
+    """A profile with insta monkeys."""
+
+    def __init__(self, instas):
+        super().__init__({})
+        self.instas = instas
+
+    def insta_monkeys(self):
+        return self.instas
+
+
+def test_the_session_ends_when_every_insta_goal_is_reached():
+    game = InstaGame({"Druid": {"0-0-0": 3}})
+    run = session.Session(config(insta_goals={"total": 3, "druid": 3}), game)
+    assert run.limit_reached(0, None, 0) == "every insta monkey goal reached"
+    run.cfg["insta_goals"] = {"total": 4}
+    assert run.limit_reached(0, None, 0) is None
