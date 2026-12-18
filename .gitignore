@@ -35,6 +35,9 @@ __pycache__/
 .ruff_cache/
 .venv/
 
+# Design notes stay local.
+docs/
+
 # User settings and run data live in %APPDATA%\btd6-farm, never in the repo.
 config.json
 history.jsonl
