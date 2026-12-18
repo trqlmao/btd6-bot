@@ -1,0 +1,34 @@
+# CI gate. Runs on push to the default branch and on PRs. Make the `build` job
+# a required status check in branch protection so red blocks merge.
+# CI checks formatting; it never auto-formats.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The bot uses Win32 APIs, so the package only imports on Windows.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - run: pip install -e ".[dev]"
+
+      # 1. Format + lint (check mode)
+      - run: ruff format --check .
+      - run: ruff check .
+
+      # 2. Test
+      - run: pytest
