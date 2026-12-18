@@ -36,7 +36,7 @@ __pycache__/
 .venv/
 
 # Design notes stay local.
-docs/
+docs/SPEC.md
 
 # User settings and run data live in %APPDATA%\btd6-farm, never in the repo.
 config.json
