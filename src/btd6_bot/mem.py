@@ -603,6 +603,29 @@ class Game:
         except (TypeError, KeyError, struct.error):
             return None
 
+    def hotkeys(self):
+        """Return the game's key bindings, or None if unreadable.
+
+        The answer is {"monkeys": {...}, "gameplay": {...}}, each mapping the
+        game's binding name (a tower id, "Upgrade Path 1", "PlayFastForward")
+        to (modifier, Input System path), e.g. (0, "<Keyboard>/q"). An
+        unbound action has path None. Modifier 0 means a plain key press.
+        """
+        process = self.process
+        try:
+            saved = process.follow(self.profile(), "hotkeysData2")
+            found = {}
+            for part in ("monkeys", "gameplay"):
+                bindings = {}
+                for name, hotkey in self._dictionary(process.follow(saved, part)):
+                    fields = process.object_fields(hotkey)
+                    path = process.string(process.u64(hotkey + fields["path"]))
+                    bindings[name] = (process.i32(hotkey + fields["modifierKey"]), path or None)
+                found[part] = bindings
+            return found
+        except (TypeError, KeyError, struct.error):
+            return None
+
     # GameModel.paragonDegreeDataModel field -> paragon.DEFAULT_RULES key, and its type.
     PARAGON_RULES = {
         "maxPowerFromPops": ("max_pops", "<i"),

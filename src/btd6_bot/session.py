@@ -42,7 +42,7 @@ class Session:
         self.warned = False
         self.xp_at_start = {entry["tower"]: self.tower_xp(entry["tower"]) for entry in self.rotation}
         self.money_at_start = self.monkey_money()
-        towers.configure(cfg.get("keys", {}))
+        self.unusable_keys = self.load_keys()
         self.guard = safety.Guard(cfg, game)
         self.seconds_played = 0.0
         self.pace()
@@ -84,6 +84,42 @@ class Session:
             text += f", goal {goal:,} ({max(goal - have, 0):,} to go"
             text += f", about {left:,} matches)" if left else ")"
         return text
+
+    def load_keys(self):
+        """Use the game's own key bindings; return {name: why} for those the bot cannot press.
+
+        Keys in the config fill in only what the game's bindings cannot be
+        read for, since the game reacts to its own bindings.
+        """
+        bindings = self.game.hotkeys() if hasattr(self.game, "hotkeys") else None
+        found, unusable = towers.from_game(bindings) if bindings else ({}, {})
+        towers.configure({**self.cfg.get("keys", {}), **found})
+        return unusable
+
+    def keys_needed(self):
+        """Return the tower and action names this session will press."""
+        needed = {"upgrade_top", "upgrade_middle", "upgrade_bottom", "start"}
+        needed |= {entry["tower"] for entry in self.rotation}
+        needed |= {tower["type"] for tower in self.strategy.towers.values()}
+        pending = list(self.strategy.steps)
+        while pending:
+            step = pending.pop()
+            pending.extend(step.get("steps", []))
+            if step.get("type", "$").startswith("$"):
+                continue
+            needed.add(step["type"])
+        for step in self.strategy.steps:
+            if step.get("do") in ("sell", "target"):
+                needed.add(step["do"])
+        return needed
+
+    def key_problem(self):
+        """Return why a needed key cannot be pressed, or None when every key is usable."""
+        bad = {name: why for name, why in self.unusable_keys.items() if name in self.keys_needed()}
+        if not bad:
+            return None
+        listed = "; ".join(f"{name}: {why}" for name, why in sorted(bad.items()))
+        return f"Hotkeys the strategy needs cannot be pressed ({listed}). Bind them in the game's settings."
 
     def pace(self):
         """Set how long waits are: the user's scale, the session's tempo and fatigue."""
@@ -243,6 +279,9 @@ class Session:
         `runs` and `hours` override the config's session limits; 0 or None
         for `runs` means no match limit.
         """
+        problem = self.key_problem()
+        if problem:
+            raise RuntimeError(problem)
         if hasattr(self.game, "auto_start") and self.game.auto_start() is False:
             raise RuntimeError("Auto start is off. Turn it on in a match's escape menu, or rounds will not follow on.")
         for entry in self.rotation:

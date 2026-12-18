@@ -243,3 +243,23 @@ def test_waits_slow_down_as_the_session_goes_on():
     run.seconds_played = 7200
     run.pace()
     assert inputs.delay_scale == pytest.approx(1.2)
+
+
+class BoundGame(XpGame):
+    """A game whose bindings leave the ace unbound and the druid on p."""
+
+    def hotkeys(self):
+        """The game's saved bindings."""
+        return {"monkeys": {"MonkeyAce": (0, None), "Druid": (0, "<Keyboard>/p")}, "gameplay": {}}
+
+
+def test_the_games_own_bindings_are_used():
+    session.Session(config(), BoundGame({}))
+    assert session.towers.key("druid") == "p"
+
+
+def test_a_needed_key_that_is_unbound_stops_the_session():
+    run = session.Session(config(), BoundGame({}))
+    assert "ace" in run.key_problem()
+    with pytest.raises(RuntimeError, match="Bind them"):
+        run.farm(runs=1)

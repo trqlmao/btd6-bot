@@ -58,3 +58,29 @@ def test_user_key_bindings_replace_the_defaults():
 def test_action_names_are_not_towers():
     with pytest.raises(ValueError, match="unknown tower"):
         towers.normalize("sell")
+
+
+def test_game_key_paths_become_key_names():
+    assert towers.key_name("<Keyboard>/q") == "q"
+    assert towers.key_name("<Keyboard>/Comma") == ","
+    assert towers.key_name("<Keyboard>/PageDown") == "page down"
+    assert towers.key_name("<Mouse>/leftButton") is None
+    assert towers.key_name(None) is None
+
+
+def test_bindings_are_read_from_the_game():
+    bindings = {
+        "monkeys": {
+            "Druid": (0, "<Keyboard>/p"),
+            "Mermonkey": (0, None),
+            "MonkeyAce": (1, "<Keyboard>/v"),
+            "Upgrade Path 1": (0, "<Keyboard>/Comma"),
+        },
+        "gameplay": {"PlayFastForward": (0, "<Keyboard>/Space")},
+    }
+    found, unusable = towers.from_game(bindings)
+    assert found["druid"] == "p"
+    assert found["upgrade_top"] == ","
+    assert found["start"] == "space"
+    assert "no hotkey" in unusable["mermonkey"]
+    assert "modifier" in unusable["ace"]

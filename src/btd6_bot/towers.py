@@ -75,6 +75,61 @@ UPGRADE_KEYS = [",", ".", "/"]  # top, middle, bottom path; kept in step with `k
 keys = {**HOTKEYS, **ACTIONS}  # the bindings in use
 
 
+# Input System key names that differ from the `keyboard` package's.
+KEY_NAMES = {
+    "comma": ",", "period": ".", "slash": "/", "backslash": "\\", "semicolon": ";", "quote": "'",
+    "backquote": "`", "minus": "-", "equals": "=", "leftbracket": "[", "rightbracket": "]",
+    "pagedown": "page down", "pageup": "page up", "enter": "enter", "space": "space",
+    "tab": "tab", "backspace": "backspace", "escape": "esc",
+}  # fmt: skip
+# Game binding names for the actions the bot presses.
+GAME_ACTIONS = {
+    "upgrade_top": "Upgrade Path 1",
+    "upgrade_middle": "Upgrade Path 2",
+    "upgrade_bottom": "Upgrade Path 3",
+    "sell": "Sell",
+    "target": "ChangeTargeting",
+    "start": "PlayFastForward",
+    "hero": "Heroes",
+}
+
+
+def key_name(path):
+    """Turn an Input System path like "<Keyboard>/Comma" into a key name, or None."""
+    if not path or not path.startswith("<Keyboard>/"):
+        return None
+    name = path.removeprefix("<Keyboard>/").lower()
+    if name.startswith("numpad"):
+        return None  # the keyboard package cannot tell numpad keys apart reliably
+    return KEY_NAMES.get(name, name)
+
+
+def from_game(bindings):
+    """Return ({name: key} read from the game's bindings, {name: why unusable}).
+
+    Only plain key presses are used; a binding that needs a modifier, or a
+    key the bot cannot press, is reported instead.
+    """
+    keys_found, unusable = {}, {}
+    wanted = {name: ("monkeys", game_id) for name, game_id in GAME_IDS.items()}
+    wanted.update({name: ("monkeys" if game in ("Upgrade Path 1", "Upgrade Path 2", "Upgrade Path 3", "Heroes",
+                                                "ChangeTargeting") else "gameplay", game)
+                   for name, game in GAME_ACTIONS.items()})  # fmt: skip
+    for name, (part, game_name) in wanted.items():
+        binding = bindings.get(part, {}).get(game_name)
+        if binding is None:
+            continue  # a tower this game version does not have
+        modifier, path = binding
+        key_found = key_name(path)
+        if path is None:
+            unusable[name] = "no hotkey bound in the game"
+        elif modifier or key_found is None:
+            unusable[name] = f"bound to {path.removeprefix('<Keyboard>/')} with a modifier or an unusual key"
+        else:
+            keys_found[name] = key_found
+    return keys_found, unusable
+
+
 def configure(overrides):
     """Apply the user's key bindings, given as {tower or action name: key}."""
     keys.clear()
