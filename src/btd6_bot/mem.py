@@ -626,6 +626,177 @@ class Game:
         except (TypeError, KeyError, struct.error):
             return None
 
+    def _instances(self, class_name):
+        """Return every live object of `class_name` that has a readable _name, by name.
+
+        Scans the heap for the class pointer, which takes about half a
+        minute; callers cache the result.
+        """
+        process = self.process
+        found = {}
+        classes = [klass for klass, _ in process.find_classes(class_name)]
+        if not classes:
+            return found
+        hits = process.scan([struct.pack("<Q", klass) for klass in classes], writable_private=True, align=8)
+        for address in sorted(set().union(*hits.values())):
+            try:
+                name = process.string(process.u64(address + process.object_fields(address)["_name"]))
+            except (TypeError, KeyError, OSError, struct.error):
+                continue
+            if name:
+                found[name] = address  # later objects of the same name are the live copies
+        return found
+
+    def _cached(self, key, read):
+        """Return `read()`, kept in game_data.json until the game restarts.
+
+        For data that takes a heap scan and only changes with a game update.
+        """
+        path = settings.home() / "game_data.json"
+        try:
+            stored = json.loads(path.read_text())
+        except (OSError, ValueError):
+            stored = {}
+        if stored.get("pid") != self.process.pid:
+            stored = {"pid": self.process.pid}
+        if key not in stored:
+            ui.info("Reading round data from the game (about a minute, once per game launch)...")
+            value = read()
+            if value is None:
+                return None
+            stored[key] = value
+            path.write_text(json.dumps(stored))
+        return stored[key]
+
+    def round_sets(self):
+        """Return {round set name: [[(bloon id, count), ...] per round]}, or None.
+
+        Every round set the game knows is loaded at all times. Finding them
+        takes a heap scan, so the answer is cached until the game restarts.
+        """
+        return self._cached("round_sets", self._read_round_sets)
+
+    def _read_round_sets(self):
+        """Scan for every round set and read its rounds."""
+        process = self.process
+        try:
+            sets = {}
+            for name, address in self._instances("RoundSetModel").items():
+                rounds = []
+                for round_model in self._pointers(process.u64(address + process.object_fields(address)["rounds"])):
+                    groups = []
+                    for group in self._pointers(process.follow(round_model, "groups") or 0):
+                        fields = process.object_fields(group)
+                        groups.append(
+                            (process.string(process.u64(group + fields["bloon"])), process.i32(group + fields["count"]))
+                        )
+                    rounds.append(groups)
+                if rounds:
+                    sets[name] = rounds
+            return sets or None
+        except (TypeError, KeyError, OSError, struct.error):
+            return None
+
+    def income_sets(self):
+        """Return {income set name: ([(last round, multiplier), ...], final multiplier)}, or None."""
+        return self._cached("income_sets", self._read_income_sets)
+
+    def _read_income_sets(self):
+        """Scan for every income set and read its steps."""
+        process = self.process
+        try:
+            sets = {}
+            for name, address in self._instances("IncomeSetModel").items():
+                fields = process.object_fields(address)
+                table = process.u64(address + fields["thresholds"])
+                count = process.i32(table + 0x18)
+                raw = process.read(table + ARRAY_ITEMS, 8 * count)  # inline structs: int threshold, float multiplier
+                steps = [struct.unpack_from("<if", raw, 8 * index) for index in range(count)]
+                sets[name] = (
+                    [(last, round(mult, 4)) for last, mult in steps],
+                    round(process.unpack(address + fields["finalMultiplier"], "<f"), 4),
+                )
+            return sets or None
+        except (TypeError, KeyError, OSError, struct.error):
+            return None
+
+    def bloon_cash(self):
+        """Return {bloon id: cash for popping it and everything inside it}, or None.
+
+        Each layer pops for $1, so a bloon is worth 1 plus its children.
+        """
+        process = self.process
+        try:
+            game = process.u64(self._static("Game", "instance") or 0)
+            model = process.follow(game, "model")
+            bloons = self._pointers(process.u64(model + process.object_fields(model)["bloons"]))
+            fields = process.object_fields(bloons[0])
+            children = {}
+            for bloon in bloons:
+                spawned = []
+                for behavior in self._pointers(process.u64(bloon + fields["behaviors"]) or 0):
+                    if process.class_name(behavior) == "SpawnChildrenModel":
+                        spawned += [
+                            process.string(c) for c in self._pointers(process.follow(behavior, "children") or 0)
+                        ]
+                children[process.string(process.u64(bloon + fields["id"]))] = spawned
+            cash = {}
+
+            def worth(name, depth=0):
+                if name not in cash:
+                    cash[name] = 1 + (
+                        sum(worth(child, depth + 1) for child in children.get(name, [])) if depth < 20 else 0
+                    )
+                return cash[name]
+
+            for name in children:
+                worth(name)
+            return cash
+        except (TypeError, KeyError, IndexError, struct.error):
+            return None
+
+    def hero_levels(self):
+        """Return {hero id: [XP to reach level 2, 3, ... 20]}, or None.
+
+        A hero's levels are tower upgrades like any other ("Quincy" becomes
+        "Quincy 2" by an upgrade), and each upgrade's xpCost is the XP that
+        level needs. The hero's XP ratio is already in those numbers.
+        """
+        process = self.process
+        try:
+            game = process.u64(self._static("Game", "instance") or 0)
+            model = process.follow(game, "model")
+            fields = process.object_fields(model)
+            towers_found = self._pointers(process.u64(model + fields["towers"]))
+            upgrades = self._pointers(process.u64(model + fields["upgrades"]))
+            tower = process.object_fields(towers_found[0])
+            upgrade = process.object_fields(upgrades[0])
+            xp = {
+                process.string(process.u64(u + upgrade["_name"])): process.i32(u + upgrade["xpCost"]) for u in upgrades
+            }
+            by_name = {process.string(process.u64(t + tower["_name"])): t for t in towers_found}
+            heroes = [process.string(process.u64(h + process.object_fields(h)["towerId"]))
+                      for h in self._pointers(process.u64(model + fields["heroSet"]))]  # fmt: skip
+            levels = {}
+            for hero in heroes:
+                steps, current = [], by_name.get(hero)
+                for level in range(2, 21):
+                    option = (
+                        next(iter(self._pointers(process.u64(current + tower["upgrades"]) or 0)), None)
+                        if current
+                        else None
+                    )
+                    if option is None:
+                        break
+                    step = process.object_fields(option)
+                    steps.append(xp.get(process.string(process.u64(option + step["upgrade"])), 0))
+                    current = by_name.get(f"{hero} {level}")
+                if steps:
+                    levels[hero] = steps
+            return levels
+        except (TypeError, KeyError, IndexError, struct.error):
+            return None
+
     # GameModel.paragonDegreeDataModel field -> paragon.DEFAULT_RULES key, and its type.
     PARAGON_RULES = {
         "maxPowerFromPops": ("max_pops", "<i"),
