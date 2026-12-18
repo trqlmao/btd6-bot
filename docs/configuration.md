@@ -115,6 +115,6 @@ week's play against the limits, and whether a match may start now.
 | `history.jsonl` | One line per finished match |
 | `strategies\` | Your own strategy files |
 | `screenshots\` | Screens the bot could not place |
-| `mem_cache.json` | Where the game's classes were found; rebuilt after a game restart |
+| `game_data.json` | Where the game's classes were found; rebuilt after a game restart |
 
 All of these stay on your PC. None of them belongs in the repo.

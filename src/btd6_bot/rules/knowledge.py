@@ -1,7 +1,7 @@
 """Monkey knowledge: what the player owns and what it does to prices.
 
 The game's price list leaves knowledge out, so the bot applies it here.
-Effects come from mem.Game.knowledge() as plain dicts, one per effect:
+Effects come from reader.Game.knowledge() as plain dicts, one per effect:
 
     {"knowledge": "CheaperDoubles", "kind": "UpgradeCost",
      "upgrade": "Double Shot", "amount": 50, "percent": 0.0}

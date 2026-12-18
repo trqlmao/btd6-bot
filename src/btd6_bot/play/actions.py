@@ -38,7 +38,7 @@ class Actions:
     """Match actions against `game`, with `safe` as the empty spot to click."""
 
     def __init__(self, game, safe):
-        """Take a mem.Game (or anything with .state()) and the safe point."""
+        """Take a reader.Game (or anything with .state()) and the safe point."""
         self.game = game
         self.safe = safe
         self.spent = Counter()  # cash spent per tower type this match

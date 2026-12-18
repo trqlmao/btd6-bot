@@ -29,7 +29,7 @@ class Session:
     """Plays matches of one strategy until a limit or target is reached."""
 
     def __init__(self, cfg, game, plan=None, medals=False):
-        """Take the loaded config and a mem.Game; `plan` replaces the saved rotation.
+        """Take the loaded config and a reader.Game; `plan` replaces the saved rotation.
 
         With `medals`, each match plays the next strategy whose medal the
         profile is missing, instead of the configured strategy.

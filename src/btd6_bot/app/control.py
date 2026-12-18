@@ -11,7 +11,7 @@ import threading
 from ctypes import wintypes
 
 from ..core import settings, ui
-from ..game import mem
+from ..game import reader
 from ..human import inputs
 from ..play import session, strategy
 from ..rules import towers
@@ -62,7 +62,7 @@ class Controller:
         """Return the game reader, attaching to BTD6 if that has not happened yet."""
         if self.game is None:
             try:
-                self.game = mem.Game()
+                self.game = reader.Game()
             except (OSError, LookupError, RuntimeError) as problem:
                 raise ControlError(f"Cannot read the game: {problem}") from None
         return self.game

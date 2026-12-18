@@ -5,7 +5,7 @@ in the BTD6_BOT_HOME environment variable.
 
     config.json     strategy, rotation, positions per map, probes, limits
     history.jsonl   one line per finished match
-    mem_cache.json  where the game's classes are, per game launch
+    game_data.json  what was read from the game this launch (classes, maps, rounds)
     strategies\     the user's own strategy files
     screenshots\    pictures kept when the bot gave up on a screen
 """
@@ -14,6 +14,7 @@ import copy
 import json
 import os
 import shutil
+import threading
 import time
 from collections import Counter
 from pathlib import Path
@@ -97,9 +98,30 @@ def history_path():
     return home() / "history.jsonl"
 
 
-def cache_path():
-    """Return the path of mem_cache.json."""
-    return home() / "mem_cache.json"
+def game_data_path():
+    """Return the path of game_data.json, what the bot read from the game this launch."""
+    return home() / "game_data.json"
+
+
+def read_json(path, default=None):
+    """Return the JSON stored at `path`, or `default` if it is missing or unreadable."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data, indent=None):
+    """Write `data` as JSON to `path` atomically.
+
+    The text goes to a temporary file next to it, which then replaces the
+    old file in one step, so a crash or a second writer never leaves half
+    a file behind.
+    """
+    path = Path(path)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    temporary.write_text(json.dumps(data, indent=indent), encoding="utf-8")
+    os.replace(temporary, path)
 
 
 def migrate_first(stored):
@@ -146,23 +168,20 @@ def migrate(stored):
 def load():
     """Return the saved config, with defaults for anything not saved yet."""
     cfg = copy.deepcopy(DEFAULTS)
-    if config_path().exists():
-        cfg.update(migrate(json.loads(config_path().read_text())))
+    stored = read_json(config_path())
+    if stored is not None:
+        cfg.update(migrate(stored))
     return cfg
 
 
 def save(cfg):
     """Write the config to disk."""
-    config_path().write_text(json.dumps(cfg, indent=2))
+    write_json(config_path(), cfg, indent=2)
 
 
 def game_maps():
     """Return {map name: menu location} from the game's map list, as last read, or {}."""
-    try:
-        stored = json.loads((home() / "game_data.json").read_text())
-    except (OSError, ValueError):
-        return {}
-    return maps.from_game(stored.get("maps") or [])
+    return maps.from_game((read_json(game_data_path()) or {}).get("maps") or [])
 
 
 def map_entry(cfg, name):

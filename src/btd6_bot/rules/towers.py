@@ -4,6 +4,7 @@ The tables hold BTD6's default key bindings. `configure` lays the user's own
 bindings over them, so the rest of the bot only ever asks for a key by name.
 """
 
+import contextlib
 import re
 
 # Default BTD6 key bindings. A rebound key can be given directly instead of a name.
@@ -61,6 +62,7 @@ GAME_IDS = {
     "engineer": "EngineerMonkey",
     "beast": "BeastHandler",
 }
+GAME_NAMES = {game: name for name, game in GAME_IDS.items()}  # game id -> catalogue name
 ALIASES = {"boat": "buccaneer", "monkey-ace": "ace", "glue-gunner": "glue", "engi": "engineer", "wiz": "wizard"}
 # Default keys for everything that is not picking up a tower.
 ACTIONS = {
@@ -156,8 +158,23 @@ def key(name):
 
 
 def name_for_key(hotkey):
-    """Return the catalogue name bound to `hotkey`, or the hotkey itself."""
-    return next((name for name, value in HOTKEYS.items() if value == hotkey), hotkey)
+    """Return the catalogue name bound to `hotkey` now (rebinds included), or the hotkey itself."""
+    return next((name for name, value in keys.items() if value == hotkey), hotkey)
+
+
+def game_id(name):
+    """Return the game's id for tower `name` ("druid" -> "Druid"), or `name` itself if unknown.
+
+    Accepts catalogue names, aliases and game ids alike.
+    """
+    with contextlib.suppress(ValueError):
+        name = normalize(name)
+    return GAME_IDS.get(name, name)
+
+
+def name_for_game_id(tower_id):
+    """Return the catalogue name of game tower id `tower_id`, or None if the catalogue has none."""
+    return GAME_NAMES.get(tower_id)
 
 
 def upgrade_problem(text):

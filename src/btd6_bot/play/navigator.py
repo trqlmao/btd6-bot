@@ -26,7 +26,7 @@ class Navigator:
     """Menu navigation for one config and game."""
 
     def __init__(self, cfg, game):
-        """Take the loaded config and a mem.Game (or anything with .state())."""
+        """Take the loaded config and a reader.Game (or anything with .state())."""
         self.probes = cfg.get("probes", {})
         self.game = game
 

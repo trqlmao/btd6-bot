@@ -9,7 +9,7 @@ four capped parts:
 - Geraldo's paragon power totems, which have no cap
 
 The game keeps the divisors, the caps and the power each degree needs in
-`GameModel.paragonDegreeDataModel`; `mem.Game.paragon_rules` reads them,
+`GameModel.paragonDegreeDataModel`; `reader.Game.paragon_rules` reads them,
 so a balance patch updates the calculator by itself. `DEFAULT_RULES` are
 the version 57 values, used when the game is not running.
 

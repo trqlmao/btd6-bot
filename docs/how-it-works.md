@@ -69,7 +69,7 @@ to the version 57 values. Totems give 2,000 power each, which the model does
 not hold.
 
 The first read after a game launch scans memory for the classes, which takes
-under a minute. The result is cached in `%APPDATA%\btd6-bot\mem_cache.json`
+under a minute. The result is cached in `%APPDATA%\btd6-bot\game_data.json`
 until the game restarts.
 
 ## Buying: prices plan, cash decides

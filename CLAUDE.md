@@ -29,7 +29,7 @@ cli.py ── menu / commands ──> settings.py  (config.json in %APPDATA%\btd
 
    inputs.py   every click and key press; refuses to act unless BTD6 is
                focused, and calls the user instead
-   mem.Game    .state() -> {cash, health, round, won, lost, popup}, or None
+   reader.Game    .state() -> {cash, health, round, won, lost, popup}, or None
                when no match is loaded; tower_xp, auto_start, fast_forward
 ```
 
@@ -94,7 +94,7 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - **The session runs on a worker thread.** The menu and MCP steer it through
   `Controller` and the request flags in `inputs`; it reads the config again
   before every match.
-- **Memory offsets are resolved by name.** `mem.Game._resolve` and
+- **Memory offsets are resolved by name.** `reader.Game._resolve` and
   `Process.follow` look fields up in the IL2CPP runtime. Do not hardcode a
   field offset; add the field name to the walk.
 - **`game.state() is None` means "not in a match".** It is how the bot knows a

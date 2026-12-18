@@ -1,14 +1,14 @@
 """Round income and hero levels, from data read out of the game.
 
 Income: popping a bloon pays $1 per layer, so a bloon is worth 1 plus its
-children (`mem.Game.bloon_cash`). A round's pops are scaled by the income
-set (`mem.Game.income_sets`: full pay to round 50, half to 60, and so on),
+children (`reader.Game.bloon_cash`). A round's pops are scaled by the income
+set (`reader.Game.income_sets`: full pay to round 50, half to 60, and so on),
 and every round adds an end-of-round bonus of $100 plus the round number.
 
 Hero XP: each round gives XP by a piecewise formula, multiplied by the
 map's difficulty category and any knowledge bonus. After the match's last
 round (freeplay) it drops to 30%, and from round 101 to 10%. Each hero's
-XP per level comes from the game (`mem.Game.hero_levels`).
+XP per level comes from the game (`reader.Game.hero_levels`).
 
 Sources: bloonswiki.com "Tower XP", "Experience" and "Map difficulty"
 (December 2026). The round compositions, bloon values, income steps and

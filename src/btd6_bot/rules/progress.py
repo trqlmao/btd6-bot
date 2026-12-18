@@ -1,6 +1,6 @@
 """Account progress: heroes still to buy, medals, and the monkey money goal.
 
-Inputs come from mem.Game.heroes() and mem.Game.medals() as plain data, so
+Inputs come from reader.Game.heroes() and reader.Game.medals() as plain data, so
 everything here is pure and tested without the game:
 
     heroes = {"owned": {"Quincy", ...}, "prices": {"Adora": 5000, ...}, "selected": "Psi"}
