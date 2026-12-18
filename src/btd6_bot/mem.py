@@ -660,7 +660,7 @@ class Game:
         if stored.get("pid") != self.process.pid:
             stored = {"pid": self.process.pid}
         if key not in stored:
-            ui.info("Reading round data from the game (about a minute, once per game launch)...")
+            ui.info(f"Reading {key.replace('_', ' ')} from the game (up to a minute, once per game launch)...")
             value = read()
             if value is None:
                 return None
@@ -752,6 +752,32 @@ class Game:
             for name in children:
                 worth(name)
             return cash
+        except (TypeError, KeyError, IndexError, struct.error):
+            return None
+
+    def map_list(self):
+        """Return [[game map id, category index 0-3, has water]] in menu order, or None.
+
+        Read from GameData's map set; debug and browser-only maps are left out.
+        Kept in game_data.json, where settings.map_entry finds it.
+        """
+        return self._cached("maps", self._read_map_list)
+
+    def _read_map_list(self):
+        """Read the map set."""
+        process = self.process
+        try:
+            klass = process.find_classes("GameData")[0][0]
+            data = process.u64(process.static_base(klass) + process.fields(klass)["_instance"][0])
+            found = []
+            for details in self._pointers(process.follow(data, "mapSet", "Maps", "items")):
+                fields = process.object_fields(details)
+                if any(process.unpack(details + fields[name], "<?") for name in ("isDebug", "isBrowserOnly")):
+                    continue
+                found.append([process.string(process.u64(details + fields["id"])),
+                              process.i32(details + fields["difficulty"]),
+                              process.unpack(details + fields["hasWater"], "<?")])  # fmt: skip
+            return found or None
         except (TypeError, KeyError, IndexError, struct.error):
             return None
 

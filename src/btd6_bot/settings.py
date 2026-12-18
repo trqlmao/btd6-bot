@@ -152,10 +152,21 @@ def save(cfg):
     config_path().write_text(json.dumps(cfg, indent=2))
 
 
+def game_maps():
+    """Return {map name: menu location} from the game's map list, as last read, or {}."""
+    try:
+        stored = json.loads((home() / "game_data.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    return maps.from_game(stored.get("maps") or [])
+
+
 def map_entry(cfg, name):
-    """Return the config block of map `name`, creating it for a known map."""
-    if name not in cfg["maps"] and name in maps.KNOWN:
-        cfg["maps"][name] = {**maps.KNOWN[name], "spots": {}, "lists": {}}
+    """Return the config block of map `name`, creating it for a map the bot or the game knows."""
+    if name not in cfg["maps"]:
+        location = maps.KNOWN.get(name) or game_maps().get(name)
+        if location:
+            cfg["maps"][name] = {**location, "spots": {}, "lists": {}}
     return cfg["maps"].get(name)
 
 

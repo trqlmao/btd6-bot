@@ -64,6 +64,21 @@ MODES = {
 # with the underscores taken out. Only Deflation and Impoppable have been
 # seen in the game; a mode that is not listed is not checked after loading.
 MODE_IDS = {"deflation": "Deflation", "impoppable": "Impoppable", "standard": "Standard"}
+# The game's names for every mode, as its medal records use them.
+MEDAL_IDS = {
+    "standard": "Standard",
+    "primary_only": "PrimaryOnly",
+    "deflation": "Deflation",
+    "military_only": "MilitaryOnly",
+    "apopalypse": "Apopalypse",
+    "reverse": "Reverse",
+    "magic_only": "MagicOnly",
+    "double_hp_moabs": "DoubleMoabHealth",
+    "half_cash": "HalfCash",
+    "alternate_rounds": "AlternateBloonsRounds",
+    "impoppable": "Impoppable",
+    "chimps": "Clicks",
+}
 
 
 def plain(name):
@@ -105,6 +120,36 @@ DEFEAT_HOME = at(755, 1100, SMALL)
 
 # Menu location of the maps the bot knows without being told.
 KNOWN = {"monkey_meadow": {"category": "beginner", "page": 0, "slot": 0}}
+CATEGORIES = ["beginner", "intermediate", "advanced", "expert"]  # the game's map difficulty, by index
+# Bot names for game map ids that do not read well as snake case.
+GAME_KEYS = {"Tutorial": "monkey_meadow"}
+
+
+def key_for(game_id):
+    """Return the bot's name for a game map id ("ThreeMinesAround" -> "three_mines_around")."""
+    if game_id in GAME_KEYS:
+        return GAME_KEYS[game_id]
+    return "".join(f"_{c.lower()}" if c.isupper() and i else c.lower() for i, c in enumerate(game_id))
+
+
+def from_game(map_list):
+    """Return {bot map name: location} for every map, from the game's map list in menu order.
+
+    A category's maps fill its pages six at a time, in the order the game
+    lists them. This is a best guess at the menu: the loaded match is still
+    checked by name before it is played.
+    """
+    seen = {name: 0 for name in CATEGORIES}
+    found = {}
+    for game_id, category, _water in map_list:
+        if not 0 <= category < len(CATEGORIES):
+            continue
+        name = CATEGORIES[category]
+        index = seen[name]
+        seen[name] += 1
+        found[key_for(game_id)] = {"category": name, "page": index // len(TILES), "slot": index % len(TILES),
+                                   "game_name": game_id}  # fmt: skip
+    return found
 
 
 def location_problem(location):

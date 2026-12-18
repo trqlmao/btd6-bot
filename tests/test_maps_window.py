@@ -104,3 +104,12 @@ def test_a_map_may_go_by_another_name_in_the_game():
     assert maps.mismatch(castle, {**loaded, "map": "DarkCastle"}) is None
     assert maps.mismatch(castle, {**loaded, "map": "Castle2"}) == "map is Castle2, not dark_castle"
     assert maps.mismatch(castle, {**loaded, "map": "Castle2"}, game_name="Castle2") is None
+
+
+def test_map_locations_come_from_the_games_list():
+    listed = [["Tutorial", 0, False]] + [[f"Map{i}", 0, False] for i in range(6)] + [["Logs", 3, True]]
+    found = maps.from_game(listed)
+    assert found["monkey_meadow"] == {"category": "beginner", "page": 0, "slot": 0, "game_name": "Tutorial"}
+    assert found["map5"]["page"] == 1 and found["map5"]["slot"] == 0
+    assert found["logs"]["category"] == "expert"
+    assert maps.key_for("EndOfTheRoad") == "end_of_the_road"
