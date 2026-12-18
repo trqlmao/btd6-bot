@@ -153,3 +153,14 @@ def test_without_prefire_the_cursor_waits_where_it_is(quiet, monkeypatch):
     monkeypatch.setattr(navigator, "PREFIRE_CHANCE", 0.0)
     enter(match, monkeypatch)
     assert approached == []
+
+
+def test_clicks_that_slide_in_a_screen_wait_for_it(monkeypatch):
+    from btd6_bot.play import navigator
+
+    path = maps.menu_path({"category": "beginner", "page": 0, "slot": 0}, "easy", "deflation")
+    settles = [navigator.changes_screen(p, f) for p, f in zip(path, [*path[1:], None], strict=True)]
+    # Play, the tab before the tile, the tile and the difficulty slide in screens; browsing tabs and the mode do not.
+    assert settles[0] and settles[-3] and settles[-2] and settles[-4]
+    assert not settles[-1]
+    assert sum(settles) == 4

@@ -18,6 +18,26 @@ from ..rules import maps
 MENU_DELAY = 1.1  # a menu screen's change, before the next button can be clicked
 PREFIRE_CHANCE = 0.6  # share of menu waits spent already heading for the next button
 MENU_JITTER = (0.75, 1.35)  # how far each menu wait strays from MENU_DELAY
+# A click that slides in a new screen or map page needs the animation over
+# before the next one, or the next click is swallowed and every later one
+# lands a screen early (on the map grid, say). Never shortened by tempo.
+SCREEN_SETTLE = (1.7, 2.3)
+
+
+def changes_screen(point, following):
+    """Return whether clicking `point` slides in a screen the `following` click needs.
+
+    Play opens the map list, a tab click before a map tile opens or flips a
+    page, a tile opens the difficulties, a difficulty opens the modes.
+    """
+    return (
+        point is maps.PLAY
+        or (point in maps.TABS.values() and following in maps.TILES)
+        or point in maps.TILES
+        or point in maps.DIFFICULTIES.values()
+    )
+
+
 LOAD_TIMEOUT = 45  # give up on a match that has not loaded after this long
 ATTEMPTS = 2  # tries at loading the right match before the session ends
 HOME_TIMEOUT = 25  # not on the home screen after this long: ask the user
@@ -73,6 +93,8 @@ class Navigator:
         for point, following in zip(path, [*path[1:], None], strict=True):
             inputs.click(point)
             wait = MENU_DELAY * random.uniform(*MENU_JITTER)  # inputs.sleep applies the delay scale
+            if changes_screen(point, following):
+                wait = max(wait, random.uniform(*SCREEN_SETTLE) / inputs.state.delay_scale)
             if following is None or not rand.chance(PREFIRE_CHANCE):
                 inputs.sleep(wait, exact=True)
             else:
