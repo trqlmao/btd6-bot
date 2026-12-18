@@ -26,6 +26,8 @@ from ..human import inputs
 from ..play import recorder, strategy
 from ..rules import maps, progress, towers
 
+MCP_MISSING = 'The MCP server needs an extra package: pip install "btd6-bot[mcp]"'
+
 
 def hours_text(hours):
     """Describe an hour limit, where 0 means none."""
@@ -435,7 +437,10 @@ def serve_mcp(controller, port):
     try:
         url = mcp_server.serve_http(controller, port)
     except ImportError:
-        ui.error('The MCP server needs an extra package: pip install "btd6-bot[mcp]"')
+        ui.error(MCP_MISSING)
+        return False
+    except (OSError, ValueError) as problem:
+        ui.error(str(problem))
         return False
     ui.ok(f"MCP server: {url}")
     return True
@@ -452,23 +457,26 @@ def main(argv=None):
     parser.add_argument("--strategy", help="run, calibrate: use this strategy instead of the saved one")
     parser.add_argument("--copy", metavar="NAME", help="strategies: copy NAME into your folder to edit it")
     parser.add_argument(
-        "--mcp", metavar="PORT", type=int, nargs="?", const=8765, help="menu, run: also serve MCP on 127.0.0.1:PORT"
+        "--mcp",
+        metavar="PORT",
+        type=int,
+        nargs="?",
+        const=mcp_server.DEFAULT_PORT,
+        help="menu, run: also serve MCP on 127.0.0.1:PORT",
     )
     parser.add_argument("--live", action="store_true", help="mcp: let the MCP client click and type in the game")
     args = parser.parse_args(argv)
 
     cfg = settings.load()
     towers.configure(cfg["keys"])
-    if args.strategy:
+    if args.strategy and args.command in ("run", "calibrate"):
         cfg["strategy"] = args.strategy
-    if args.live:
-        cfg["mcp_live_input"] = True
-    controller = Controller(cfg)
+    controller = Controller(cfg, live_input=args.live)
     if args.command == "mcp":
         try:
             mcp_server.serve_stdio(controller)
         except ImportError:
-            ui.error('The MCP server needs an extra package: pip install "btd6-bot[mcp]"')
+            ui.error(MCP_MISSING)
         finally:
             controller.stop()
         return

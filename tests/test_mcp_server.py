@@ -154,3 +154,45 @@ def test_screenshot_returns_a_scaled_picture(served, monkeypatch):
     monkeypatch.setattr(screens, "grab", lambda: None)
     with pytest.raises(ToolError, match="minimised"):
         call("screenshot")
+
+
+def test_starting_a_session_needs_live_input_too(served):
+    controller, call = served
+    controller.cfg["mcp_live_input"] = False
+    with pytest.raises(ToolError, match="switched off"):
+        call("start_session")
+    assert not controller.running()
+
+
+def test_the_live_flag_is_for_this_run_only(served):
+    controller, _ = served
+    controller.cfg["mcp_live_input"] = False
+    controller.live_input_override = True
+    assert controller.live_input()
+    controller.save()
+    assert settings.load()["mcp_live_input"] is False
+
+
+def test_an_agent_can_tighten_limits_but_not_loosen_them(served):
+    controller, call = served
+    controller.set_limits(hours=2.0, daily_hours=6.0)
+    call("set_limits", hours=1.0)
+    for arguments in ({"hours": 0}, {"hours": 3.0}, {"daily_hours": 0}, {"daily_hours": 8.0}):
+        with pytest.raises(ToolError, match="Only the user"):
+            call("set_limits", **arguments)
+    assert controller.cfg["session"]["hours"] == 1.0 and controller.cfg["session"]["daily_hours"] == 6.0
+
+
+def test_clicks_and_keys_only_reach_a_loaded_match(served, monkeypatch):
+    controller, call = served
+    monkeypatch.setattr(controller.game, "state", lambda: None)
+    for tool, arguments in (("click", {"fx": 0.5, "fy": 0.5}), ("press_key", {"key": "space"})):
+        with pytest.raises(ToolError, match="No match"):
+            call(tool, **arguments)
+    assert controller.game.clicks == [] and controller.game.keys == []
+
+
+def test_xp_targets_must_be_positive(served):
+    _, call = served
+    with pytest.raises(ToolError, match="positive"):
+        call("set_xp_targets", targets={"ace": -5})

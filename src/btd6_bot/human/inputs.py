@@ -14,7 +14,7 @@ The work is split by concern: `state` (requests and session settings),
 (the idle cursor). Callers use this module only.
 """
 
-from .alerts import beep, release_user, snapshot, summon
+from .alerts import ALERT_TONES, beep, release_user, snapshot, summon
 from .habits import IDLE_HABITS, MOODS, idle, pick_mood
 from .motion import CLICK_SPREAD, TREMOR, HandsOff, approach, click, move, on_target, press, tab_out, tap, tremor
 from .motion import take_mouse as call_user
@@ -27,6 +27,7 @@ set_paused = state.set_paused
 set_quiet = state.set_quiet
 
 __all__ = [
+    "ALERT_TONES",
     "CLICK_SPREAD",
     "FINISH_KEY",
     "IDLE_HABITS",

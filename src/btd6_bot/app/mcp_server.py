@@ -9,10 +9,15 @@ the same session the terminal menu does. Two ways to reach it:
 The tools come in three groups. Reading tools (status, game state, tower
 XP, screenshot) never send input. Session tools start, pause and stop the
 farming loop and change its settings. Live tools act in the game directly
-(place, upgrade, sell, click, key press). Live tools are off until the user
-sets "mcp_live_input" in the config or passes --live, because an agent that
-clicks while the user is playing by hand ruins their match. They are also
-refused while anything else is driving, in this process or another.
+(place, upgrade, sell, click, key press). Live tools, and starting a
+session (which drives the game too), are off until the user sets
+"mcp_live_input" in the config or passes --live, because an agent that
+clicks while the user is playing by hand ruins their match. Live tools are
+also refused while anything else is driving, in this process or another,
+and click and press_key only work inside a loaded match, so an agent cannot
+steer the menus (and never into online modes). Limits may be tightened but
+not loosened from here. Over HTTP the server listens on 127.0.0.1 only and
+refuses requests whose Host or Origin header is not local.
 
 Everything the bot's own rules forbid stays forbidden here: input goes only
 to the BTD6 window, only while it is focused, and the bot never takes focus.
@@ -34,7 +39,8 @@ from ..rules import knowledge, paragon, progress, rounds, towers
 INSTRUCTIONS = (
     "Controls a Bloons TD 6 bot on the user's own PC with real mouse and keyboard input. "
     "Call status first. Reading tools (status, game_state, tower_xp, screenshot) send no input. Session "
-    "tools run the farming loop. Live tools (place_tower, upgrade_tower, sell_tower, click, press_key) "
+    "tools run the farming loop; starting one needs live input like the live tools. "
+    "Live tools (place_tower, upgrade_tower, sell_tower, click, press_key) "
     "work only if the user has switched live input on, nothing else is driving, and the BTD6 window is "
     "focused; never use them while the user is playing by hand. The bot never takes focus: if a tool "
     "says the game is not focused, use call_user and wait. Positions are fractions of the game window: "
@@ -44,6 +50,17 @@ INSTRUCTIONS = (
 # Keys an agent may press: game controls only, never a system shortcut.
 ALLOWED_KEYS = {"space", "tab", "esc", "backspace", "enter", "up", "down", "left", "right", "pageup", "pagedown"}
 SCREENSHOT_WIDTH = 1280
+HOST = "127.0.0.1"
+STARTUP_GRACE = 1.0  # seconds to wait for the HTTP server to fail to bind before reporting it up
+DEFAULT_PORT = 8765
+CLICK_DELAY = 0.3  # seconds after an agent's click
+CALL_USER_MAX = 300  # longest call_user wait, in seconds
+CALL_USER_TICK = 0.5
+CALL_USER_NAG_TICKS = 16  # beep and flash every this many ticks
+LIVE_OFF = (
+    'Live input is switched off. Only the user can switch it on: "mcp_live_input": true in the config, '
+    "or --live on the command line."
+)
 
 
 def allowed_key(key):
@@ -98,17 +115,23 @@ def build(controller):
 
         @functools.wraps(function)
         def checked(*args, **kwargs):
-            if not controller.cfg.get("mcp_live_input"):
-                raise ControlError(
-                    'Live input is switched off. Only the user can switch it on: "mcp_live_input": true in the '
-                    "config, or --live on the command line."
-                )
+            require_live()
             with driving():
                 if not window.is_focused():
                     raise ControlError("BTD6 is not focused. The bot never takes focus: use call_user and try again.")
                 return function(*args, **kwargs)
 
         return register(checked)
+
+    def require_live():
+        """Raise ControlError unless the user has switched live input on."""
+        if not controller.live_input():
+            raise ControlError(LIVE_OFF)
+
+    def require_match():
+        """Raise ControlError unless a match is loaded."""
+        if controller.attach().state() is None:
+            raise ControlError("No match is loaded.")
 
     def point(fx, fy):
         """Validate window fractions and return them as a point."""
@@ -118,9 +141,8 @@ def build(controller):
 
     def actions():
         """Return match actions, with the safe spot of the current strategy's map if recorded."""
+        require_match()
         game = controller.attach()
-        if game.state() is None:
-            raise ControlError("No match is loaded.")
         safe = None
         try:
             entry = controller.cfg["maps"].get(strategy.load(controller.cfg["strategy"]).map, {})
@@ -145,6 +167,7 @@ def build(controller):
         rotation: towers to farm this session, e.g. "druid:2-0-5 ace:2-0-5"; empty uses the saved rotation.
         medals: play the user's strategies for medals the profile is missing, one match each.
         """
+        require_live()
         plan = towers.parse_plan(rotation) if rotation else None
         chosen = controller.start(runs or None, hours, plan, medals=medals)
         return f"Started {chosen.name}. The user may be asked to tab into the game."
@@ -187,8 +210,8 @@ def build(controller):
 
     @tool
     def set_limits(hours: float | None = None, daily_hours: float | None = None) -> str:
-        """Set the session and daily bot-time limits in hours; 0 means no limit."""
-        controller.set_limits(hours, daily_hours)
+        """Lower or add the session and daily bot-time limits, in hours. Only the user can raise or remove them."""
+        controller.set_limits(hours, daily_hours, tighten_only=True)
         return f"Limits: {controller.cfg['session']}."
 
     @tool
@@ -362,13 +385,14 @@ def build(controller):
         """Beep and flash the taskbar so the user tabs into BTD6. Returns whether the game got focus."""
         if not window.is_focused():
             ui.alert(f"TAB INTO BTD6: {reason}")
-        for tick in range(max(1, min(wait_seconds, 300)) * 2):
+        ticks = int(max(1, min(wait_seconds, CALL_USER_MAX)) / CALL_USER_TICK)
+        for tick in range(ticks):
             if window.is_focused():
                 return "BTD6 is focused."
-            if tick % 16 == 0:
+            if tick % CALL_USER_NAG_TICKS == 0:
                 window.flash()
-                inputs.beep((880, 180))
-            inputs.sleep(0.5, exact=True)
+                inputs.beep(*inputs.ALERT_TONES[:1])
+            inputs.sleep(CALL_USER_TICK, exact=True, scaled=False)
         return "BTD6 is still not focused."
 
     @live_tool
@@ -400,13 +424,15 @@ def build(controller):
 
     @live_tool
     def click(fx: float, fy: float) -> str:
-        """Click a position in the game window."""
-        inputs.click(point(fx, fy), 0.3)
+        """Click a position in the game window, inside a loaded match only."""
+        require_match()
+        inputs.click(point(fx, fy), CLICK_DELAY)
         return "Clicked."
 
     @live_tool
     def press_key(key: str) -> str:
         """Press one game key: a single character, or space, tab, esc, backspace, enter, an arrow or a page key."""
+        require_match()
         key = key.lower()
         if not allowed_key(key):
             raise ValueError(f"key not allowed. Use one character or one of: {', '.join(sorted(ALLOWED_KEYS))}")
@@ -427,8 +453,31 @@ def serve_stdio(controller):
 def serve_http(controller, port):
     """Serve MCP on http://127.0.0.1:<port>/mcp from a background thread. Return the URL."""
     import anyio
+    from mcp.server.transport_security import TransportSecuritySettings
 
+    if not 0 < port < 65536:
+        raise ValueError(f"port {port} is not a TCP port")
+    local = [f"{HOST}:{port}", f"localhost:{port}"]
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=local,
+        allowed_origins=[f"http://{host}" for host in local],
+    )
     server = build(controller)
-    run = functools.partial(server.run_streamable_http_async, host="127.0.0.1", port=port)
-    threading.Thread(target=anyio.run, args=(run,), name="mcp", daemon=True).start()
-    return f"http://127.0.0.1:{port}/mcp"
+    run = functools.partial(server.run_streamable_http_async, host=HOST, port=port, transport_security=security)
+    failed = []
+
+    def serve():
+        """Run the server; keep the error if it cannot start, such as a port in use."""
+        try:
+            anyio.run(run)
+        except Exception as problem:
+            failed.append(problem)
+            ui.error(f"MCP server stopped: {problem}")
+
+    thread = threading.Thread(target=serve, name="mcp", daemon=True)
+    thread.start()
+    thread.join(STARTUP_GRACE)
+    if failed:
+        raise OSError(f"MCP server could not start: {failed[0]}")
+    return f"http://{HOST}:{port}/mcp"

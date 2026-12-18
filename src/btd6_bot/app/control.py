@@ -20,13 +20,15 @@ from ..rules import towers
 # a session and a live tool apart even when they run in different processes,
 # and Windows releases it if its owner dies.
 MUTEX_NAME = "btd6-bot-driver"
+STOP_TIMEOUT = 15  # seconds to wait for a stopped session to let go of the mouse
+WAIT_STEP = 0.2  # seconds between checks while waiting for a session, so Ctrl+C gets through
 WAIT_OBJECT_0, WAIT_ABANDONED = 0x0, 0x80
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel32.CreateMutexW.restype = wintypes.HANDLE
 kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
 kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
 kernel32.ReleaseMutex.argtypes = [wintypes.HANDLE]
-driver_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+driver_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)  # opened at import; Windows closes it at exit
 
 
 class ControlError(Exception):
@@ -47,9 +49,14 @@ def driving():
 class Controller:
     """Owns the config, the game reader and at most one running session."""
 
-    def __init__(self, cfg):
-        """Take the loaded config; the game is attached on first use."""
+    def __init__(self, cfg, live_input=False):
+        """Take the loaded config; the game is attached on first use.
+
+        `live_input` lets MCP clients drive the game for this run only (the
+        --live flag); it is never written to the config.
+        """
         self.cfg = cfg
+        self.live_input_override = live_input
         self.game = None
         self.session = None
         self.thread = None
@@ -66,6 +73,10 @@ class Controller:
             except (OSError, LookupError, RuntimeError) as problem:
                 raise ControlError(f"Cannot read the game: {problem}") from None
         return self.game
+
+    def live_input(self):
+        """Tell whether MCP clients may send input: the user's config switch, or --live for this run."""
+        return bool(self.cfg.get("mcp_live_input") or self.live_input_override)
 
     def running(self):
         """Return True while a session is playing."""
@@ -124,7 +135,7 @@ class Controller:
     def wait(self):
         """Block until the session ends, staying responsive to Ctrl+C."""
         while self.running():
-            self.thread.join(0.2)
+            self.thread.join(WAIT_STEP)
 
     def pause(self, value=True):
         """Pause or resume the running session."""
@@ -137,10 +148,15 @@ class Controller:
         inputs.request_finish()
 
     def stop(self):
-        """End the session now and wait for it to let go of the mouse."""
+        """End the session now and wait for it to let go of the mouse.
+
+        Raise ControlError if it has not stopped after STOP_TIMEOUT seconds.
+        """
         if self.running():
             inputs.request_stop()
-            self.thread.join(15)
+            self.thread.join(STOP_TIMEOUT)
+            if self.running():
+                raise ControlError("The session has not stopped yet; it will at its next wait.")
 
     def need_session(self):
         """Raise ControlError unless a session is running."""
@@ -211,19 +227,30 @@ class Controller:
     def set_targets(self, targets):
         """Set the XP targets from {tower: xp or "paragon"}; an empty dict clears them."""
         try:
-            self.cfg["xp_targets"] = {
+            chosen = {
                 towers.normalize(name): "paragon" if str(xp).lower() == "paragon" else int(xp)
                 for name, xp in targets.items()
             }
+            if any(xp != "paragon" and xp <= 0 for xp in chosen.values()):
+                raise ValueError("XP targets are positive numbers, or 'paragon'")
         except ValueError as problem:
             raise ControlError(str(problem)) from None
+        self.cfg["xp_targets"] = chosen
         self.save()
 
-    def set_limits(self, hours=None, daily_hours=None):
-        """Set the session and daily limits in hours; None leaves one as it is."""
-        for name, value in (("hours", hours), ("daily_hours", daily_hours)):
-            if value is not None:
-                if value < 0:
-                    raise ControlError("limits are 0 (none) or more")
-                self.cfg["session"][name] = float(value)
+    def set_limits(self, hours=None, daily_hours=None, tighten_only=False):
+        """Set the session and daily limits in hours; None leaves one as it is, 0 means no limit.
+
+        With `tighten_only` (MCP clients), a limit may only be lowered or
+        added, never raised or removed: only the user loosens limits.
+        """
+        changes = {name: value for name, value in (("hours", hours), ("daily_hours", daily_hours)) if value is not None}
+        for name, value in changes.items():
+            if value < 0:
+                raise ControlError("limits are 0 (none) or more")
+            current = self.cfg["session"].get(name) or 0
+            if tighten_only and (value == 0 or (current and value > current)):
+                raise ControlError(f"Only the user can raise or remove the {name} limit (now {current or 'none'}).")
+        with self.lock:
+            self.cfg["session"] = {**self.cfg["session"], **{name: float(v) for name, v in changes.items()}}
         self.save()
