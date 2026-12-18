@@ -170,15 +170,28 @@ class Runner:
         """
         read = getattr(self.game, "menu", None)
         if read is None:
-            if state is None:
-                return None
-            return records.VICTORY if state["won"] else records.DEFEAT if state["lost"] else None
+            return self.flag_result(state)
         menu = read()  # None while a scene changes: look again next time
-        result = END_SCREENS.get(menu["name"]) if menu else None
+        if menu is None:
+            # A menu reader that stays unreadable past the grace would
+            # otherwise hold a finished match until GAME_TIMEOUT.
+            return self.flag_result(state) if self.grace_over() else None
+        result = END_SCREENS.get(menu["name"])
         if result:
             read_summary = getattr(self.game, "end_summary", None)
             self.summary = read_summary() if read_summary else None
         return result
+
+    @staticmethod
+    def flag_result(state):
+        """Return the result the state's won and lost flags give, or None."""
+        if state is None:
+            return None
+        return records.VICTORY if state["won"] else records.DEFEAT if state["lost"] else None
+
+    def grace_over(self):
+        """Return True once won or lost has stood for ENDING_GRACE with no end screen named."""
+        return self.ending_since is not None and time.perf_counter() - self.ending_since >= ENDING_GRACE
 
     def on_pause_menu(self):
         """Return True while the game shows its pause menu."""

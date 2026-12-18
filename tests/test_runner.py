@@ -217,3 +217,12 @@ def test_a_running_round_whose_cash_moves_is_not_stalled(menu_play, monkeypatch)
     game.screen_after = 8
     assert run.run() == "victory"
     assert game.clicks == []
+
+
+def test_a_menu_reader_that_stays_unreadable_falls_back_to_the_flags(menu_play, monkeypatch):
+    monkeypatch.setattr(runner, "ENDING_GRACE", -1)
+    run, game = menu_play([{"do": "wait", "round": 99}])
+    game.menu = lambda: None
+    game.lost = True
+    assert run.run() == "defeat"
+    assert run.summary is None
