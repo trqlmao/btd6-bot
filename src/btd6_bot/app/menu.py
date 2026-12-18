@@ -119,7 +119,7 @@ def look(controller, page):
     """Open a read-only page: statistics, or the account pages."""
     ui.clear()
     if page == "stats":
-        reports.show_stats()
+        reports.show_stats(controller.game)
         ui.back()
     else:
         pages.account_menu(controller)
@@ -157,7 +157,9 @@ def menu(controller):
     while True:
         running = controller.running()
         ui.clear()
-        reports.show_status(controller.cfg, ui.paint(controller.describe(), "" if running else "dim"), running)
+        reports.show_status(
+            controller.cfg, ui.paint(controller.describe(), "" if running else "dim"), running, controller.game
+        )
         choice = ui.choose(RUNNING_MENU if running else IDLE_MENU, before_prompt=ui.recent_log)
         if choice == "q":
             controller.stop()
