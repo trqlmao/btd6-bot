@@ -1,4 +1,4 @@
-"""Menu navigation with a fake match and fake screens."""
+"""Menu navigation against a scripted menu state machine, and the timed fallback without one."""
 
 import pytest
 
@@ -8,10 +8,204 @@ from btd6_bot.play import navigator
 from btd6_bot.rules import maps
 
 MEADOW = maps.KNOWN["monkey_meadow"]
+DEFLATION = {"map": "Tutorial", "difficulty": "Easy", "mode": "Deflation"}
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """Record summons; the 'user' then takes the game home (or does what the test sets)."""
+    reasons = []
+    user = {"act": None}
+
+    def summon(reason, done):
+        reasons.append(reason)
+        if user["act"]:
+            user["act"]()
+        assert done()
+
+    monkeypatch.setattr(inputs, "summon", summon)
+    monkeypatch.setattr(screens, "grab", lambda: None)
+    return reasons, user
+
+
+def go_home_by_hand(game):
+    """What a user does when summoned: close popups and leave for the home screen."""
+
+    def act():
+        game.popup_list.clear()
+        game.lock_until = -1.0
+        game.loaded = False
+        game.screen = "MainMenuUi"
+        game.picked = {"map": None, "difficulty": None, "mode": None}
+
+    return act
+
+
+def enter(game, cfg=None, difficulty="easy", mode="deflation", location=MEADOW):
+    navigator.Navigator(cfg or {}, game).enter_match("monkey_meadow", location, difficulty, mode)
+
+
+def test_a_match_is_entered_from_the_wrong_tab_and_page(menu_game, asked):
+    game = menu_game()
+    game.tab, game.page = 3, 2
+    enter(game)
+    assert game.match_info() == DEFLATION
+    assert game.popup_list == [] or all(p["closes"] for p in game.popup_list)  # notice dismissed
+    assert "first_time_ok" in game.menu_clicks
+    assert asked[0] == []
+
+
+def test_the_open_tab_is_not_clicked_away_from_its_page(menu_game, asked, monkeypatch):
+    monkeypatch.setattr(navigator, "BROWSE_CHANCE", 0.0)
+    game = menu_game()
+    game.tab, game.page = 0, 4  # beginner, last page: one click wraps to the first
+    enter(game)
+    assert game.menu_clicks[:3] == ["play", "tab0", "tile0"]
+
+
+def test_browsing_still_ends_on_the_map(menu_game, asked, monkeypatch):
+    monkeypatch.setattr(navigator, "BROWSE_CHANCE", 1.0)
+    for _ in range(10):
+        game = menu_game()
+        enter(game)
+        assert game.match_info() == DEFLATION
+
+
+def test_a_swallowed_tile_click_is_tried_again(menu_game, asked, monkeypatch):
+    monkeypatch.setattr(navigator, "BROWSE_CHANCE", 0.0)
+    game = menu_game()
+    real = game.menu_click
+
+    def click(point):
+        if point is maps.TILES[0] and "tile0" not in game.menu_clicks:
+            game.swallow = 1
+        real(point)
+
+    monkeypatch.setattr(inputs, "click", lambda point, delay=0.0, spread=None: click(point))
+    enter(game)
+    assert game.menu_clicks.count("tile0") == 2
+    assert game.match_info() == DEFLATION
+
+
+def test_a_save_of_the_same_run_is_replaced(menu_game, asked):
+    game = menu_game()
+    game.saves = [{"map": "Tutorial", "difficulty": "Easy", "mode": "Deflation", "round": 61}]
+    enter(game)
+    assert "overwrite_ok" in game.menu_clicks
+    assert game.match_info() == DEFLATION
+    assert asked[0] == []
+
+
+def test_a_save_of_another_run_is_left_to_the_user(menu_game, asked):
+    reasons, user = asked
+    game = menu_game()
+    game.saves = [{"map": "Tutorial", "difficulty": "Hard", "mode": "Standard", "round": 40}]
+    user["act"] = go_home_by_hand(game)
+    with pytest.raises(RuntimeError, match="kept the save"):
+        enter(game)
+    assert "your save on Tutorial Hard Standard" in reasons[0]
+    assert not any(name.startswith(("mode_", "overwrite")) for name in game.menu_clicks)
+
+
+def test_overwrite_saves_lets_the_bot_replace_any_save(menu_game, asked):
+    game = menu_game()
+    game.saves = [{"map": "Tutorial", "difficulty": "Hard", "mode": "Standard", "round": 40}]
+    enter(game, cfg={"overwrite_saves": True})
+    assert game.match_info() == DEFLATION
+    assert asked[0] == []
+
+
+def test_an_unexpected_overwrite_prompt_goes_to_the_user(menu_game, asked, monkeypatch):
+    """Saves unreadable: the bot does not know whose run the prompt would replace."""
+    reasons, user = asked
+    game = menu_game()
+    game.saves = [{"map": "Tutorial", "difficulty": "Easy", "mode": "Deflation", "round": 5}]
+    monkeypatch.setattr(game, "saved_games", lambda: None)
+    user["act"] = go_home_by_hand(game)
+    with pytest.raises(RuntimeError, match="twice"):
+        enter(game)
+    assert "Overwrite save?" in reasons[0]
+    assert "overwrite_ok" not in game.menu_clicks
+
+
+def test_a_popup_over_home_summons_the_user(menu_game, asked):
+    reasons, user = asked
+    game = menu_game()
+    game.popup_list.append({"title": "Daily reward", "ok": "OK", "cancel": None, "closes": None})
+    user["act"] = go_home_by_hand(game)
+    enter(game)
+    assert "Daily reward" in reasons[0]
+    assert game.match_info() == DEFLATION
+
+
+def test_the_wrong_map_is_never_played(menu_game, asked):
+    reasons, user = asked
+    game = menu_game()
+    user["act"] = go_home_by_hand(game)
+    with pytest.raises(RuntimeError, match="twice"):
+        enter(game, location={"category": "beginner", "page": 0, "slot": 1})
+    assert "picked map Map0x1" in reasons[0]
+    assert not any(name in maps.DIFFICULTY_IDS for name in game.menu_clicks)
+
+
+@pytest.mark.parametrize(
+    "screen",
+    ["MapSelectUI", "DifficultySelectUI", "ModeSelectUI", "PauseScreenUI", "HotkeysUI", "VictoryUI", "DefeatUI"],
+)
+def test_known_screens_find_their_way_home_alone(menu_game, asked, screen):
+    game = menu_game(screen)
+    navigator.Navigator({}, game).reach_home()
+    assert game.screen == "MainMenuUi" and game.state() is None
+    assert asked[0] == []
+
+
+def test_victory_clicks_next_then_home(menu_game, asked):
+    game = menu_game("VictoryUI")
+    navigator.Navigator({}, game).go_home("victory")
+    assert game.menu_clicks == ["victory_next", "victory_home"]
+
+
+def test_an_unknown_screen_summons_the_user(menu_game, asked):
+    reasons, user = asked
+    game = menu_game("StoreUI")
+    user["act"] = go_home_by_hand(game)
+    navigator.Navigator({}, game).reach_home()
+    assert "unknown screen" in reasons[0]
+    assert game.menu_clicks == []
+
+
+def test_a_running_match_is_not_left_on_its_own(menu_game, asked):
+    reasons, user = asked
+    game = menu_game(None)
+    user["act"] = go_home_by_hand(game)
+    navigator.Navigator({}, game).reach_home()
+    assert reasons and game.menu_clicks == []
+
+
+def test_a_wrong_loaded_match_is_left_and_retried(menu_game, asked, monkeypatch):
+    reasons, _user = asked
+    game = menu_game()
+    info = [{"map": "ThreeMinesAround", "difficulty": "Hard", "mode": "Impoppable"}]
+    real = game.match_info
+    monkeypatch.setattr(game, "match_info", lambda: info.pop() if info else real())
+    enter(game)
+    assert ("key", "esc") in game.menu_clicks and "pause_home" in game.menu_clicks
+    assert game.match_info() == DEFLATION
+    assert reasons == []
+
+
+def test_the_reader_gap_during_a_scene_switch_is_not_a_failure(menu_game, asked):
+    game = menu_game("PauseScreenUI")
+    navigator.Navigator({}, game).reach_home()
+    assert game.screen == "MainMenuUi"
+    assert asked[0] == []
+
+
+# -- the timed fallback, when the menu reader is broken -------------------------
 
 
 class FakeMatch:
-    """A match that loads only after the save-overwrite prompt is confirmed."""
+    """A match with no menu reads, which loads only after the save-overwrite prompt is confirmed."""
 
     def __init__(self, needs_confirm=False, loaded=False):
         self.needs_confirm = needs_confirm
@@ -43,68 +237,54 @@ def quiet(monkeypatch):
     monkeypatch.setattr(screens, "grab", lambda: None)
 
 
-def enter(match, monkeypatch, probes=None):
+def enter_blind(match, monkeypatch, probes=None):
     monkeypatch.setattr(inputs, "click", match.click)
     navigator.Navigator({"probes": probes or {}}, match).enter_match("monkey_meadow", MEADOW, "easy", "deflation")
 
 
-def test_the_right_match_is_entered_and_its_notice_confirmed(quiet, monkeypatch):
+def test_blind_entry_confirms_the_notice(quiet, monkeypatch):
     match = FakeMatch()
     match.match_info = lambda: {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}
-    enter(match, monkeypatch)
+    enter_blind(match, monkeypatch)
     assert match.clicks[-1] is maps.MODE_NOTICES["deflation"]
     assert maps.OVERWRITE_OK not in match.clicks
 
 
-def test_overwrite_is_only_confirmed_when_its_probe_sees_it(quiet, monkeypatch):
+def test_blind_overwrite_is_only_confirmed_when_its_probe_sees_it(quiet, monkeypatch):
     monkeypatch.setattr(screens, "seen", lambda probes, name, image=None: name == "overwrite")
     match = FakeMatch(needs_confirm=True)
-    enter(match, monkeypatch, {"overwrite": [{}]})
+    enter_blind(match, monkeypatch, {"overwrite": [{}]})
     assert match.clicks.count(maps.OVERWRITE_OK) == 1
 
 
-def test_nothing_is_clicked_blind_when_a_match_does_not_load(quiet, monkeypatch):
+def test_blind_nothing_is_clicked_when_a_match_does_not_load(quiet, monkeypatch):
     monkeypatch.setattr(navigator, "LOAD_TIMEOUT", -1)
     monkeypatch.setattr(inputs, "summon", lambda reason, done: None)
     match = FakeMatch(needs_confirm=True)
     with pytest.raises(RuntimeError, match="no match loaded"):
-        enter(match, monkeypatch)
+        enter_blind(match, monkeypatch)
     assert maps.OVERWRITE_OK not in match.clicks
 
 
-def test_a_wrong_match_is_never_played(quiet, monkeypatch):
-    """What happened in the game: a slipped click loaded Impoppable on another map."""
+def test_blind_a_wrong_match_is_never_played(quiet, monkeypatch):
     asked = []
     monkeypatch.setattr(inputs, "summon", lambda reason, done: asked.append(reason))
     match = FakeMatch()
     match.match_info = lambda: {"map": "ThreeMinesAround", "difficulty": "Hard", "mode": "Impoppable"}
     with pytest.raises(RuntimeError, match="twice in a row"):
-        enter(match, monkeypatch)
+        enter_blind(match, monkeypatch)
     assert "map is ThreeMinesAround, not monkey_meadow" in asked[0]
-    assert "mode is Impoppable, not deflation" in asked[0]
     assert maps.MODE_NOTICES["deflation"] not in match.clicks
 
 
-def test_the_user_can_put_a_wrong_match_right(quiet, monkeypatch):
-    loaded = [
-        {"map": "ThreeMinesAround", "difficulty": "Hard", "mode": "Impoppable"},
-        {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"},
-    ]
-    match = FakeMatch()
-    match.match_info = lambda: loaded[0]
-    monkeypatch.setattr(inputs, "summon", lambda reason, done: loaded.pop(0))
-    enter(match, monkeypatch)
-    assert match.clicks[-1] is maps.MODE_NOTICES["deflation"]
-
-
-def test_go_home_clicks_through_the_end_screens(quiet, monkeypatch):
+def test_blind_go_home_clicks_through_the_end_screens(quiet, monkeypatch):
     match = FakeMatch(loaded=True)
     monkeypatch.setattr(inputs, "click", match.click)
     navigator.Navigator({}, match).go_home("victory")
     assert match.clicks == [maps.VICTORY_NEXT, maps.VICTORY_HOME]
 
 
-def test_go_home_fails_when_the_match_stays_loaded(quiet, monkeypatch):
+def test_blind_go_home_fails_when_the_match_stays_loaded(quiet, monkeypatch):
     monkeypatch.setattr(inputs, "click", lambda *args, **kwargs: None)
     monkeypatch.setattr(navigator.time, "perf_counter", iter(range(0, 10_000, 20)).__next__)
     with pytest.raises(RuntimeError, match="home screen"):
@@ -118,7 +298,7 @@ def test_home_is_assumed_without_a_probe_and_checked_with_one(quiet, monkeypatch
     assert not navigator.Navigator({"probes": {"home": [{}]}}, match).at_home()
 
 
-def test_the_user_is_asked_to_sort_out_a_screen_that_is_not_home(quiet, monkeypatch):
+def test_blind_collection_rewards_are_left_to_the_user(quiet, monkeypatch):
     showing = {"home": False, "collection": True}
     asked = []
 
@@ -134,33 +314,9 @@ def test_the_user_is_asked_to_sort_out_a_screen_that_is_not_home(quiet, monkeypa
     assert "collection" in asked[0]
 
 
-def test_the_cursor_heads_for_each_next_menu_button(quiet, monkeypatch):
-    match = FakeMatch()
-    match.match_info = lambda: {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}
-    approached = []
-    monkeypatch.setattr(inputs, "approach", lambda point, seconds: approached.append(point))
-    monkeypatch.setattr(navigator, "PREFIRE_CHANCE", 1.0)
-    enter(match, monkeypatch)
-    path_clicks = match.clicks[: len(approached) + 1]
-    assert approached == path_clicks[1:]
-
-
-def test_without_prefire_the_cursor_waits_where_it_is(quiet, monkeypatch):
-    match = FakeMatch()
-    match.match_info = lambda: {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}
-    approached = []
-    monkeypatch.setattr(inputs, "approach", lambda point, seconds: approached.append(point))
-    monkeypatch.setattr(navigator, "PREFIRE_CHANCE", 0.0)
-    enter(match, monkeypatch)
-    assert approached == []
-
-
-def test_clicks_that_slide_in_a_screen_wait_for_it(monkeypatch):
-    from btd6_bot.play import navigator
-
+def test_blind_clicks_that_slide_in_a_screen_wait_for_it():
     path = maps.menu_path({"category": "beginner", "page": 0, "slot": 0}, "easy", "deflation")
     settles = [navigator.changes_screen(p, f) for p, f in zip(path, [*path[1:], None], strict=True)]
-    # Play, the tab before the tile, the tile and the difficulty slide in screens; browsing tabs and the mode do not.
     assert settles[0] and settles[-3] and settles[-2] and settles[-4]
     assert not settles[-1]
     assert sum(settles) == 4
