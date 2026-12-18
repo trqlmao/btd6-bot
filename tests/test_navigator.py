@@ -2,7 +2,7 @@
 
 import pytest
 
-from btd6_farm import inputs, maps, navigator, screens
+from btd6_bot import inputs, maps, navigator, screens
 
 MEADOW = maps.KNOWN["monkey_meadow"]
 

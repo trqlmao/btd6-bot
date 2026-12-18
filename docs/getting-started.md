@@ -14,13 +14,13 @@ This guide takes you from nothing to a running session.
 ## Install
 
 ```powershell
-git clone https://github.com/trqlmao/btd6-farm.git
-cd btd6-farm
+git clone https://github.com/trqlmao/btd6-bot.git
+cd btd6-bot
 pip install -e .
-btd6-farm
+btd6-bot
 ```
 
-`.\farm.ps1` does the same as `btd6-farm` without installing the command.
+`.\bot.ps1` does the same as `btd6-bot` without installing the command.
 Add the MCP server with `pip install -e ".[mcp]"` (see [mcp.md](mcp.md)).
 
 If BTD6 runs as administrator, run the terminal as administrator as well, or
@@ -82,13 +82,13 @@ statistics, including monkey money and tower XP per hour.
 ## Commands without the menu
 
 ```powershell
-btd6-farm run --hours 1
-btd6-farm run --runs 10 --towers "druid:2-0-5 ace:2-0-5"
-btd6-farm calibrate      # record positions
-btd6-farm screens        # record screen probes
-btd6-farm stats          # what the bot has done
-btd6-farm account        # every account page in a row
-btd6-farm config         # settings and where they are stored
+btd6-bot run --hours 1
+btd6-bot run --runs 10 --towers "druid:2-0-5 ace:2-0-5"
+btd6-bot calibrate      # record positions
+btd6-bot screens        # record screen probes
+btd6-bot stats          # what the bot has done
+btd6-bot account        # every account page in a row
+btd6-bot config         # settings and where they are stored
 ```
 
 ## When something goes wrong
@@ -99,5 +99,5 @@ btd6-farm config         # settings and where they are stored
 | `Auto start is off` | Turn it on in a match's escape menu. |
 | `Record positions first` | Do step 2 of First use. |
 | `wrong match` and a screenshot path | A menu click was swallowed. Go back to the home screen when the bot asks. A second failure ends the session. |
-| The bot asks you to tab in on a screen it does not know | Look at the screenshot in `%APPDATA%\btd6-farm\screenshots`, get the game back to the home screen, and tab in. |
+| The bot asks you to tab in on a screen it does not know | Look at the screenshot in `%APPDATA%\btd6-bot\screenshots`, get the game back to the home screen, and tab in. |
 | Towers land in the wrong place | Record positions again. The window must stay 16:9; its size may change. |

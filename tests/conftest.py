@@ -2,7 +2,7 @@
 
 import pytest
 
-from btd6_farm import actions, control, inputs, towers, window
+from btd6_bot import actions, control, inputs, towers, window
 
 PRICES = {"g": 400, "a": 300, "d": 350}  # druid, wizard, ninja
 UPGRADE_COST = 250
@@ -76,7 +76,7 @@ class FakeGame:
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
     """Keep settings and history out of the real user folder, and keys at their defaults."""
-    monkeypatch.setenv("BTD6_FARM_HOME", str(tmp_path))
+    monkeypatch.setenv("BTD6_BOT_HOME", str(tmp_path))
     # A lock of the tests' own, so that a bot really running on this PC cannot block them.
     monkeypatch.setattr(control, "driver_mutex", control.kernel32.CreateMutexW(None, False, None))
     towers.configure({})

@@ -1,4 +1,4 @@
-# Contributing to btd6-farm
+# Contributing to btd6-bot
 
 Thanks for considering a contribution. Bug reports, feature requests, docs
 improvements, and pull requests are welcome.
@@ -8,8 +8,8 @@ improvements, and pull requests are welcome.
 Windows and Python 3.11+ are required; the package uses Win32 APIs.
 
 ```powershell
-git clone https://github.com/trqlmao/btd6-farm.git
-cd btd6-farm
+git clone https://github.com/trqlmao/btd6-bot.git
+cd btd6-bot
 pip install -e ".[dev]"
 ruff format --check .
 ruff check .

@@ -1,6 +1,6 @@
-# Starts the farming bot from this checkout, without installing it.
-#   .\farm.ps1                 interactive menu
-#   .\farm.ps1 run --hours 1   farm with the saved settings
+# Starts the bot from this checkout, without installing it.
+#   .\bot.ps1                 interactive menu
+#   .\bot.ps1 run --hours 1    play with the saved settings
 param([Parameter(ValueFromRemainingArguments)]$Rest)
 
 $env:PYTHONPATH = Join-Path $PSScriptRoot 'src'
@@ -13,4 +13,4 @@ if (-not $python) {
         Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
 if (-not $python) { throw 'Python 3.11+ not found. Install it from python.org.' }
-& $python -m btd6_farm @Rest
+& $python -m btd6_bot @Rest

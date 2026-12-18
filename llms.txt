@@ -1,4 +1,4 @@
-# btd6-farm
+# btd6-bot
 
 > A Windows bot that replays a TOML strategy in Bloons TD 6 single-player
 > matches, built for farming tower XP. Python; real mouse and keyboard input
@@ -8,53 +8,53 @@ The repository is private for now, so these links need access to resolve.
 
 ## Docs
 
-- [README](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/README.md): Overview, features, quickstart, links to the guides.
-- [Getting started](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/getting-started.md): Install, first use, keys, commands, troubleshooting.
-- [Strategies](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/strategies.md): The bundled strategy, writing one, every step.
-- [Configuration](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/configuration.md): Every setting, towers and keys, XP targets, limits, user files.
-- [How it works](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/how-it-works.md): Memory reading, prices and monkey knowledge, match checks, probes, input.
-- [MCP server](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/mcp.md): Starting it, tools, live input, security.
-- [Safety](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/safety.md): Terms of service and what the bot does to keep risk down.
-- [CLAUDE.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CLAUDE.md): AI guide — mental model, patterns, pitfalls.
-- [CONTRIBUTING.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CONTRIBUTING.md): PR workflow, commit policy.
-- [DISCLAIMER.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/DISCLAIMER.md): Unofficial status and account risk.
-- [SECURITY.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/SECURITY.md): Vulnerability reporting.
-- [CHANGELOG.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CHANGELOG.md): Released + unreleased changes.
+- [README](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/README.md): Overview, features, quickstart, links to the guides.
+- [Getting started](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/getting-started.md): Install, first use, keys, commands, troubleshooting.
+- [Strategies](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/strategies.md): The bundled strategy, writing one, every step.
+- [Configuration](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/configuration.md): Every setting, towers and keys, XP targets, limits, user files.
+- [How it works](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/how-it-works.md): Memory reading, prices and monkey knowledge, match checks, probes, input.
+- [MCP server](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/mcp.md): Starting it, tools, live input, security.
+- [Safety](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/safety.md): Terms of service and what the bot does to keep risk down.
+- [CLAUDE.md](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/CLAUDE.md): AI guide — mental model, patterns, pitfalls.
+- [CONTRIBUTING.md](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/CONTRIBUTING.md): PR workflow, commit policy.
+- [DISCLAIMER.md](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/DISCLAIMER.md): Unofficial status and account risk.
+- [SECURITY.md](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/SECURITY.md): Vulnerability reporting.
+- [CHANGELOG.md](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/CHANGELOG.md): Released + unreleased changes.
 
 ## Core source
 
-- [cli.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/cli.py): Entry point; interactive menu and the run, calibrate, screens, strategies, stats, account and config commands.
-- [control.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/control.py): Controller: session on a worker thread, status, live settings, the one-driver lock.
-- [mcp_server.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mcp_server.py): Local MCP server; reading, session and opt-in live tools.
-- [session.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/session.py): Rotation, XP targets, session and daily limits, breaks, the match loop and its summary.
-- [navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/navigator.py): Home screen to a match and back; overwrite prompt; asks the user on unknown screens.
-- [runner.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/runner.py): Runs a strategy's steps in a match; one step_<name> method per step; waits and popups.
-- [actions.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/actions.py): Place, upgrade, spend, sell, retarget; every purchase confirmed by a cash change.
-- [strategy.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/strategy.py): Loads and validates TOML strategy files; the list of steps and their keys.
-- [strategies/meadow-deflation-xp.toml](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/strategies/meadow-deflation-xp.toml): The bundled strategy: tower XP on Monkey Meadow, Easy, Deflation.
-- [maps.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/maps.py): Menu button positions, modes per difficulty, and the randomised route to a map.
-- [screens.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/screens.py): Screen probes: PrintWindow capture and pixel matching; True, False or unknown.
-- [inputs.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/inputs.py): Mouse and keyboard motion, focus guard, tab-in alert, pause and stop keys, idle cursor behaviour.
-- [mem.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mem.py): Read-only process memory reader; IL2CPP classes and fields by name; match state, prices, tower XP, monkey money, knowledge, unlocks, heroes, medals, settings.
-- [progress.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/progress.py): Pure functions for heroes, medals, achievements, insta monkeys and goals.
-- [pages.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/pages.py): Account pages of the menu: overview, heroes, medals, achievements, instas, powers, knowledge.
-- [knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/knowledge.py): Pure functions applying monkey knowledge to tower and upgrade prices.
-- [window.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/window.py): Game window rect, focus, point conversion and scatter.
-- [settings.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/settings.py): Config defaults, load/save/migrate, positions per map, run history and totals.
-- [towers.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/towers.py): Tower names, key bindings with user overrides, upgrade notation, plan parsing.
-- [calibrate.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/calibrate.py): Recording map positions and screen probes with F8/F9.
-- [ui.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/ui.py): Terminal output on rich: log lines, panels, tables, grouped menus, prompts.
+- [cli.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/cli.py): Entry point; interactive menu and the run, calibrate, screens, strategies, stats, account and config commands.
+- [control.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/control.py): Controller: session on a worker thread, status, live settings, the one-driver lock.
+- [mcp_server.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/mcp_server.py): Local MCP server; reading, session and opt-in live tools.
+- [session.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/session.py): Rotation, XP targets, session and daily limits, breaks, the match loop and its summary.
+- [navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/navigator.py): Home screen to a match and back; overwrite prompt; asks the user on unknown screens.
+- [runner.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/runner.py): Runs a strategy's steps in a match; one step_<name> method per step; waits and popups.
+- [actions.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/actions.py): Place, upgrade, spend, sell, retarget; every purchase confirmed by a cash change.
+- [strategy.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/strategy.py): Loads and validates TOML strategy files; the list of steps and their keys.
+- [strategies/meadow-deflation-xp.toml](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/strategies/meadow-deflation-xp.toml): The bundled strategy: tower XP on Monkey Meadow, Easy, Deflation.
+- [maps.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/maps.py): Menu button positions, modes per difficulty, and the randomised route to a map.
+- [screens.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/screens.py): Screen probes: PrintWindow capture and pixel matching; True, False or unknown.
+- [inputs.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/inputs.py): Mouse and keyboard motion, focus guard, tab-in alert, pause and stop keys, idle cursor behaviour.
+- [mem.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/mem.py): Read-only process memory reader; IL2CPP classes and fields by name; match state, prices, tower XP, monkey money, knowledge, unlocks, heroes, medals, settings.
+- [progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/progress.py): Pure functions for heroes, medals, achievements, insta monkeys and goals.
+- [pages.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/pages.py): Account pages of the menu: overview, heroes, medals, achievements, instas, powers, knowledge.
+- [knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/knowledge.py): Pure functions applying monkey knowledge to tower and upgrade prices.
+- [window.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/window.py): Game window rect, focus, point conversion and scatter.
+- [settings.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/settings.py): Config defaults, load/save/migrate, positions per map, run history and totals.
+- [towers.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/towers.py): Tower names, key bindings with user overrides, upgrade notation, plan parsing.
+- [calibrate.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/calibrate.py): Recording map positions and screen probes with F8/F9.
+- [ui.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/ui.py): Terminal output on rich: log lines, panels, tables, grouped menus, prompts.
 
 ## Tests
 
-- [conftest.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/conftest.py): Isolated settings folder, fake game window, and the FakeGame every match test uses.
-- [test_runner.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_runner.py): Strategy steps against the fake game; the pattern for testing a new step.
-- [test_strategy.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_strategy.py): Strategy validation, including every bundled strategy.
-- [test_navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_navigator.py): Menu navigation with fake matches and fake screens.
-- [test_progress.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_progress.py): Heroes to buy, money goals and medal counting.
-- [test_knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_knowledge.py): Knowledge discounts, limited charges and descriptions.
-- [test_session.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_session.py): Rotation, XP targets, limits, and one whole recorded match.
+- [conftest.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/conftest.py): Isolated settings folder, fake game window, and the FakeGame every match test uses.
+- [test_runner.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_runner.py): Strategy steps against the fake game; the pattern for testing a new step.
+- [test_strategy.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_strategy.py): Strategy validation, including every bundled strategy.
+- [test_navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_navigator.py): Menu navigation with fake matches and fake screens.
+- [test_progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_progress.py): Heroes to buy, money goals and medal counting.
+- [test_knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_knowledge.py): Knowledge discounts, limited charges and descriptions.
+- [test_session.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_session.py): Rotation, XP targets, limits, and one whole recorded match.
 
 ## Optional
 
-- [Issues](https://github.com/trqlmao/btd6-farm/issues)
+- [Issues](https://github.com/trqlmao/btd6-bot/issues)

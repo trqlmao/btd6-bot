@@ -5,10 +5,10 @@ looked up by name in the live IL2CPP runtime, so game updates that only move
 fields around do not break it.
 
 Debug CLI:
-    python -m btd6_farm.mem class InGame            list matching classes and their fields
-    python -m btd6_farm.mem obj 0x1234ABCD          show an object's class and field values
-    python -m btd6_farm.mem state                   print the live game state once per second
-    python -m btd6_farm.mem profile                 print tower XP and the settings the bot reads
+    python -m btd6_bot.mem class InGame            list matching classes and their fields
+    python -m btd6_bot.mem obj 0x1234ABCD          show an object's class and field values
+    python -m btd6_bot.mem state                   print the live game state once per second
+    python -m btd6_bot.mem profile                 print tower XP and the settings the bot reads
 """
 
 import array

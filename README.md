@@ -1,4 +1,4 @@
-# btd6-farm
+# btd6-bot
 
 > A Windows bot that replays a strategy in Bloons TD 6 single-player matches,
 > built for farming tower XP. Pure Python; it drives the real mouse and
@@ -43,10 +43,10 @@ you to tab into the game, and it tabs back out when the round is running.
 Requires Windows, Python 3.11+, and BTD6 in a 16:9 window with auto start on.
 
 ```powershell
-git clone https://github.com/trqlmao/btd6-farm.git
-cd btd6-farm
+git clone https://github.com/trqlmao/btd6-bot.git
+cd btd6-bot
 pip install -e .
-btd6-farm
+btd6-bot
 ```
 
 Record the map positions and the `home` screen probe from the menu, then
@@ -90,7 +90,7 @@ choose **Start**. [Getting started](docs/getting-started.md) walks through it.
 ## Structure
 
 ```
-src/btd6_farm/
+src/btd6_bot/
   cli.py        menu and commands
   control.py    runs the session on a worker thread; one driver at a time
   mcp_server.py local MCP server for agents
@@ -108,7 +108,7 @@ src/btd6_farm/
   progress.py   heroes, medals, achievements, insta monkeys, goals
   pages.py      the account pages of the menu
   mem.py        read-only game memory reader (IL2CPP classes by name)
-  settings.py   config and run history in %APPDATA%\btd6-farm
+  settings.py   config and run history in %APPDATA%\btd6-bot
   towers.py     tower names, key bindings, upgrade notation
   ui.py         terminal output and prompts (rich)
   window.py     game window position, focus, point scatter

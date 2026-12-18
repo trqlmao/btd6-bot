@@ -1,8 +1,8 @@
 # Configuration
 
 Everything can be set from the menu, and changes are saved at once. The same
-settings live in `%APPDATA%\btd6-farm\config.json` if you prefer to edit a
-file. `btd6-farm config` prints the path. Set `BTD6_FARM_HOME` to keep all
+settings live in `%APPDATA%\btd6-bot\config.json` if you prefer to edit a
+file. `btd6-bot config` prints the path. Set `BTD6_BOT_HOME` to keep all
 user data somewhere else.
 
 ## Settings
@@ -25,7 +25,7 @@ user data somewhere else.
 ## Towers and upgrades
 
 Towers are written `name:top-mid-bottom`, for example `druid:2-0-5`. The names
-are in `src/btd6_farm/towers.py`; a single character is taken as a raw hotkey.
+are in `src/btd6_bot/towers.py`; a single character is taken as a raw hotkey.
 
 `keys` also takes the actions `upgrade_top`, `upgrade_middle`,
 `upgrade_bottom`, `sell`, `target` and `start`. Mermonkey and Desperado have
@@ -37,7 +37,7 @@ others. Set paths you own, or cash meant for them goes elsewhere.
 ## XP targets
 
 A paragon needs a set amount of unspent tower XP. The bot cannot read what a
-paragon costs, so enter the number yourself. `python -m btd6_farm.mem profile`
+paragon costs, so enter the number yourself. `python -m btd6_bot.mem profile`
 prints every tower's current XP, as does the forecast at session start.
 
 ## Monkey money goal

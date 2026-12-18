@@ -15,7 +15,7 @@ from . import inputs, mem, session, settings, strategy, towers, ui
 # One named mutex for the whole PC: whoever holds it owns the mouse. It keeps
 # a session and a live tool apart even when they run in different processes,
 # and Windows releases it if its owner dies.
-MUTEX_NAME = "btd6-farm-driver"
+MUTEX_NAME = "btd6-bot-driver"
 WAIT_OBJECT_0, WAIT_ABANDONED = 0x0, 0x80
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel32.CreateMutexW.restype = wintypes.HANDLE

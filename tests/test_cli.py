@@ -2,7 +2,7 @@
 
 import pytest
 
-from btd6_farm import cli, settings
+from btd6_bot import cli, settings
 
 
 def test_xp_targets_are_parsed():

@@ -2,7 +2,7 @@
 
 import json
 
-from btd6_farm import settings, strategy
+from btd6_bot import settings, strategy
 
 FIRST_CONFIG = {
     "towers": [
@@ -102,3 +102,15 @@ def test_totals_add_up_matches_time_and_spending():
     assert totals["level_ups"] == 1
     assert totals["spent"] == {"druid": 1500, "wizard": 200}
     assert settings.totals([])["average"] == 0
+
+
+def test_the_old_settings_folder_is_copied_once(tmp_path, monkeypatch):
+    monkeypatch.delenv("BTD6_BOT_HOME")
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    old = tmp_path / settings.OLD_FOLDER
+    old.mkdir()
+    (old / "config.json").write_text("{}")
+    assert (settings.home() / "config.json").read_text() == "{}"
+    assert (old / "config.json").exists()
+    (old / "history.jsonl").write_text("")
+    assert not (settings.home() / "history.jsonl").exists()

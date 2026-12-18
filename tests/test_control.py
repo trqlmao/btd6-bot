@@ -5,7 +5,7 @@ import time
 import pytest
 from conftest import SAFE, spot
 
-from btd6_farm import control, inputs, settings
+from btd6_bot import control, inputs, settings
 
 
 class IdleGame:

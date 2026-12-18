@@ -7,12 +7,12 @@ and repeats.
 ## Using one
 
 ```powershell
-btd6-farm strategies                              # list them
-btd6-farm strategies --copy meadow-deflation-xp   # copy one to edit
-btd6-farm run --strategy my-strategy
+btd6-bot strategies                              # list them
+btd6-bot strategies --copy meadow-deflation-xp   # copy one to edit
+btd6-bot run --strategy my-strategy
 ```
 
-Your own files live in `%APPDATA%\btd6-farm\strategies` and win over a
+Your own files live in `%APPDATA%\btd6-bot\strategies` and win over a
 bundled file with the same name. Pick the active one with menu **4 Strategy**.
 
 Loading a strategy only reads data, so a file from someone else cannot run
@@ -61,7 +61,7 @@ do = "start"
 ```
 
 Towers are written `name:top-mid-bottom`, for example `druid:2-0-5`. The names
-are in `src/btd6_farm/towers.py`.
+are in `src/btd6_bot/towers.py`.
 
 ## Steps
 

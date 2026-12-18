@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from btd6_farm import maps, window
+from btd6_bot import maps, window
 
 MEADOW = maps.KNOWN["monkey_meadow"]
 

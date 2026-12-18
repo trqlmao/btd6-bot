@@ -3,7 +3,7 @@
 import pytest
 from conftest import SAFE, spot
 
-from btd6_farm import inputs, runner, session, settings
+from btd6_bot import inputs, runner, session, settings
 
 ROTATION = [{"tower": "druid", "upgrades": "0-0-0"}, {"tower": "ace", "upgrades": "0-0-0"}]
 

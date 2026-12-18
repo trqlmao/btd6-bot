@@ -7,8 +7,8 @@ An agent can watch and steer the bot through a local
 
 ```powershell
 pip install -e ".[mcp]"
-btd6-farm --mcp            # menu, plus MCP on http://127.0.0.1:8765/mcp
-btd6-farm mcp              # MCP on stdin/stdout, started by the agent's client
+btd6-bot --mcp            # menu, plus MCP on http://127.0.0.1:8765/mcp
+btd6-bot mcp              # MCP on stdin/stdout, started by the agent's client
 ```
 
 For Claude Code, with the menu running:

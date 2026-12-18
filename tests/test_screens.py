@@ -2,7 +2,7 @@
 
 from PIL import Image
 
-from btd6_farm import screens
+from btd6_bot import screens
 
 POINTS = [{"fx": 0.25, "fy": 0.25}, {"fx": 0.75, "fy": 0.75}]
 

@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 **Do not open a public issue for a security vulnerability.** Report it privately
-via [trqlmao's private security advisory](https://github.com/trqlmao/btd6-farm/security/advisories/new)
+via [trqlmao's private security advisory](https://github.com/trqlmao/btd6-bot/security/advisories/new)
 for this repository. Conduct reports go the same way; mark them as such.
 
 ## What counts as a vulnerability here

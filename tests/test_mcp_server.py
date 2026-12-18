@@ -7,7 +7,7 @@ import pytest
 from conftest import SAFE, spot
 from PIL import Image as Picture
 
-from btd6_farm import control, inputs, mcp_server, screens, settings, window
+from btd6_bot import control, inputs, mcp_server, screens, settings, window
 
 pytest.importorskip("mcp")
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402

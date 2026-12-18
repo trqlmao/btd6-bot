@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrades the account has not unlocked are never pressed.
 - Monkey money earned per match is recorded, forecast at session start, and
   shown in the summary and statistics.
-- Account view: menu 9, `btd6-farm account` and the `account` MCP tool show
+- Account view: menu 9, `btd6-bot account` and the `account` MCP tool show
   monkey money, rank and the knowledge the bot accounts for.
 - Heroes, medals and game settings are read from the profile. The account
   view lists the heroes still to buy with a running total, medal progress
@@ -72,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the rotation, XP targets and limits for the next match.
 - XP forecast at the start of a session: XP now, the average a match has
   yielded, and matches left to the target. XP gained is recorded per match.
-- Local MCP server (`btd6-farm mcp`, `--mcp PORT`) with reading, session and
+- Local MCP server (`btd6-bot mcp`, `--mcp PORT`) with reading, session and
   live tools. Live input is off unless the user switches it on.
 - The loaded match is checked against the strategy by map, difficulty and
   mode before any step runs.

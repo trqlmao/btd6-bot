@@ -3,8 +3,8 @@
 It runs inside the bot process and shares its Controller, so an agent sees
 the same session the terminal menu does. Two ways to reach it:
 
-    btd6-farm mcp           stdio: the agent's client starts the bot itself
-    btd6-farm --mcp 8765    HTTP on 127.0.0.1 only, next to the menu
+    btd6-bot mcp           stdio: the agent's client starts the bot itself
+    btd6-bot --mcp 8765    HTTP on 127.0.0.1 only, next to the menu
 
 The tools come in three groups. Reading tools (status, game state, tower
 XP, screenshot) never send input. Session tools start, pause and stop the
@@ -16,7 +16,7 @@ refused while anything else is driving, in this process or another.
 
 Everything the bot's own rules forbid stays forbidden here: input goes only
 to the BTD6 window, only while it is focused, and the bot never takes focus.
-Needs the optional dependency: pip install "btd6-farm[mcp]".
+Needs the optional dependency: pip install "btd6-bot[mcp]".
 """
 
 import functools
@@ -66,7 +66,7 @@ def build(controller):
     from mcp.server.mcpserver import Image, MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
 
-    server = MCPServer("btd6-farm", instructions=INSTRUCTIONS, log_level="WARNING")
+    server = MCPServer("btd6-bot", instructions=INSTRUCTIONS, log_level="WARNING")
 
     def register(function):
         """Register a tool, turning the bot's own refusals into tool errors."""

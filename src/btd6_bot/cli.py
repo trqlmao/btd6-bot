@@ -1,16 +1,16 @@
 """Command line: an interactive menu, plus direct commands for scripts.
 
-btd6-farm                    interactive menu
-btd6-farm run                start with the saved settings
-btd6-farm run --runs 10 --hours 1 --towers "druid:2-0-5 ace:2-0-5"
-btd6-farm run --strategy NAME
-btd6-farm calibrate          record the map positions of the current strategy
-btd6-farm screens            record screen probes
-btd6-farm strategies         list strategies; --copy NAME to get one to edit
-btd6-farm stats              what the bot has done so far
-btd6-farm config             show the settings and where they are stored
-btd6-farm mcp                serve MCP on stdin/stdout, for an agent's client to start
-btd6-farm --mcp [PORT]       menu or run, plus MCP on 127.0.0.1 (default port 8765)
+btd6-bot                    interactive menu
+btd6-bot run                start with the saved settings
+btd6-bot run --runs 10 --hours 1 --towers "druid:2-0-5 ace:2-0-5"
+btd6-bot run --strategy NAME
+btd6-bot calibrate          record the map positions of the current strategy
+btd6-bot screens            record screen probes
+btd6-bot strategies         list strategies; --copy NAME to get one to edit
+btd6-bot stats              what the bot has done so far
+btd6-bot config             show the settings and where they are stored
+btd6-bot mcp                serve MCP on stdin/stdout, for an agent's client to start
+btd6-bot --mcp [PORT]       menu or run, plus MCP on 127.0.0.1 (default port 8765)
 """
 
 import argparse
@@ -72,7 +72,7 @@ def show_status(cfg, bot=None):
         ) + ui.paint(f"  {used:.1f} h used today", "dim")),
     ]  # fmt: skip
     ui.console.print()
-    ui.panel("BTD6 farm", rows, subtitle="F10 stop · F9 finish · F8 pause")
+    ui.panel("BTD6 bot", rows, subtitle="F10 stop · F9 finish · F8 pause")
 
 
 # -- editing ------------------------------------------------------------------
@@ -388,16 +388,16 @@ def serve_mcp(controller, port):
     try:
         url = mcp_server.serve_http(controller, port)
     except ImportError:
-        ui.error('The MCP server needs an extra package: pip install "btd6-farm[mcp]"')
+        ui.error('The MCP server needs an extra package: pip install "btd6-bot[mcp]"')
         return False
     ui.ok(f"MCP server: {url}")
     return True
 
 
 def main(argv=None):
-    """Entry point of the btd6-farm command."""
+    """Entry point of the btd6-bot command."""
     commands = ["menu", "run", "calibrate", "screens", "strategies", "stats", "account", "config", "mcp"]
-    parser = argparse.ArgumentParser(prog="btd6-farm", description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog="btd6-bot", description=__doc__.splitlines()[0])
     parser.add_argument("command", nargs="?", default="menu", choices=commands)
     parser.add_argument("--runs", type=int, help="run: stop after this many matches")
     parser.add_argument("--hours", type=float, help="run: stop after this many hours (overrides the saved limit)")
@@ -421,7 +421,7 @@ def main(argv=None):
         try:
             mcp_server.serve_stdio(controller)
         except ImportError:
-            ui.error('The MCP server needs an extra package: pip install "btd6-farm[mcp]"')
+            ui.error('The MCP server needs an extra package: pip install "btd6-bot[mcp]"')
         finally:
             controller.stop()
         return

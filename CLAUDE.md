@@ -1,4 +1,4 @@
-# CLAUDE.md — Working in btd6-farm
+# CLAUDE.md — Working in btd6-bot
 
 The AI-integration / AI-contribution guide for this repo. Goal: give an assistant
 enough context to write correct code on the first try. For a structured index of
@@ -10,13 +10,13 @@ A Windows-only Python bot that replays a strategy in Bloons TD 6 single-player
 matches, built for farming tower XP. A strategy is a TOML file: a map, a
 difficulty, a mode and the steps to take. The bot drives the real mouse and
 keyboard through Win32, and reads match state from the game's memory without
-writing to it. Entry point: `btd6_farm.cli:main` (the `btd6-farm` command, or
-`python -m btd6_farm`).
+writing to it. Entry point: `btd6_bot.cli:main` (the `btd6-bot` command, or
+`python -m btd6_bot`).
 
 ## The 30-second mental model
 
 ```
-cli.py ── menu / commands ──> settings.py  (config.json in %APPDATA%\btd6-farm)
+cli.py ── menu / commands ──> settings.py  (config.json in %APPDATA%\btd6-bot)
    │
    └─> control.Controller ── worker thread    also driven by mcp_server.py
         └─> session.Session(cfg, game).farm()  what to farm, limits, record

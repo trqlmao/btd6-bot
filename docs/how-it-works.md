@@ -34,7 +34,7 @@ and nothing is injected.
 | Auto start, fast-forward | Settings and the time manager | Start checks, not toggling fast-forward off |
 
 The first read after a game launch scans memory for the classes, which takes
-under a minute. The result is cached in `%APPDATA%\btd6-farm\mem_cache.json`
+under a minute. The result is cached in `%APPDATA%\btd6-bot\mem_cache.json`
 until the game restarts.
 
 ## Buying: prices plan, cash decides
@@ -62,7 +62,7 @@ After the planned towers, leftover cash goes into any upgrade it still pays
 for, on any tower and path, dearest first. Tower XP is shared by cash spent,
 so a cheap tier on another path earns the same XP per cash.
 
-Run `btd6-farm account` to see which knowledge the bot accounts for.
+Run `btd6-bot account` to see which knowledge the bot accounts for.
 
 ## Checking the match
 
@@ -114,6 +114,6 @@ The session runs on a worker thread, so the menu and the MCP server stay
 usable. It reads the config again before every match. A named Windows mutex
 makes sure only one thing drives the mouse at a time, across processes.
 
-Each finished match is appended to `%APPDATA%\btd6-farm\history.jsonl`: the
+Each finished match is appended to `%APPDATA%\btd6-bot\history.jsonl`: the
 result, time taken, cash spent per tower, tower XP gained, monkey money
 gained and level-ups. Forecasts and statistics come from that file.

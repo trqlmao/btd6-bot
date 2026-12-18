@@ -1,7 +1,7 @@
 r"""User settings and run history, kept outside the repository.
 
-Everything lives in one folder: %APPDATA%\btd6-farm by default, or the path
-in the BTD6_FARM_HOME environment variable.
+Everything lives in one folder: %APPDATA%\btd6-bot by default, or the path
+in the BTD6_BOT_HOME environment variable.
 
     config.json     strategy, rotation, positions per map, probes, limits
     history.jsonl   one line per finished match
@@ -13,6 +13,7 @@ in the BTD6_FARM_HOME environment variable.
 import copy
 import json
 import os
+import shutil
 import time
 from collections import Counter
 from pathlib import Path
@@ -56,10 +57,24 @@ DEFAULTS = {
 }
 
 
+OLD_FOLDER = "btd6-farm"  # the project's earlier name; its folder is copied over once
+
+
 def home():
-    """Return the settings folder, creating it if needed."""
-    root = os.environ.get("BTD6_FARM_HOME") or Path(os.environ.get("APPDATA", Path.home())) / "btd6-farm"
-    path = Path(root)
+    """Return the settings folder, creating it if needed.
+
+    The first time, the folder of the project's earlier name is copied in,
+    so recorded positions, probes and history carry over. The old folder
+    is left as it was.
+    """
+    chosen = os.environ.get("BTD6_BOT_HOME")
+    if chosen:
+        path = Path(chosen)
+    else:
+        base = Path(os.environ.get("APPDATA", Path.home()))
+        path = base / "btd6-bot"
+        if not path.exists() and (base / OLD_FOLDER).is_dir():
+            shutil.copytree(base / OLD_FOLDER, path)
     path.mkdir(parents=True, exist_ok=True)
     return path
 
