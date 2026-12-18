@@ -79,3 +79,28 @@ def test_near_never_leaves_the_window(game_window):
         scattered = window.near({"fx": 0.0, "fy": 1.0}, 0.2)
         assert window.EDGE <= scattered["fx"] <= 1 - window.EDGE
         assert window.EDGE <= scattered["fy"] <= 1 - window.EDGE
+
+
+WANTED = {"map": "monkey_meadow", "difficulty": "easy", "mode": "deflation"}
+
+
+def test_a_loaded_match_is_compared_by_the_games_own_names():
+    assert maps.mismatch(WANTED, {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}) is None
+    wrong = maps.mismatch(WANTED, {"map": "ThreeMinesAround", "difficulty": "Hard", "mode": "Impoppable"})
+    assert wrong == (
+        "map is ThreeMinesAround, not monkey_meadow, difficulty is Hard, not easy, mode is Impoppable, not deflation"
+    )
+
+
+def test_a_mode_whose_game_name_is_unknown_is_not_checked():
+    wanted = {"map": "monkey_meadow", "difficulty": "hard", "mode": "half_cash"}
+    assert maps.mismatch(wanted, {"map": "MonkeyMeadow", "difficulty": "Hard", "mode": "Whatever"}) is None
+
+
+def test_a_map_may_go_by_another_name_in_the_game():
+    loaded = {"map": "Tutorial", "difficulty": "Easy", "mode": "Deflation"}
+    assert maps.mismatch(WANTED, loaded) is None
+    castle = {"map": "dark_castle", "difficulty": "easy", "mode": "deflation"}
+    assert maps.mismatch(castle, {**loaded, "map": "DarkCastle"}) is None
+    assert maps.mismatch(castle, {**loaded, "map": "Castle2"}) == "map is Castle2, not dark_castle"
+    assert maps.mismatch(castle, {**loaded, "map": "Castle2"}, game_name="Castle2") is None

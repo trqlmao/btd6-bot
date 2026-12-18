@@ -39,30 +39,56 @@ def quiet(monkeypatch):
 
 def enter(match, monkeypatch, probes=None):
     monkeypatch.setattr(inputs, "click", match.click)
-    navigator.Navigator({"probes": probes or {}}, match).enter_match(MEADOW, "easy", "deflation")
+    navigator.Navigator({"probes": probes or {}}, match).enter_match("monkey_meadow", MEADOW, "easy", "deflation")
 
 
-@pytest.mark.parametrize("needs_confirm", [True, False])
-def test_without_a_probe_overwrite_is_confirmed_only_when_stuck(quiet, monkeypatch, needs_confirm):
-    monkeypatch.setattr(navigator, "OVERWRITE_AFTER", 0)
-    match = FakeMatch(needs_confirm)
+def test_the_right_match_is_entered_and_its_notice_confirmed(quiet, monkeypatch):
+    match = FakeMatch()
+    match.match_info = lambda: {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}
     enter(match, monkeypatch)
-    assert (maps.OVERWRITE_OK in match.clicks) is needs_confirm
     assert match.clicks[-1] is maps.MODE_NOTICES["deflation"]
+    assert maps.OVERWRITE_OK not in match.clicks
 
 
-def test_with_a_probe_overwrite_is_confirmed_as_soon_as_it_shows(quiet, monkeypatch):
+def test_overwrite_is_only_confirmed_when_its_probe_sees_it(quiet, monkeypatch):
     monkeypatch.setattr(screens, "seen", lambda probes, name, image=None: name == "overwrite")
     match = FakeMatch(needs_confirm=True)
     enter(match, monkeypatch, {"overwrite": [{}]})
     assert match.clicks.count(maps.OVERWRITE_OK) == 1
 
 
-def test_a_match_that_does_not_load_is_a_clear_error(quiet, monkeypatch):
+def test_nothing_is_clicked_blind_when_a_match_does_not_load(quiet, monkeypatch):
     monkeypatch.setattr(navigator, "LOAD_TIMEOUT", -1)
-    monkeypatch.setattr(inputs, "click", lambda *args, **kwargs: None)
-    with pytest.raises(RuntimeError, match="did not load"):
-        navigator.Navigator({}, FakeMatch()).enter_match(MEADOW, "easy", "deflation")
+    monkeypatch.setattr(inputs, "summon", lambda reason, done: None)
+    match = FakeMatch(needs_confirm=True)
+    with pytest.raises(RuntimeError, match="no match loaded"):
+        enter(match, monkeypatch)
+    assert maps.OVERWRITE_OK not in match.clicks
+
+
+def test_a_wrong_match_is_never_played(quiet, monkeypatch):
+    """What happened in the game: a slipped click loaded Impoppable on another map."""
+    asked = []
+    monkeypatch.setattr(inputs, "summon", lambda reason, done: asked.append(reason))
+    match = FakeMatch()
+    match.match_info = lambda: {"map": "ThreeMinesAround", "difficulty": "Hard", "mode": "Impoppable"}
+    with pytest.raises(RuntimeError, match="twice in a row"):
+        enter(match, monkeypatch)
+    assert "map is ThreeMinesAround, not monkey_meadow" in asked[0]
+    assert "mode is Impoppable, not deflation" in asked[0]
+    assert maps.MODE_NOTICES["deflation"] not in match.clicks
+
+
+def test_the_user_can_put_a_wrong_match_right(quiet, monkeypatch):
+    loaded = [
+        {"map": "ThreeMinesAround", "difficulty": "Hard", "mode": "Impoppable"},
+        {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"},
+    ]
+    match = FakeMatch()
+    match.match_info = lambda: loaded[0]
+    monkeypatch.setattr(inputs, "summon", lambda reason, done: loaded.pop(0))
+    enter(match, monkeypatch)
+    assert match.clicks[-1] is maps.MODE_NOTICES["deflation"]
 
 
 def test_go_home_clicks_through_the_end_screens(quiet, monkeypatch):

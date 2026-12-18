@@ -407,6 +407,17 @@ class Game:
 
     # -- inside a match -------------------------------------------------------
 
+    def match_info(self):
+        """Return the loaded match's map, difficulty and mode as the game names them, or None."""
+        process = self.process
+        model = process.follow(process.u64(self.instance_address), "bridge", "simulation", "model")
+        info = {
+            "map": process.string(process.follow(model, "map", "mapName")),
+            "difficulty": process.string(process.follow(model, "difficultyId")),
+            "mode": process.string(process.follow(model, "gameMode")),
+        }
+        return info if all(info.values()) else None
+
     def _resolve(self, instance):
         """Walk a live match once, recording the offset of every field used."""
         process = self.process

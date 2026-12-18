@@ -60,6 +60,42 @@ MODES = {
         "chimps": "bottom_right",
     },
 }
+# What the game itself calls a mode, where that differs from the name here
+# with the underscores taken out. Only Deflation and Impoppable have been
+# seen in the game; a mode that is not listed is not checked after loading.
+MODE_IDS = {"deflation": "Deflation", "impoppable": "Impoppable", "standard": "Standard"}
+
+
+def plain(name):
+    """Reduce a map, difficulty or mode name to lowercase letters and digits."""
+    return "".join(character for character in name.lower() if character.isalnum())
+
+
+# Maps the game knows under another name than the one on screen. Monkey
+# Meadow was the tutorial map; which of the two the game reports is not
+# confirmed, so both are accepted.
+MAP_IDS = {"monkey_meadow": ["MonkeyMeadow", "Tutorial"]}
+
+
+def mismatch(wanted, loaded, game_name=None):
+    """Return what differs between the match asked for and the one loaded, or None.
+
+    Both are dicts with map, difficulty and mode; `loaded` uses the game's
+    own names, such as Easy and Deflation. `game_name` is the game's name
+    for the wanted map where the user has set one.
+    """
+    accepted = {plain(name) for name in [wanted["map"], game_name or "", *MAP_IDS.get(wanted["map"], [])]}
+    wrong = []
+    if plain(loaded["map"]) not in accepted:
+        wrong.append(f"map is {loaded['map']}, not {wanted['map']}")
+    if plain(wanted["difficulty"]) != plain(loaded["difficulty"]):
+        wrong.append(f"difficulty is {loaded['difficulty']}, not {wanted['difficulty']}")
+    mode_id = MODE_IDS.get(wanted["mode"])
+    if mode_id and plain(mode_id) != plain(loaded["mode"]):
+        wrong.append(f"mode is {loaded['mode']}, not {wanted['mode']}")
+    return ", ".join(wrong) or None
+
+
 # Modes that open with a notice to confirm once the match has loaded.
 MODE_NOTICES = {"deflation": at(1260, 1010, SMALL), "apopalypse": at(1280, 1000, SMALL)}
 OVERWRITE_OK = at(1520, 980, SMALL)  # "overwrite save?" prompt after picking the mode

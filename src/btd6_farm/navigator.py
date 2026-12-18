@@ -1,10 +1,10 @@
 """Move between the home screen and a match.
 
-The bot only clicks on screens it can account for. Whether a match is
-loaded comes from memory. Where a probe has been recorded it also confirms
-the home screen and spots the overwrite prompt; without one the bot falls
-back to waiting. On a screen it cannot place, it keeps a picture and asks
-the user to take over.
+Whether a match is loaded, and which one, comes from memory. The home
+screen is confirmed by its probe, which a session requires, and the
+overwrite prompt is only clicked when its probe sees it. On a screen the bot
+cannot place, it keeps a picture and asks the user to take over; it does not
+click to find out.
 """
 
 import random
@@ -13,8 +13,8 @@ import time
 from . import inputs, maps, screens, settings, ui
 
 MENU_DELAY = 1.5
-LOAD_TIMEOUT = 60  # give up on a match that has not loaded after this long
-OVERWRITE_AFTER = 6  # no overwrite probe: assume the prompt after this long
+LOAD_TIMEOUT = 45  # give up on a match that has not loaded after this long
+ATTEMPTS = 2  # tries at loading the right match before the session ends
 HOME_TIMEOUT = 25  # not on the home screen after this long: ask the user
 
 
@@ -37,7 +37,7 @@ class Navigator:
         """Return True on the home screen, as far as the bot can tell."""
         if self.game.state() is not None:
             return False
-        return screens.seen(self.probes, "home") is not False
+        return screens.seen(self.probes, "home") is not False  # unknown counts: the window may be minimised
 
     def reach_home(self):
         """Wait for the home screen, asking the user to deal with anything else."""
@@ -56,32 +56,52 @@ class Navigator:
 
     # -- into a match ---------------------------------------------------------
 
-    def confirm_overwrite(self, waited, confirmed):
-        """Click away the save-overwrite prompt once. Return True when that was done."""
-        showing = screens.seen(self.probes, "overwrite")
-        if showing is None:
-            showing = waited > OVERWRITE_AFTER  # no probe: a match that will not load is the sign
-        if showing and not confirmed:
-            # A match left unfinished earlier makes the game ask before replacing its save.
-            inputs.click(maps.OVERWRITE_OK, MENU_DELAY)
-            return True
-        return confirmed
+    def load(self, name, location, difficulty, mode):
+        """Click from the home screen into a match. Return what went wrong, or None.
 
-    def enter_match(self, location, difficulty, mode):
-        """From the home screen, load a match on the map at `location`."""
+        The menus are clicked without being seen, so one click swallowed by
+        a popup shifts every later click onto the wrong button. Nothing is
+        trusted until the match is loaded and memory names the right map,
+        difficulty and mode.
+        """
         for point in maps.menu_path(location, difficulty, mode):
             inputs.click(point, MENU_DELAY * random.uniform(0.7, 1.6))
         started = time.perf_counter()
         confirmed = False
         while self.game.state() is None:
-            waited = time.perf_counter() - started
-            if waited > LOAD_TIMEOUT:
-                raise self.lost("not-loaded", "Match did not load. Is BTD6 on the home screen, in a 16:9 window?")
-            confirmed = self.confirm_overwrite(waited, confirmed)
+            if time.perf_counter() - started > LOAD_TIMEOUT:
+                return "no match loaded"
+            if not confirmed and screens.seen(self.probes, "overwrite"):
+                # A match left unfinished earlier makes the game ask before replacing its save.
+                inputs.click(maps.OVERWRITE_OK, MENU_DELAY)
+                confirmed = True
             inputs.idle(0.5)
-        inputs.idle(2.5)
-        if mode in maps.MODE_NOTICES:
-            inputs.click(maps.MODE_NOTICES[mode], MENU_DELAY)
+        loaded = self.game.match_info() if hasattr(self.game, "match_info") else None
+        if loaded:
+            wanted = {"map": name, "difficulty": difficulty, "mode": mode}
+            return maps.mismatch(wanted, loaded, location.get("game_name"))
+        return None
+
+    def enter_match(self, name, location, difficulty, mode):
+        """From the home screen, load the match and confirm it is the right one.
+
+        A wrong or missing match is never played. The user is asked to take
+        the game back to the home screen and the bot tries again; a second
+        failure ends the session.
+        """
+        for attempt in range(ATTEMPTS):
+            problem = self.load(name, location, difficulty, mode)
+            if not problem:
+                inputs.idle(2.5)
+                if mode in maps.MODE_NOTICES:
+                    inputs.click(maps.MODE_NOTICES[mode], MENU_DELAY)
+                return
+            path = inputs.snapshot(settings.home() / "screenshots", "wrong-match")
+            ui.error(f"Not playing: {problem}. Screenshot: {path}")
+            if attempt + 1 < ATTEMPTS:
+                inputs.summon(f"{problem}: leave it and return to the home screen", self.at_home)
+                inputs.idle(3)
+        raise RuntimeError(f"Could not load the match twice in a row ({problem}).")
 
     # -- out of a match -------------------------------------------------------
 
