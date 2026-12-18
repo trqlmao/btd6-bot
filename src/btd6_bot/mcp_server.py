@@ -24,7 +24,7 @@ import io
 import threading
 import winsound
 
-from . import inputs, knowledge, progress, screens, settings, strategy, towers, ui, window
+from . import inputs, knowledge, paragon, progress, safety, screens, settings, strategy, towers, ui, window
 from .actions import Actions
 from .control import ControlError, driving
 
@@ -202,6 +202,7 @@ def build(controller):
         medals = progress.medal_summary(game.medals())
         return {
             "account": game.account(),
+            "account_flagged": game.is_flagged(),
             "game_settings": game.game_settings(),
             "selected_hero": heroes and heroes["selected"],
             "heroes_owned": sorted(heroes["owned"]) if heroes else [],
@@ -269,6 +270,47 @@ def build(controller):
         data = io.BytesIO()
         image.save(data, format="PNG")
         return Image(data=data.getvalue(), format="png")
+
+    @tool
+    def paragons() -> dict:
+        """Return paragon unlock progress per tower and the game's paragon degree rules."""
+        game = controller.attach()
+        found = game.paragons()
+        if found is None:
+            raise ControlError("Paragons cannot be read.")
+        known = set(towers.GAME_IDS.values())
+        rows = paragon.account_status({k: v for k, v in found.items() if k in known}, game.all_tower_xp())
+        rules = game.paragon_rules() or paragon.DEFAULT_RULES
+        return {"towers": rows, "rules": {k: v for k, v in rules.items() if k != "degrees"},
+                "power_per_degree": rules["degrees"]}  # fmt: skip
+
+    @tool
+    def paragon_degree(
+        tower: str,
+        difficulty: str = "hard",
+        extra_tier5s: int = 0,
+        cash_spent: int = 0,
+        pops: int = 0,
+        cash_earned: int = 0,
+        totems: int = 0,
+    ) -> dict:
+        """Return a paragon's power and degree from its inputs; prices and rules come from the game."""
+        game = controller.attach()
+        game_id = towers.GAME_IDS.get(towers.normalize(tower), tower)
+        info = (game.paragons() or {}).get(game_id)
+        if info is None or difficulty not in paragon.DIFFICULTY:
+            raise ControlError("Unknown paragon tower or difficulty (easy, medium, hard, impoppable).")
+        rules = game.paragon_rules() or paragon.DEFAULT_RULES
+        cost = paragon.price(info["cost"], difficulty)
+        parts = paragon.power(rules, cost, extra_tier5s, cash_spent, 0, pops, cash_earned, totems)
+        return {"price": cost, "power": parts, "degree": paragon.degree(rules, parts["total"])}
+
+    @tool
+    def safety_status() -> dict:
+        """Return the account flag, the safety rules and whether a match may start now."""
+        game = controller.attach()
+        return {"flagged": game.is_flagged(), "rules": safety.policy(controller.cfg),
+                "blocked": safety.Guard(controller.cfg, game).blocked()}  # fmt: skip
 
     @tool
     def prices(tower: str) -> dict:

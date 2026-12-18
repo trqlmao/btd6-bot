@@ -12,7 +12,7 @@ import random
 import time
 from collections import Counter
 
-from . import inputs, progress, settings, strategy, towers, ui
+from . import inputs, progress, safety, settings, strategy, towers, ui
 from .actions import Actions
 from .navigator import Navigator
 from .runner import Runner
@@ -43,7 +43,9 @@ class Session:
         self.xp_at_start = {entry["tower"]: self.tower_xp(entry["tower"]) for entry in self.rotation}
         self.money_at_start = self.monkey_money()
         towers.configure(cfg.get("keys", {}))
-        inputs.delay_scale = cfg.get("delay_scale", 1.0)
+        self.guard = safety.Guard(cfg, game)
+        self.seconds_played = 0.0
+        self.pace()
         inputs.reset_requests()
 
     # -- what to farm ---------------------------------------------------------
@@ -83,9 +85,29 @@ class Session:
             text += f", about {left:,} matches)" if left else ")"
         return text
 
+    def pace(self):
+        """Set how long waits are: the user's scale, the session's tempo and fatigue."""
+        inputs.delay_scale = self.cfg.get("delay_scale", 1.0) * self.guard.speed(self.seconds_played)
+
+    def paragon_xp(self, tower):
+        """Return the XP that unlocks `tower`'s paragon, 0 if already unlocked, or None."""
+        found = self.game.paragons() if hasattr(self.game, "paragons") else None
+        info = (found or {}).get(towers.GAME_IDS.get(tower, tower))
+        if info is None:
+            return None
+        return 0 if info["owned"] else info["xp"]
+
     def reached_target(self, tower):
-        """Return True once `tower` has the XP the user asked for."""
+        """Return True once `tower` has the XP the user asked for.
+
+        A target of "paragon" means the XP that unlocks the tower's paragon,
+        read from the game; an unlocked paragon counts as reached.
+        """
         target = self.cfg.get("xp_targets", {}).get(tower)
+        if target == "paragon":
+            target = self.paragon_xp(tower)
+            if target == 0:
+                return True
         if not target:
             return False
         have = self.tower_xp(tower)
@@ -167,6 +189,10 @@ class Session:
         if money:
             ui.detail(f"+{money:,} monkey money (now {money_after:,})")
         self.results[result] += 1
+        played = time.perf_counter() - started
+        self.seconds_played += played
+        self.guard.add_play(played)
+        self.pace()
         self.spent.update(actions.spent)
         self.level_ups += runner.level_ups
         return result
@@ -174,7 +200,13 @@ class Session:
     # -- limits ---------------------------------------------------------------
 
     def take_break(self):
-        """Sometimes pause between matches, briefly or for a few minutes."""
+        """Rest after a stretch of play, else sometimes pause briefly or for a few minutes."""
+        rest = self.guard.rest_due()
+        if rest:
+            ui.info(f"Resting for {rest / 60:.0f} min after a stretch of play.")
+            self.phase = "resting"
+            inputs.idle(rest)
+            return
         for chance, shortest, longest in (LONG_BREAK, SHORT_BREAK):
             if random.random() < chance:
                 seconds = random.uniform(shortest, longest)
@@ -186,13 +218,13 @@ class Session:
     def limit_reached(self, started, runs, hours):
         """Return why the session should end now, or None to keep going."""
         hours = self.cfg["session"]["hours"] if hours is None else hours
-        daily = self.cfg["session"]["daily_hours"]
         if runs and self.count >= runs:
             return f"{runs} matches done"
         if hours and time.perf_counter() - started >= hours * 3600:
             return f"session limit of {hours:g} h reached"
-        if daily and settings.seconds_today() >= daily * 3600:
-            return f"daily limit of {daily:g} h reached"
+        blocked = self.guard.blocked()
+        if blocked:
+            return blocked
         if inputs.finish_requested:
             return "asked to finish after the match"
         goal = self.money_goal()

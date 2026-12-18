@@ -4,9 +4,11 @@ Every page reads the game when it is opened, so it shows the current
 state. Pages only read memory; nothing here sends input to the game.
 """
 
+import time
+
 from rich.markup import escape
 
-from . import knowledge, progress, settings, ui
+from . import knowledge, paragon, progress, safety, settings, towers, ui
 from .control import ControlError
 
 MEDAL_ROWS = 12  # maps listed as closest to every medal
@@ -18,6 +20,10 @@ def overview(game, cfg):
     """Print one panel that sums up the account."""
     account = game.account()
     rows = []
+    flagged = game.is_flagged()
+    if flagged is not None:
+        rows.append(("Account flag", ui.paint("FLAGGED: the bot will not play", "bad") if flagged
+                     else ui.paint("clean", "good")))  # fmt: skip
     if account:
         per_match = settings.expected_money(cfg["strategy"])
         money = ui.paint(f"{account['monkey_money']:,}", "accent")
@@ -207,6 +213,9 @@ PAGES = [
     ("i", "Insta monkeys"),
     ("p", "Powers"),
     ("k", "Monkey knowledge"),
+    ("r", "Paragons"),
+    ("c", "Paragon degree calculator"),
+    ("s", "Account safety"),
     ("b", "Back"),
 ]
 
@@ -233,8 +242,110 @@ def account_menu(controller):
             "i": lambda: instas_page(game, controller.cfg),
             "p": lambda: powers_page(game),
             "k": lambda: knowledge_page(game),
+            "r": lambda: paragons_page(game),
+            "c": lambda: calculator_page(game),
+            "s": lambda: safety_page(game, controller.cfg),
         }[choice]()
         ui.back()
+
+
+def shown_tower(game_id):
+    """Return a tower's short name for a game id ("Druid" -> "druid")."""
+    return next((name for name, known in towers.GAME_IDS.items() if known == game_id), progress.shown(game_id))
+
+
+def paragon_rows(game):
+    """Return account paragon progress for real towers only, or None if unreadable."""
+    found = game.paragons()
+    if found is None:
+        return None
+    known = set(towers.GAME_IDS.values())
+    return paragon.account_status({k: v for k, v in found.items() if k in known}, game.all_tower_xp())
+
+
+def paragons_page(game):
+    """Print every paragon: unlocked or not, and the tower XP still needed."""
+    rows = paragon_rows(game)
+    if rows is None:
+        ui.warn("Paragons cannot be read.")
+        return
+    owned = sum(row["owned"] for row in rows)
+    ui.heading(f"Paragons: {owned} of {len(rows)} unlocked")
+    body = []
+    for row in rows:
+        if row["owned"]:
+            state = ui.paint("unlocked", "good")
+        elif not row["missing"]:
+            state = ui.paint("ready to unlock", "accent")
+        else:
+            state = ui.paint(f"{row['missing']:,} XP to go", "dim")
+        body.append([shown_tower(row["tower"]), f"{row['xp']:,}", f"{row['have']:,}", f"${row['cost']:,}", state])
+    ui.table(["Tower", "Unlock XP>", "Tower XP>", "Medium price>", "Status"], body)
+    ui.say(ui.paint("Unlock in the game: the tower's upgrade screen, once all three tier 5s are unlocked.", "dim"))
+    ui.say(ui.paint("Farm toward one with an XP target of tower:paragon (menu 3).", "dim"))
+
+
+def calculator_page(game):
+    """Ask for a paragon's numbers and print its degree, then what a target degree needs."""
+    rules = game.paragon_rules() or paragon.DEFAULT_RULES
+    found = game.paragons() or {}
+    source = "read from the game" if rules is not paragon.DEFAULT_RULES else "version 57 values, game not readable"
+    ui.heading("Paragon degree calculator")
+    ui.say(ui.paint(f"Rules {source}.", "dim"))
+    name = ui.ask("Tower", "druid", lambda a: None if towers.GAME_IDS.get(towers.normalize(a)) in found or not found
+                  else "no paragon for that tower")  # fmt: skip
+    game_id = towers.GAME_IDS.get(towers.normalize(name), name)
+    difficulty = ui.ask("Difficulty", "hard", lambda a: None if a.lower() in paragon.DIFFICULTY else
+                        "easy, medium, hard or impoppable").lower()  # fmt: skip
+    medium = found.get(game_id, {}).get("cost") or int(ui.ask_number("Medium price", 500000))
+    cost = paragon.price(medium, difficulty)
+    tier5s = int(ui.ask_number("Extra tier 5s (beyond the three)", 0))
+    spent = int(ui.ask_number("Cash spent on other towers of the type", 0))
+    pops = int(ui.ask_number("Pops by towers of the type", 0))
+    earned = int(ui.ask_number("Cash they earned", 0))
+    totems = int(ui.ask_number("Paragon power totems", 0))
+    parts = paragon.power(rules, cost, tier5s=tier5s, spent=spent, pops=pops, cash_earned=earned, totems=totems)
+    reached = paragon.degree(rules, parts["total"])
+    ui.rows([
+        ("Price", ui.paint(f"${cost:,}")),
+        ("Power", ui.paint(f"{parts['total']:,}", "accent") + ui.paint(
+            f"  tier 5 {parts['tier5']:,} · cash {parts['money']:,} · pops {parts['pops']:,}"
+            f" · totems {parts['totems']:,}",
+            "dim")),
+        ("Degree", ui.paint(str(reached), "good")),
+    ])  # fmt: skip
+    wanted = int(ui.ask_number("Target degree (0 to skip)", 100))
+    if wanted > reached:
+        need = paragon.plan(rules, cost, wanted, tier5s=tier5s, pops=pops)
+        ui.say(f"Degree {wanted} needs {need['needed']:,} power: about ${need['cash']:,} more in towers of the type"
+               + (f" and {need['totems']} totems." if need["totems"] else "."))  # fmt: skip
+
+
+def safety_page(game, cfg):
+    """Print the account flag and every safety limit with today's and this week's use."""
+    rules = safety.policy(cfg)
+    guard = safety.Guard(cfg, game)
+    history = settings.history()
+    today = time.strftime("%Y-%m-%d")
+    day_seconds, day_matches = safety.played(history, {today})
+    week_seconds, _ = safety.played(history, safety.recent_days(today, 7))
+    cap = safety.day_cap(cfg["session"].get("daily_hours", 0), rules["daily_jitter"], today)
+    flagged = game.is_flagged()
+    blocked = guard.blocked()
+    ui.heading("Account safety")
+    ui.rows([
+        ("Account flag", ui.paint("unknown", "warn") if flagged is None else
+         ui.paint("FLAGGED", "bad") if flagged else ui.paint("clean", "good")),
+        ("Today", ui.paint(f"{day_seconds / 3600:.1f} h of {cap:.1f} h" if cap else f"{day_seconds / 3600:.1f} h")
+         + ui.paint(f"  {day_matches} matches", "dim")),
+        ("This week", ui.paint(f"{week_seconds / 3600:.1f} h of {rules['weekly_hours']:g} h"
+                                if rules["weekly_hours"] else f"{week_seconds / 3600:.1f} h")),
+        ("Quiet hours", ui.paint("{}:00 to {}:00".format(*rules["quiet_hours"]) if rules["quiet_hours"] else "off")),
+        ("Rests", ui.paint("{:g}-{:g} min after {:g}-{:g} min of play".format(
+            *rules["rest_for"], *rules["rest_after"]))),
+        ("Now", ui.paint(blocked or "free to play", "warn" if blocked else "good")),
+    ])  # fmt: skip
+    ui.say(ui.paint('Change these under "safety" in config.json; see docs/safety.md.', "dim"))
 
 
 def show_everything(controller):

@@ -76,11 +76,13 @@ def test_the_daily_limit_counts_earlier_sessions():
     settings.record_run({"result": "victory", "seconds": 3 * 3600})
     cfg = config()
     cfg["session"]["daily_hours"] = 2
-    assert "daily limit" in session.Session(cfg, XpGame({})).limit_reached(0, None, 0)
+    assert "today's limit" in session.Session(cfg, XpGame({})).limit_reached(0, None, 0)
 
 
 def test_keys_and_delay_scale_come_from_the_config():
-    session.Session(config(keys={"druid": "p"}, delay_scale=1.5), XpGame({}))
+    cfg = config(keys={"druid": "p"}, delay_scale=1.5)
+    cfg["safety"] = {"tempo": [1, 1]}
+    session.Session(cfg, XpGame({}))
     assert session.towers.key("druid") == "p"
     assert inputs.delay_scale == 1.5
 
@@ -196,3 +198,48 @@ def test_the_session_ends_when_every_insta_goal_is_reached():
     assert run.limit_reached(0, None, 0) == "every insta monkey goal reached"
     run.cfg["insta_goals"] = {"total": 4}
     assert run.limit_reached(0, None, 0) is None
+
+
+class FlaggedGame(XpGame):
+    """A game whose account is flagged."""
+
+    def is_flagged(self):
+        """The account is flagged."""
+        return True
+
+
+def test_a_flagged_account_is_never_played():
+    assert "flagged" in session.Session(config(), FlaggedGame({})).limit_reached(0, None, 0)
+
+
+class ParagonGame(XpGame):
+    """A game that knows the druid paragon's unlock XP."""
+
+    owned = False
+
+    def paragons(self):
+        """The druid paragon costs 750,000 XP to unlock."""
+        return {"Druid": {"cost": 475000, "xp": 750000, "owned": self.owned}}
+
+
+def test_a_paragon_target_reads_the_unlock_xp_from_the_game():
+    cfg = config()
+    cfg["xp_targets"] = {"druid": "paragon"}
+    game = ParagonGame({"druid": 700000})
+    run = session.Session(cfg, game)
+    assert not run.reached_target("druid")
+    game.xp["druid"] = 750000
+    assert run.reached_target("druid")
+    game.xp["druid"] = 0
+    game.owned = True
+    assert run.reached_target("druid")
+
+
+def test_waits_slow_down_as_the_session_goes_on():
+    cfg = config(delay_scale=1.0)
+    cfg["safety"] = {"tempo": [1, 1], "fatigue": 0.2}
+    run = session.Session(cfg, XpGame({}))
+    assert inputs.delay_scale == 1.0
+    run.seconds_played = 7200
+    run.pace()
+    assert inputs.delay_scale == pytest.approx(1.2)
