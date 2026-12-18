@@ -42,3 +42,19 @@ def test_plan_round_trip():
 def test_bad_plans(text):
     with pytest.raises(ValueError):
         towers.parse_plan(text)
+
+
+def test_user_key_bindings_replace_the_defaults():
+    towers.configure({"Mermonkey": "p", "desperado": "9", "upgrade_top": "1", "sell": "delete"})
+    assert towers.key("mermonkey") == "p"
+    assert towers.normalize("desperado") == "desperado"
+    assert towers.UPGRADE_KEYS == ["1", ".", "/"]
+    assert towers.key("sell") == "delete"
+    towers.configure({})
+    assert towers.key("mermonkey") == "o"
+    assert towers.UPGRADE_KEYS == [",", ".", "/"]
+
+
+def test_action_names_are_not_towers():
+    with pytest.raises(ValueError, match="unknown tower"):
+        towers.normalize("sell")

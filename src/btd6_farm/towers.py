@@ -1,4 +1,8 @@
-"""BTD6 tower names, default hotkeys and upgrade notation."""
+"""BTD6 tower names, hotkeys and upgrade notation.
+
+The tables hold BTD6's default key bindings. `configure` lays the user's own
+bindings over them, so the rest of the bot only ever asks for a key by name.
+"""
 
 import re
 
@@ -30,8 +34,52 @@ HOTKEYS = {
     "beast": "i",
     "hero": "u",
 }
+# What the game calls each tower, for reading its XP from the profile.
+GAME_IDS = {
+    "dart": "DartMonkey",
+    "boomerang": "BoomerangMonkey",
+    "bomb": "BombShooter",
+    "tack": "TackShooter",
+    "ice": "IceMonkey",
+    "glue": "GlueGunner",
+    "sniper": "SniperMonkey",
+    "sub": "MonkeySub",
+    "buccaneer": "MonkeyBuccaneer",
+    "ace": "MonkeyAce",
+    "heli": "HeliPilot",
+    "mortar": "MortarMonkey",
+    "dartling": "DartlingGunner",
+    "wizard": "WizardMonkey",
+    "super": "SuperMonkey",
+    "ninja": "NinjaMonkey",
+    "alchemist": "Alchemist",
+    "druid": "Druid",
+    "mermonkey": "Mermonkey",
+    "farm": "BananaFarm",
+    "spike": "SpikeFactory",
+    "village": "MonkeyVillage",
+    "engineer": "EngineerMonkey",
+    "beast": "BeastHandler",
+}
 ALIASES = {"boat": "buccaneer", "monkey-ace": "ace", "glue-gunner": "glue", "engi": "engineer", "wiz": "wizard"}
-UPGRADE_KEYS = [",", ".", "/"]  # top, middle, bottom path
+# Default keys for everything that is not picking up a tower.
+ACTIONS = {
+    "upgrade_top": ",",
+    "upgrade_middle": ".",
+    "upgrade_bottom": "/",
+    "sell": "backspace",
+    "target": "tab",
+    "start": "space",
+}
+UPGRADE_KEYS = [",", ".", "/"]  # top, middle, bottom path; kept in step with `keys`
+keys = {**HOTKEYS, **ACTIONS}  # the bindings in use
+
+
+def configure(overrides):
+    """Apply the user's key bindings, given as {tower or action name: key}."""
+    keys.clear()
+    keys.update({**HOTKEYS, **ACTIONS, **{name.lower(): key for name, key in overrides.items()}})
+    UPGRADE_KEYS[:] = [keys["upgrade_top"], keys["upgrade_middle"], keys["upgrade_bottom"]]
 
 
 def normalize(name):
@@ -42,14 +90,14 @@ def normalize(name):
     """
     name = name.strip().lower()
     name = ALIASES.get(name, name)
-    if name in HOTKEYS or len(name) == 1:
+    if (name in keys and name not in ACTIONS) or len(name) == 1:
         return name
     raise ValueError(f"unknown tower '{name}'. Known: {', '.join(HOTKEYS)}. Or give its hotkey.")
 
 
 def key(name):
-    """Return the hotkey that picks up the tower called `name`."""
-    return HOTKEYS.get(name, name)
+    """Return the key bound to the tower or action called `name`."""
+    return keys.get(name, name)
 
 
 def name_for_key(hotkey):
