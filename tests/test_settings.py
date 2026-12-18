@@ -4,6 +4,7 @@ import json
 
 from btd6_bot.core import settings
 from btd6_bot.play import strategy
+from btd6_bot.rules import records
 
 FIRST_CONFIG = {
     "towers": [
@@ -82,12 +83,12 @@ def test_an_unknown_map_is_reported_as_missing():
 
 
 def test_history_counts_only_today():
-    assert settings.seconds_today() == 0
+    assert records.seconds_today(settings.history()) == 0
     settings.record_run({"tower": "druid", "result": "victory", "seconds": 300})
     settings.record_run({"tower": "ace", "result": "defeat", "seconds": 200})
     with settings.history_path().open("a") as history:
         history.write(json.dumps({"day": "2000-01-01", "tower": "ace", "result": "victory", "seconds": 999}) + "\n")
-    assert settings.seconds_today() == 500
+    assert records.seconds_today(settings.history()) == 500
 
 
 def test_totals_add_up_matches_time_and_spending():
@@ -96,13 +97,13 @@ def test_totals_add_up_matches_time_and_spending():
         {"result": "defeat", "seconds": 100, "spent": {"druid": 500}},
         {"result": "victory", "seconds": 200},  # an entry from before spending was recorded
     ]
-    totals = settings.totals(entries)
+    totals = records.totals(entries)
     assert totals["matches"] == 3
     assert totals["results"] == {"victory": 2, "defeat": 1}
     assert totals["average"] == 200
     assert totals["level_ups"] == 1
     assert totals["spent"] == {"druid": 1500, "wizard": 200}
-    assert settings.totals([])["average"] == 0
+    assert records.totals([])["average"] == 0
 
 
 def test_the_old_settings_folder_is_copied_once(tmp_path, monkeypatch):
@@ -115,3 +116,18 @@ def test_the_old_settings_folder_is_copied_once(tmp_path, monkeypatch):
     assert (old / "config.json").exists()
     (old / "history.jsonl").write_text("")
     assert not (settings.home() / "history.jsonl").exists()
+
+
+def test_a_torn_history_line_is_skipped_not_fatal():
+    settings.record_run({"result": "victory", "seconds": 100})
+    with settings.history_path().open("a", encoding="utf-8") as history:
+        history.write('{"result": "vict')
+    settings.record_run({"result": "defeat", "seconds": 50})
+    assert [entry["result"] for entry in settings.history()] == ["victory", "defeat"]
+
+
+def test_a_config_write_leaves_no_temporary_file():
+    cfg = settings.load()
+    settings.save(cfg)
+    assert [path.name for path in settings.home().iterdir() if path.suffix == ".tmp"] == []
+    assert settings.load()["strategy"] == cfg["strategy"]

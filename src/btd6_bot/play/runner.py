@@ -6,15 +6,16 @@ import time
 from ..core import ui
 from ..game import screens
 from ..human import inputs
-from ..play.actions import parse_upgrades
-from ..play.strategy import FARM
-from ..rules import towers
+from ..rules import records, towers
+from .actions import parse_upgrades
+from .strategy import FARM
 
 AUTO_TAB_OUT = True  # alt+tab back to the previous window once the round runs
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
 STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
-POLL_DELAY = 2.0
+POLL_DELAY = 2.0  # seconds between looks at the match while waiting
+POPUP_DELAY = 0.3  # pause after each click that dismisses a popup
 
 
 class Runner:
@@ -167,9 +168,9 @@ class Runner:
             state = self.game.state()
             if state is not None:
                 if state["won"]:
-                    return "victory"
+                    return records.VICTORY
                 if state["lost"]:
-                    return "defeat"
+                    return records.DEFEAT
                 if done(state):
                     return None
                 if state["round"] != self.last_round:
@@ -179,14 +180,14 @@ class Runner:
                 if reason == "round is not advancing":
                     self.stalls += 1
                     if self.stalls >= STALL_LIMIT:
-                        return "stuck"
+                        return records.STUCK
                 if reason:
                     inputs.call_user(f"{reason}: the match is paused")
-                    self.actions.deselect(0.3)
-                    self.actions.deselect(0.3)
+                    self.actions.deselect(POPUP_DELAY)
+                    self.actions.deselect(POPUP_DELAY)
                     self.last_change = time.perf_counter()
             inputs.sleep(POLL_DELAY)
-        return "timeout"
+        return records.TIMEOUT
 
     def run(self):
         """Run every step, then wait for the match to end. Return its result."""

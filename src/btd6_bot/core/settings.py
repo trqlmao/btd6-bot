@@ -16,7 +16,6 @@ import os
 import shutil
 import threading
 import time
-from collections import Counter
 from pathlib import Path
 
 from ..rules import maps, towers
@@ -209,64 +208,42 @@ def missing(cfg, plan):
 
 
 # -- history ------------------------------------------------------------------
+# Pure sums over the history are in rules/records.py.
+
+_history_cache = {"key": None, "entries": []}
+_history_lock = threading.Lock()
 
 
 def record_run(run):
     """Append one finished match to the history; `run` needs result and seconds."""
-    with history_path().open("a") as history:
-        history.write(json.dumps({"day": time.strftime("%Y-%m-%d"), **run}) + "\n")
+    line = json.dumps({"day": time.strftime("%Y-%m-%d"), **run}) + "\n"
+    with _history_lock, history_path().open("a+b") as history_file:
+        if history_file.tell():  # after a torn last line, start a fresh one so this record survives
+            history_file.seek(-1, 2)
+            if history_file.read(1) != b"\n":
+                line = "\n" + line
+        history_file.write(line.encode("utf-8"))
 
 
 def history():
-    """Return every recorded match, oldest first."""
-    if not history_path().exists():
+    """Return every recorded match, oldest first.
+
+    Read again only when the file changes. A line that does not parse (a
+    crash mid-write) is skipped rather than losing the whole history.
+    """
+    path = history_path()
+    try:
+        stat = path.stat()
+    except OSError:
         return []
-    return [json.loads(line) for line in history_path().read_text().splitlines() if line.strip()]
-
-
-def seconds_today():
-    """Return how long the bot has spent in matches today."""
-    today = time.strftime("%Y-%m-%d")
-    return sum(entry["seconds"] for entry in history() if entry["day"] == today)
-
-
-def expected_xp(strategy_key, tower, recent=10):
-    """Return the average XP `tower` gained in its last won matches, or None."""
-    gains = [
-        entry["xp"]
-        for entry in history()
-        if entry.get("strategy") == strategy_key
-        and entry.get("tower") == tower
-        and entry.get("result") == "victory"
-        and entry.get("xp")
-    ]
-    return sum(gains[-recent:]) / len(gains[-recent:]) if gains else None
-
-
-def expected_money(strategy_key, recent=10):
-    """Return the average monkey money of the strategy's last won matches, or None."""
-    gains = [
-        entry["monkey_money"]
-        for entry in history()
-        if entry.get("strategy") == strategy_key and entry.get("result") == "victory" and entry.get("monkey_money")
-    ]
-    return sum(gains[-recent:]) / len(gains[-recent:]) if gains else None
-
-
-def totals(entries):
-    """Summarise matches: counts, time, level-ups and cash spent per tower type."""
-    results = Counter(entry["result"] for entry in entries)
-    spent = Counter()
-    for entry in entries:
-        spent.update(entry.get("spent", {}))
-    seconds = sum(entry["seconds"] for entry in entries)
-    return {
-        "matches": len(entries),
-        "results": dict(results),
-        "seconds": seconds,
-        "average": seconds / len(entries) if entries else 0,
-        "level_ups": sum(entry.get("level_ups", 0) for entry in entries),
-        "spent": dict(spent.most_common()),
-        "monkey_money": sum(entry.get("monkey_money") or 0 for entry in entries),
-        "xp": sum(entry.get("xp") or 0 for entry in entries),
-    }
+    key = (str(path), stat.st_mtime_ns, stat.st_size)
+    with _history_lock:
+        if _history_cache["key"] != key:
+            entries = []
+            for line in path.read_text(encoding="utf-8").splitlines():
+                try:
+                    entries.append(json.loads(line))
+                except ValueError:
+                    continue
+            _history_cache.update(key=key, entries=entries)
+        return list(_history_cache["entries"])

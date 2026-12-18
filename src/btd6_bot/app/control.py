@@ -14,7 +14,7 @@ from ..core import settings, ui
 from ..game import reader
 from ..human import inputs
 from ..play import session, strategy
-from ..rules import towers
+from ..rules import records, towers
 
 # One named mutex for the whole PC: whoever holds it owns the mouse. It keeps
 # a session and a live tool apart even when they run in different processes,
@@ -130,7 +130,9 @@ class Controller:
         except Exception as problem:  # a bug must not kill the menu or the MCP server with it
             self.outcome = f"crashed: {problem!r}"
             ui.error(f"Session crashed: {problem!r}")
-        ui.info(f"Session: {self.session.summary()}. Bot time today: {settings.seconds_today() / 3600:.1f} h")
+        ui.info(
+            f"Session: {self.session.summary()}. Bot time today: {ui.hours(records.seconds_today(settings.history()))}"
+        )
 
     def wait(self):
         """Block until the session ends, staying responsive to Ctrl+C."""
@@ -176,7 +178,7 @@ class Controller:
             "rotation": towers.format_plan(self.cfg["rotation"]),
             "xp_targets": self.cfg["xp_targets"],
             "limits": self.cfg["session"],
-            "hours_today": round(settings.seconds_today() / 3600, 2),
+            "hours_today": round(records.hours(records.seconds_today(settings.history())), 2),
             "last_outcome": self.outcome,
         }
         if run:

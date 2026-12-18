@@ -4,25 +4,30 @@ The bot only plays solo matches and never writes game memory. On top of
 that, this module keeps its play looking like a person's and stops at the
 first sign of trouble:
 
-- The account's hacker flag (`Player.IsFlagged`) is read before the
+- The account's flag (`Player.IsFlagged`) is read before the
   session and after every match. A flagged account is never played on,
   and a flag that appears mid-session stops the bot at once.
-- Play time has session, daily and weekly caps. The daily cap moves a
-  little from day to day, the same way all day, so a restart does not
-  reroll it.
+- Play time has session, daily and weekly caps. The daily cap moves by up
+  to "daily_jitter" either way from day to day (so it can exceed the set
+  hours by that share), the same way all day, so a restart does not reroll it.
 - Quiet hours forbid starting a match at night.
 - After a stretch of play the bot rests, like a person stepping away.
 - Each session gets its own tempo, and waits slowly lengthen as a
   session goes on.
 
-Everything here is pure except `Guard`, which reads the game and the
-history. Settings live under "safety" in config.json.
+Everything here is pure except `Guard`, which reads the game, the
+config and (through settings) the history. Settings live under "safety"
+in config.json.
 """
 
 import random
 import time
 
 from ..core import settings
+from ..rules import records
+
+WEEK_DAYS = 7
+FATIGUE_SPAN = 2 * 3600  # seconds of play over which waits slow down by the full "fatigue"
 
 DEFAULTS = {
     # Never play on an account the game marks as flagged.
@@ -68,36 +73,34 @@ def in_quiet_hours(window, hour):
     return start <= hour < end if start <= end else hour >= start or hour < end
 
 
-def recent_days(today, count):
-    """Return the `count` dates ending with `today`, as "YYYY-MM-DD" strings."""
-    base = time.mktime(time.strptime(today, "%Y-%m-%d"))
-    return {time.strftime("%Y-%m-%d", time.localtime(base - 86400 * back + 43200)) for back in range(count)}
-
-
-def played(history, days):
-    """Return the seconds and matches played on the given days."""
-    entries = [entry for entry in history if entry.get("day") in days]
-    return sum(entry.get("seconds", 0) for entry in entries), len(entries)
-
-
 def fatigue_factor(fatigue, seconds):
-    """Return how much slower waits are after `seconds` of play (1.0 at the start)."""
-    return 1 + fatigue * min(seconds / 7200, 1)
+    """Return how much slower waits are after `seconds` of play (1.0 at the start, 1 + fatigue after FATIGUE_SPAN)."""
+    return 1 + fatigue * min(seconds / FATIGUE_SPAN, 1)
 
 
 class Guard:
-    """Decides, before every match, whether the bot may play it."""
+    """Decides, before every match, whether the bot may play it.
+
+    The limits are read from the config at every check, so a limit lowered
+    while a session runs applies to its next match. The session's tempo and
+    the length of its first stretch before a rest are drawn once, here.
+    """
 
     def __init__(self, cfg, game, history=None, now=None):
-        """Read the policy; `history` and `now` are for tests."""
-        self.rules = policy(cfg)
-        self.daily_hours = cfg["session"].get("daily_hours", 0)
+        """Take the live config and the game; `history` and `now` are for tests."""
+        self.cfg = cfg
         self.game = game
         self.history = history
         self.now = now or time.localtime
-        self.tempo = random.uniform(*self.rules["tempo"])
+        rules = self.rules
+        self.tempo = random.uniform(*rules["tempo"])
         self.played = 0.0  # seconds of play since the last rest
-        self.rest_at = random.uniform(*self.rules["rest_after"]) * 60
+        self.rest_at = random.uniform(*rules["rest_after"]) * 60
+
+    @property
+    def rules(self):
+        """The safety settings as they are now."""
+        return policy(self.cfg)
 
     def flagged(self):
         """Return True or False from the game, or None if it cannot be read."""
@@ -114,15 +117,15 @@ class Guard:
             start, end = rules["quiet_hours"]
             return f"quiet hours ({start}:00 to {end}:00)"
         history = settings.history() if self.history is None else self.history
-        today = time.strftime("%Y-%m-%d", now)
-        seconds, matches = played(history, {today})
-        cap = day_cap(self.daily_hours, rules["daily_jitter"], today)
-        if cap and seconds >= cap * 3600:
+        today = records.today(now)
+        seconds, matches = records.played(history, {today})
+        cap = day_cap(self.cfg["session"].get("daily_hours", 0), rules["daily_jitter"], today)
+        if cap and seconds >= cap * records.SECONDS_PER_HOUR:
             return f"today's limit of {cap:.1f} h reached"
         if rules["daily_matches"] and matches >= rules["daily_matches"]:
             return f"today's limit of {rules['daily_matches']} matches reached"
-        week, _ = played(history, recent_days(today, 7))
-        if rules["weekly_hours"] and week >= rules["weekly_hours"] * 3600:
+        week, _ = records.played(history, records.recent_days(today, WEEK_DAYS))
+        if rules["weekly_hours"] and week >= rules["weekly_hours"] * records.SECONDS_PER_HOUR:
             return f"weekly limit of {rules['weekly_hours']:g} h reached"
         return None
 
@@ -135,8 +138,9 @@ class Guard:
         if self.played < self.rest_at:
             return 0
         self.played = 0.0
-        self.rest_at = random.uniform(*self.rules["rest_after"]) * 60
-        return random.uniform(*self.rules["rest_for"]) * 60
+        rules = self.rules
+        self.rest_at = random.uniform(*rules["rest_after"]) * 60
+        return random.uniform(*rules["rest_for"]) * 60
 
     def speed(self, seconds_played):
         """Return the factor every wait is multiplied by at this point in the session."""

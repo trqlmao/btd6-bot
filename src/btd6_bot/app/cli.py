@@ -24,7 +24,7 @@ from ..core import settings, ui
 from ..game import screens
 from ..human import inputs
 from ..play import recorder, strategy
-from ..rules import maps, progress, towers
+from ..rules import maps, progress, records, towers
 
 MCP_MISSING = 'The MCP server needs an extra package: pip install "btd6-bot[mcp]"'
 
@@ -46,7 +46,7 @@ def load_plan(cfg):
 def show_status(cfg, bot=None):
     """Print the current settings in a panel; `bot` is a line about the running session."""
     plan = load_plan(cfg)
-    used = settings.seconds_today() / 3600
+    used = records.hours(records.seconds_today(settings.history()))
     rows = []
     if bot:
         rows.append(("Bot", bot))
@@ -288,13 +288,13 @@ def show_stats():
     """Print what the bot has done today and in total."""
     entries = settings.history()
     today = time.strftime("%Y-%m-%d")
-    periods = [settings.totals([entry for entry in entries if entry["day"] == today]), settings.totals(entries)]
+    periods = [records.totals([entry for entry in entries if entry["day"] == today]), records.totals(entries)]
 
     def line(label, show):
         return [label, *(escape(show(totals)) for totals in periods)]
 
     def hourly(totals, key):
-        return f"{totals[key] * 3600 / totals['seconds']:,.0f}" if totals["seconds"] else "-"
+        return f"{totals[key] / records.hours(totals['seconds']):,.0f}" if totals["seconds"] else "-"
 
     def results(totals):
         return ", ".join(f"{count} {result}" for result, count in totals["results"].items()) or "none"
@@ -302,7 +302,7 @@ def show_stats():
     ui.heading("Statistics")
     ui.table(["", "Today", "All time"], [
         line("Matches", lambda t: f"{t['matches']} ({results(t)})"),
-        line("Bot time", lambda t: f"{t['seconds'] / 3600:.1f} h"),
+        line("Bot time", lambda t: ui.hours(t["seconds"])),
         line("Per match", lambda t: f"{t['average'] / 60:.1f} min"),
         line("Tower XP gained", lambda t: f"{t['xp']:,}"),
         line("Monkey money gained", lambda t: f"{t['monkey_money']:,}"),

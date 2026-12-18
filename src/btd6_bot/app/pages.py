@@ -11,7 +11,7 @@ from rich.markup import escape
 from ..app.control import ControlError
 from ..core import settings, ui
 from ..play import safety
-from ..rules import knowledge, paragon, progress, rounds, towers
+from ..rules import knowledge, paragon, progress, records, rounds, towers
 
 MEDAL_ROWS = 12  # maps listed as closest to every medal
 ACHIEVEMENT_ROWS = 12  # unfinished achievements listed, nearest first
@@ -27,7 +27,7 @@ def overview(game, cfg):
         rows.append(("Account flag", ui.paint("FLAGGED: the bot will not play", "bad") if flagged
                      else ui.paint("clean", "good")))  # fmt: skip
     if account:
-        per_match = settings.expected_money(cfg["strategy"])
+        per_match = records.expected_money(settings.history(), cfg["strategy"])
         money = ui.paint(f"{account['monkey_money']:,}", "accent")
         money += ui.paint(f"  about +{per_match:,.0f} per match", "dim") if per_match else ""
         rows += [("Monkey money", money), ("Rank", ui.paint(account["rank"]))]
@@ -393,8 +393,8 @@ def safety_page(game, cfg):
     guard = safety.Guard(cfg, game)
     history = settings.history()
     today = time.strftime("%Y-%m-%d")
-    day_seconds, day_matches = safety.played(history, {today})
-    week_seconds, _ = safety.played(history, safety.recent_days(today, 7))
+    day_seconds, day_matches = records.played(history, {today})
+    week_seconds, _ = records.played(history, records.recent_days(today, 7))
     cap = safety.day_cap(cfg["session"].get("daily_hours", 0), rules["daily_jitter"], today)
     flagged = game.is_flagged()
     blocked = guard.blocked()
@@ -402,10 +402,9 @@ def safety_page(game, cfg):
     ui.rows([
         ("Account flag", ui.paint("unknown", "warn") if flagged is None else
          ui.paint("FLAGGED", "bad") if flagged else ui.paint("clean", "good")),
-        ("Today", ui.paint(f"{day_seconds / 3600:.1f} h of {cap:.1f} h" if cap else f"{day_seconds / 3600:.1f} h")
+        ("Today", ui.paint(ui.hours(day_seconds, round(cap, 1)))
          + ui.paint(f"  {day_matches} matches", "dim")),
-        ("This week", ui.paint(f"{week_seconds / 3600:.1f} h of {rules['weekly_hours']:g} h"
-                                if rules["weekly_hours"] else f"{week_seconds / 3600:.1f} h")),
+        ("This week", ui.paint(ui.hours(week_seconds, rules["weekly_hours"]))),
         ("Quiet hours", ui.paint("{}:00 to {}:00".format(*rules["quiet_hours"]) if rules["quiet_hours"] else "off")),
         ("Rests", ui.paint("{:g}-{:g} min after {:g}-{:g} min of play".format(
             *rules["rest_for"], *rules["rest_after"]))),

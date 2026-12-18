@@ -4,25 +4,50 @@ The strategy says how to play a match. The session decides what is farmed
 in each one, enforces the time limits, takes breaks, and keeps the record.
 Limits live here so that no strategy file can switch them off.
 
-The config is read again before every match, so the rotation, the XP
-targets and the limits can be changed while a session runs.
+The session reads the shared config live, not a copy, so changes made
+from the menu or an MCP client (rotation, XP targets, limits) apply from
+its next decision, normally the next match.
 """
 
 import random
 import time
 from collections import Counter
+from dataclasses import dataclass, field
 
 from ..core import settings, ui
 from ..human import inputs
-from ..play import safety, strategy
-from ..play.actions import Actions
-from ..play.navigator import Navigator
-from ..play.runner import Runner
-from ..rules import progress, towers
+from ..rules import progress, records, towers
+from . import safety, strategy
+from .actions import Actions
+from .navigator import Navigator
+from .runner import Runner
 
 DEFEATS_IN_A_ROW = 2  # the strategy is not winning: stop rather than keep losing
 SHORT_BREAK = (0.15, 5, 40)  # chance per match, shortest, longest (seconds)
 LONG_BREAK = (0.04, 60, 240)
+ALWAYS_PRESSED = {"upgrade_top", "upgrade_middle", "upgrade_bottom", "start"}  # keys every match uses
+KEYED_STEPS = ("sell", "target")  # steps that press a key of their own name
+PHASES = ("idle", "entering the match", "playing", "returning home", "resting", "taking a break")
+
+
+@dataclass
+class MatchRecord:
+    """What a match started with, and what it used, until it is written to the history."""
+
+    strategy: str
+    tower: str | None
+    xp_before: int | None
+    money_before: int | None
+    started: float = field(default_factory=time.perf_counter)
+
+    def seconds(self):
+        """Return the seconds since the match started."""
+        return time.perf_counter() - self.started
+
+
+def gain(before, after):
+    """Return after - before, or None if either is unknown."""
+    return after - before if before is not None and after is not None else None
 
 
 class Session:
@@ -47,6 +72,7 @@ class Session:
         self.phase = "idle"  # what the bot is doing, for whoever asks
         self.farmed = None  # the rotation entry of the current match
         self.done = set()  # towers that reached their target
+        self.medals_tried = set()  # medal strategies already played this session
         self.warned = False
         self.xp_at_start = {entry["tower"]: self.tower_xp(entry["tower"]) for entry in self.rotation}
         self.money_at_start = self.monkey_money()
@@ -54,11 +80,15 @@ class Session:
         self.guard = safety.Guard(cfg, game)
         inputs.state.configure(sound=cfg["sound"], screenshots=cfg["screenshots"])
         self.medals = medals
-        if hasattr(game, "map_list"):
-            game.map_list()  # menu locations for maps the bot was not told about
+        self.ask("map_list")  # menu locations for maps the bot was not told about
         self.seconds_played = 0.0
         self.pace()
         inputs.reset_requests()
+
+    def ask(self, reader, *args):
+        """Call game reader `reader`, or return None if this game has no such reader (as in tests)."""
+        method = getattr(self.game, reader, None)
+        return method(*args) if method else None
 
     # -- what to farm ---------------------------------------------------------
 
@@ -69,17 +99,17 @@ class Session:
 
     def tower_xp(self, tower):
         """Return the unspent XP of `tower`, or None if it cannot be read."""
-        return self.game.tower_xp(tower) if hasattr(self.game, "tower_xp") else None
+        return self.ask("tower_xp", tower)
 
     def monkey_money(self):
         """Return the player's monkey money, or None if it cannot be read."""
-        account = self.game.account() if hasattr(self.game, "account") else None
+        account = self.ask("account")
         return account["monkey_money"] if account else None
 
     def money_goal(self):
         """Return the monkey money balance to reach, or None for no goal."""
         setting = self.cfg.get("money_goal", 0)
-        heroes = self.game.heroes() if setting == "heroes" and hasattr(self.game, "heroes") else None
+        heroes = self.ask("heroes") if setting == "heroes" else None
         return progress.money_goal(setting, heroes)
 
     def money_forecast(self):
@@ -87,7 +117,7 @@ class Session:
         have = self.money_at_start
         if have is None:
             return None
-        per_match = settings.expected_money(self.strategy.key)
+        per_match = records.expected_money(settings.history(), self.strategy.key)
         text = f"{have:,} monkey money"
         text += f", about +{per_match:,.0f} per match" if per_match else ""
         goal = self.money_goal()
@@ -103,31 +133,27 @@ class Session:
         Keys in the config fill in only what the game's bindings cannot be
         read for, since the game reacts to its own bindings.
         """
-        bindings = self.game.hotkeys() if hasattr(self.game, "hotkeys") else None
+        bindings = self.ask("hotkeys")
         found, unusable = towers.from_game(bindings) if bindings else ({}, {})
         towers.configure({**self.cfg.get("keys", {}), **found})
         return unusable
 
     def keys_needed(self):
         """Return the tower and action names this session will press."""
-        needed = {"upgrade_top", "upgrade_middle", "upgrade_bottom", "start"}
+        needed = set(ALWAYS_PRESSED)
         needed |= {entry["tower"] for entry in self.rotation}
         needed |= {tower["type"] for tower in self.strategy.towers.values()}
-        pending = list(self.strategy.steps)
-        while pending:
-            step = pending.pop()
-            pending.extend(step.get("steps", []))
-            if step.get("type", "$").startswith("$"):
-                continue
-            needed.add(step["type"])
-        for step in self.strategy.steps:
-            if step.get("do") in ("sell", "target"):
+        for step in self.strategy.flat_steps():
+            if not step.get("type", "$").startswith("$"):  # "$farm" and the like are filled in per match
+                needed.add(step["type"])
+            if step["do"] in KEYED_STEPS:
                 needed.add(step["do"])
         return needed
 
     def key_problem(self):
         """Return why a needed key cannot be pressed, or None when every key is usable."""
-        bad = {name: why for name, why in self.unusable_keys.items() if name in self.keys_needed()}
+        needed = self.keys_needed()
+        bad = {name: why for name, why in self.unusable_keys.items() if name in needed}
         if not bad:
             return None
         listed = "; ".join(f"{name}: {why}" for name, why in sorted(bad.items()))
@@ -139,8 +165,7 @@ class Session:
 
     def paragon_xp(self, tower):
         """Return the XP that unlocks `tower`'s paragon, 0 if already unlocked, or None."""
-        found = self.game.paragons() if hasattr(self.game, "paragons") else None
-        info = (found or {}).get(towers.GAME_IDS.get(tower, tower))
+        info = (self.ask("paragons") or {}).get(towers.game_id(tower))
         if info is None:
             return None
         return 0 if info["owned"] else info["xp"]
@@ -194,15 +219,15 @@ class Session:
         if have is None:
             return f"{tower}: XP cannot be read"
         text = f"{tower}: {have:,} XP"
-        per_match = settings.expected_xp(self.strategy.key, tower)
+        per_match = records.expected_xp(settings.history(), self.strategy.key, tower)
         text += f", about +{per_match:,.0f} per match" if per_match else ", gain per match unknown until one is played"
         target = self.target_xp(tower)
         if target == 0:
             text += ", paragon already unlocked"
         elif target:
-            left = max(target - have, 0)
-            text += f", target {target:,} ({left:,} to go"
-            text += f", about {-(-left // per_match):,.0f} matches)" if per_match and left else ")"
+            left = progress.matches_left(have, target, per_match)
+            text += f", target {target:,} ({max(target - have, 0):,} to go"
+            text += f", about {left:,.0f} matches)" if left else ")"
         return text
 
     # -- one match ------------------------------------------------------------
@@ -210,10 +235,9 @@ class Session:
     def run_once(self, farmed):
         """Play one match. Return its result."""
         plan = self.strategy
-        place = self.cfg["maps"][plan.map]
-        started = time.perf_counter()
-        xp_before = self.tower_xp(farmed["tower"]) if farmed else None
-        money_before = self.monkey_money()
+        place = settings.map_entry(self.cfg, plan.map)
+        tower = farmed["tower"] if farmed else None
+        record = MatchRecord(plan.key, tower, self.tower_xp(tower) if tower else None, self.monkey_money())
         self.phase = "entering the match"
         inputs.call_user("starting a match")
         inputs.pick_mood()
@@ -224,40 +248,44 @@ class Session:
         runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, self.cfg.get("probes"))
         result = runner.run()
         try:
-            if result not in ("timeout", "stuck"):
+            if result not in records.ABORTED:
                 self.phase = "returning home"
                 self.navigator.go_home(result)
         finally:  # a match that ended counts, even when the user stops the bot on the way home
-            self.finish_match(farmed, plan, result, started, xp_before, money_before, actions, runner)
+            self.finish_match(record, result, actions.spent, runner.level_ups)
         return result
 
-    def finish_match(self, farmed, plan, result, started, xp_before, money_before, actions, runner):
-        """Record a match that has ended, with what it earned."""
-        xp_after = self.tower_xp(farmed["tower"]) if farmed else None
-        gained = xp_after - xp_before if xp_before is not None and xp_after is not None else None
+    def finish_match(self, record, result, spent, level_ups):
+        """Write a match that has ended to the history, report what it earned, and update the session.
+
+        Besides the history line this counts the result, the play time
+        towards the next rest and the session's fatigue, the cash spent and
+        the level-ups.
+        """
+        xp_after = self.tower_xp(record.tower) if record.tower else None
         money_after = self.monkey_money()
-        money = money_after - money_before if money_before is not None and money_after is not None else None
+        xp, money = gain(record.xp_before, xp_after), gain(record.money_before, money_after)
+        seconds = record.seconds()
         settings.record_run({
-            "strategy": plan.key,
-            "tower": farmed["tower"] if farmed else None,
+            "strategy": record.strategy,
+            "tower": record.tower,
             "result": result,
-            "seconds": round(time.perf_counter() - started),
-            "spent": dict(actions.spent),
-            "level_ups": runner.level_ups,
-            "xp": gained,
+            "seconds": round(seconds),
+            "spent": dict(spent),
+            "level_ups": level_ups,
+            "xp": xp,
             "monkey_money": money,
         })  # fmt: skip
-        if gained:
-            ui.detail(f"{farmed['tower']} +{gained:,} XP")
+        if xp:
+            ui.detail(f"{record.tower} +{xp:,} XP")
         if money:
             ui.detail(f"+{money:,} monkey money (now {money_after:,})")
         self.results[result] += 1
-        played = time.perf_counter() - started
-        self.seconds_played += played
-        self.guard.add_play(played)
+        self.seconds_played += seconds
+        self.guard.add_play(seconds)
         self.pace()
-        self.spent.update(actions.spent)
-        self.level_ups += runner.level_ups
+        self.spent.update(spent)
+        self.level_ups += level_ups
 
     # -- limits ---------------------------------------------------------------
 
@@ -275,17 +303,15 @@ class Session:
 
     def next_medal(self):
         """Return the strategy for the next missing medal, or None when there is none left."""
-        records = self.game.medals() if hasattr(self.game, "medals") else None
-        if records is None:
+        medals = self.ask("medals")
+        if medals is None:
             ui.warn("Medals cannot be read, so the medal queue cannot be built.")
             return None
-        queue = progress.medal_queue(records, self.medal_plays())
-        tried = getattr(self, "medals_tried", set())
-        queue = [key for key in queue if key not in tried]  # one try per medal and session
+        queue = progress.medal_queue(medals, self.medal_plays())
+        queue = [key for key in queue if key not in self.medals_tried]  # one try per medal and session
         if not queue:
             return None
-        tried.add(queue[0])
-        self.medals_tried = tried
+        self.medals_tried.add(queue[0])
         return strategy.load(queue[0])
 
     def take_break(self):
@@ -305,11 +331,14 @@ class Session:
                 return
 
     def limit_reached(self, started, runs, hours):
-        """Return why the session should end now, or None to keep going."""
+        """Return why the session should end now, or None to keep going.
+
+        `hours` None means the config's session limit; 0 there means none.
+        """
         hours = self.cfg["session"]["hours"] if hours is None else hours
         if runs and self.count >= runs:
             return f"{runs} matches done"
-        if hours and time.perf_counter() - started >= hours * 3600:
+        if hours and time.perf_counter() - started >= hours * records.SECONDS_PER_HOUR:
             return f"session limit of {hours:g} h reached"
         blocked = self.guard.blocked()
         if blocked:
@@ -321,7 +350,7 @@ class Session:
         if goal and money is not None and money >= goal:
             return f"monkey money goal of {goal:,} reached"
         goals = self.cfg.get("insta_goals")
-        instas = self.game.insta_monkeys() if goals and hasattr(self.game, "insta_monkeys") else None
+        instas = self.ask("insta_monkeys") if goals else None
         if goals and instas is not None and not progress.insta_goals_left(goals, instas):
             return "every insta monkey goal reached"
         return None
@@ -335,12 +364,13 @@ class Session:
         problem = self.key_problem()
         if problem:
             raise RuntimeError(problem)
-        if hasattr(self.game, "auto_start") and self.game.auto_start() is False:
+        if self.ask("auto_start") is False:
             raise RuntimeError("Auto start is off. Turn it on in a match's escape menu, or rounds will not follow on.")
         for entry in self.rotation:
             ui.detail(self.forecast(entry["tower"]))
-        if self.money_forecast():
-            ui.detail(self.money_forecast())
+        money = self.money_forecast()
+        if money:
+            ui.detail(money)
         started = time.perf_counter()
         defeats = 0
         try:
@@ -368,13 +398,13 @@ class Session:
                 what = f"farming {farmed['tower']} {farmed['upgrades']}" if farmed else self.strategy.name
                 ui.info(f"match {self.count}: {what}")
                 result = self.run_once(farmed)
-                (ui.ok if result == "victory" else ui.warn)(f"match {self.count}: {result}")
-                if result in ("timeout", "stuck"):
+                (ui.ok if result == records.VICTORY else ui.warn)(f"match {self.count}: {result}")
+                if result in records.ABORTED:
                     path = inputs.snapshot(result)
-                    what = "never ended" if result == "timeout" else "stopped moving"
+                    what = "never ended" if result == records.TIMEOUT else "stopped moving"
                     ui.error(f"Match {what}. Stopping so the bot does not click blind. Screenshot: {path}")
                     return
-                defeats = defeats + 1 if result == "defeat" else 0
+                defeats = defeats + 1 if result == records.DEFEAT else 0
                 if defeats >= DEFEATS_IN_A_ROW:
                     path = inputs.snapshot("defeats")
                     ui.error(f"{defeats} defeats in a row: the strategy is not winning. Stopping. Screenshot: {path}")
@@ -390,12 +420,12 @@ class Session:
         gained = []
         for tower, before in self.xp_at_start.items():
             now = self.tower_xp(tower)
-            if before is not None and now is not None and now != before:
+            if gain(before, now):
                 gained.append(f"{tower} {now - before:+,} (now {now:,})")
         if gained:
             parts.append("XP: " + ", ".join(gained))
         money = self.monkey_money()
-        if self.money_at_start is not None and money is not None and money != self.money_at_start:
+        if gain(self.money_at_start, money):
             parts.append(f"monkey money {money - self.money_at_start:+,} (now {money:,})")
         if spent:
             parts.append(f"spent: {spent}")

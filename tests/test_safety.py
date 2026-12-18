@@ -178,3 +178,12 @@ def test_a_stop_request_is_seen_without_waiting_for_the_key_poll():
     inputs.state.request_stop()
     with pytest.raises(inputs.Stop):
         inputs.check_stop()
+
+
+def test_a_limit_lowered_mid_session_applies_at_the_next_check():
+    cfg = config(daily_jitter=0)
+    cfg["session"]["daily_hours"] = 6
+    guard = safety.Guard(cfg, Game(), history=[{"day": "2026-12-17", "seconds": 2 * 3600}], now=at(12))
+    assert guard.blocked() is None
+    cfg["session"]["daily_hours"] = 1
+    assert "limit" in guard.blocked()

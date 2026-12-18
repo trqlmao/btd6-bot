@@ -104,6 +104,12 @@ def alert(text):
 # -- blocks -----------------------------------------------------------------------
 
 
+def hours(seconds, of=None):
+    """Return seconds as "1.5 h", or "1.5 h of 6.0 h" with a limit `of` in hours."""
+    text = f"{seconds / 3600:.1f} h"
+    return f"{text} of {of:g} h" if of else text
+
+
 def heading(text):
     """Print a section heading with a rule under it."""
     console.print()
