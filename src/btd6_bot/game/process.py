@@ -73,12 +73,11 @@ MAX_CLASS_DEPTH = 32  # deeper than any real inheritance chain
 
 STRING_LENGTH = 0x10  # System.String: length, then UTF-16 characters
 STRING_CHARS = 0x14
-MAX_STRING = 256
+MAX_STRING = 4096  # longer strings are taken as a read gone astray
 ARRAY_LENGTH = 0x18  # managed array: header, length, then the items
 ARRAY_ITEMS = 0x20
-DICT_ENTRY = 24  # Dictionary<K, V> entry: hash, next, key, value
-DICT_KEY = 8
-DICT_VALUE = 16
+DICT_ENTRY = 24  # Dictionary<K, V> entry: int hash, int next, key, value
+DICT_REMOVED = -1  # entry.next below this marks a removed entry (free list)
 SET_SLOT = 16  # HashSet<T> slot: hash, next, value
 SET_VALUE = 8
 MAX_ITEMS = 20000  # a larger count means the read went astray
@@ -152,6 +151,7 @@ class Process:
         if not self.handle:
             raise OSError(f"OpenProcess failed (error {ctypes.get_last_error()})")
         self._fields = {}  # class address -> its declared fields, which never change
+        self._object_fields = {}  # class address -> instance fields, inherited ones included
         self._index = None  # {class name: [(namespace, class address)]}, built on first use
         self._image = None  # runtime_image(), read on first use
         self.type_table_rva = None  # where the type table root sits in GameAssembly.dll
@@ -508,9 +508,23 @@ class Process:
         return result
 
     def object_fields(self, obj):
-        """Return {name: offset} of an object's instance fields, inherited ones included."""
-        result = {}
+        """Return {name: offset} of an object's instance fields, inherited ones included.
+
+        Cached per class, as most reads go through here.
+        """
         klass = self.u64(obj) if obj else None
+        if not klass:
+            return {}
+        if klass not in self._object_fields:
+            result = self._class_instance_fields(klass)
+            if not result:
+                return result  # perhaps not a class at all; do not remember it
+            self._object_fields[klass] = result
+        return self._object_fields[klass]
+
+    def _class_instance_fields(self, klass):
+        """Walk `klass` and its parents for their instance fields."""
+        result = {}
         for _ in range(MAX_CLASS_DEPTH):
             if not klass or self.class_at(klass) is None:
                 break
@@ -588,40 +602,57 @@ class Process:
             return []
         return list(struct.unpack(f"<{count}Q", self.read(managed_array + ARRAY_ITEMS, count * 8)))
 
+    def backing(self, obj, array_field, count_field):
+        """Return (array, count) behind a managed collection, or (None, 0).
+
+        The count is clamped to the array's own length, so a collection
+        read mid-resize cannot run past its array.
+        """
+        fields = self.object_fields(obj) if obj else {}
+        if array_field not in fields or count_field not in fields:
+            return None, 0  # a null collection, or not one at all
+        items = self.u64(obj + fields[array_field])
+        if not items:
+            return None, 0
+        count = min(self.i32(obj + fields[count_field]) or 0, self.array_count(items))
+        return items, max(count, 0)
+
+    def _entries(self, obj):
+        """Yield (key pointer, value pointer) of the live entries of a managed Dictionary."""
+        entries, count = self.backing(obj, "_entries", "_count")
+        raw = self.read(entries + ARRAY_ITEMS, count * DICT_ENTRY) if count else None
+        for index in range(count if raw else 0):
+            _, following, key, value = struct.unpack_from("<iiQQ", raw, index * DICT_ENTRY)
+            if following >= DICT_REMOVED:  # removed entries sit on the free list
+                yield key, value
+
     def dictionary(self, obj):
         """Return [(key, value pointer)] of a managed Dictionary<string, object>."""
-        fields = self.object_fields(obj) if obj else {}
-        if "_entries" not in fields:
-            return []  # a null or empty dictionary
-        entries = self.u64(obj + fields["_entries"])
         found = []
-        for index in range(min(self.i32(obj + fields["_count"]) or 0, MAX_ITEMS)):
-            entry = entries + ARRAY_ITEMS + index * DICT_ENTRY
-            key = self.string(self.u64(entry + DICT_KEY))
-            if key:
-                found.append((key, self.u64(entry + DICT_VALUE)))
+        for key, value in self._entries(obj):
+            text = self.string(key)
+            if text:
+                found.append((text, value))
         return found
 
     def first_value(self, obj):
-        """Return the value pointer of the first entry of a managed Dictionary<int, object>."""
-        entries = self.follow(obj, "_entries")
-        return self.u64(entries + ARRAY_ITEMS + DICT_VALUE) if entries else None
+        """Return the value pointer of the first live entry of a managed Dictionary<int, object>."""
+        return next((value for _, value in self._entries(obj) if value), None)
 
     def items(self, obj):
         """Return the object pointers in a managed List<T>."""
-        fields = self.object_fields(obj) if obj else {}
-        if "_items" not in fields:
+        items, count = self.backing(obj, "_items", "_size")
+        if not count:
             return []
-        items = self.u64(obj + fields["_items"])
-        count = min(self.i32(obj + fields["_size"]) or 0, MAX_ITEMS)
-        return [self.u64(items + ARRAY_ITEMS + index * 8) for index in range(count)]
+        return list(struct.unpack(f"<{count}Q", self.read(items + ARRAY_ITEMS, count * 8)))
 
     def hashset(self, obj):
-        """Return the strings in a managed HashSet<string>."""
-        fields = self.object_fields(obj)
-        slots = self.u64(obj + fields["_slots"])
+        """Return the strings in a managed HashSet<string>; raises ValueError for a null set."""
+        if not obj:
+            raise ValueError("no HashSet")  # unreadable, which is not the same as empty
+        slots, count = self.backing(obj, "_slots", "_lastIndex")
         found = set()
-        for index in range(min(self.i32(obj + fields["_lastIndex"]) or 0, MAX_ITEMS)):
+        for index in range(count):
             value = self.u64(slots + ARRAY_ITEMS + index * SET_SLOT + SET_VALUE)
             text = self.string(value) if value else None
             if text:

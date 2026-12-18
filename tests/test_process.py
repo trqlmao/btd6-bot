@@ -1,4 +1,4 @@
-"""Process: the type-table class index, on fake memory."""
+"""Process collection readers and the type-table class index, on fake memory."""
 
 import struct
 
@@ -74,6 +74,62 @@ class Memory(Process):
         return self.put(body)
 
 
+def make_list(memory, payload, count, size):
+    """Store a List<T> whose array holds `payload` and whose _size is `size`."""
+    klass = memory.klass("List`1", "System.Collections.Generic", {"_items": 0x10, "_size": 0x18})
+    items = memory.managed_array(payload, count)
+    return memory.obj(klass, {0x10: items, 0x18: size})
+
+
+def test_items_clamps_to_the_array_length():
+    memory = Memory()
+    lst = make_list(memory, struct.pack("<2Q", 0xA0, 0xB0), 2, 5)
+    assert memory.items(lst) == [0xA0, 0xB0]
+
+
+def test_items_of_a_list_without_an_array_is_empty():
+    memory = Memory()
+    klass = memory.klass("List`1", "System.Collections.Generic", {"_items": 0x10, "_size": 0x18})
+    assert memory.items(memory.obj(klass, {0x18: 3})) == []
+    assert memory.items(0) == []
+
+
+def dictionary(memory, entries, count):
+    """Store a Dictionary whose entries are (next, key, value) tuples."""
+    klass = memory.klass("Dictionary`2", "System.Collections.Generic", {"_entries": 0x10, "_count": 0x18})
+    payload = b"".join(struct.pack("<iiQQ", 0, following, key, value) for following, key, value in entries)
+    return memory.obj(klass, {0x10: memory.managed_array(payload, len(entries)), 0x18: count})
+
+
+def test_first_value_skips_removed_entries():
+    memory = Memory()
+    table = dictionary(memory, [(-3, 0, 0xDEAD), (-1, 0, 0xBEEF)], 2)
+    assert memory.first_value(table) == 0xBEEF
+
+
+def test_dictionary_reads_live_entries_within_the_array():
+    memory = Memory()
+    key = memory.managed_string("DartMonkey")
+    removed = memory.managed_string("Gone")
+    table = dictionary(memory, [(-1, key, 0x10), (-2, removed, 0x20)], 9)
+    assert memory.dictionary(table) == [("DartMonkey", 0x10)]
+
+
+def test_string_reads_long_text():
+    memory = Memory()
+    text = "MonkeyMoney:250#" * 40
+    assert memory.string(memory.managed_string(text)) == text
+
+
+def test_object_fields_are_cached_per_class():
+    memory = Memory()
+    klass = memory.klass("Thing", "", {"value": 0x10})
+    obj = memory.obj(klass, {})
+    assert memory.object_fields(obj) == {"value": 0x10}
+    memory.fields = None  # the cache answers without walking the class again
+    assert memory.object_fields(obj) == {"value": 0x10}
+
+
 def type_table(memory, classes):
     """Store a runtime image whose .data points at a type table of `classes`."""
     # A whole page, as the index reads the table a page at a time.
@@ -110,6 +166,15 @@ def test_a_cached_root_is_checked_before_use():
     table = type_table(memory, [module, module])
     assert memory.type_table(rva=0x1000 + 16) == table
     assert memory.type_table(rva=0x1000) == table  # wrong hint: walks .data instead
+
+
+def test_a_null_hashset_is_unreadable_not_empty():
+    memory = Memory()
+    try:
+        memory.hashset(0)
+    except ValueError:
+        return
+    raise AssertionError("a null HashSet read as empty")
 
 
 def test_a_name_missing_from_the_index_falls_back_to_the_scan(monkeypatch):
