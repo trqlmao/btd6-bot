@@ -221,9 +221,16 @@ class Session:
         actions = Actions(self.game, place["spots"]["safe"])
         runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, self.cfg.get("probes"))
         result = runner.run()
-        if result not in ("timeout", "stuck"):
-            self.phase = "returning home"
-            self.navigator.go_home(result)
+        try:
+            if result not in ("timeout", "stuck"):
+                self.phase = "returning home"
+                self.navigator.go_home(result)
+        finally:  # a match that ended counts, even when the user stops the bot on the way home
+            self.finish_match(farmed, plan, result, started, xp_before, money_before, actions, runner)
+        return result
+
+    def finish_match(self, farmed, plan, result, started, xp_before, money_before, actions, runner):
+        """Record a match that has ended, with what it earned."""
         xp_after = self.tower_xp(farmed["tower"]) if farmed else None
         gained = xp_after - xp_before if xp_before is not None and xp_after is not None else None
         money_after = self.monkey_money()
@@ -249,7 +256,6 @@ class Session:
         self.pace()
         self.spent.update(actions.spent)
         self.level_ups += runner.level_ups
-        return result
 
     # -- limits ---------------------------------------------------------------
 

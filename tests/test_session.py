@@ -279,3 +279,31 @@ def test_the_forecast_reads_a_paragon_target():
     cfg["xp_targets"] = {"druid": "paragon"}
     run = session.Session(cfg, ParagonGame({"druid": 700000}))
     assert "target 750,000 (50,000 to go" in run.forecast("druid")
+
+
+def test_a_won_match_counts_when_the_user_stops_on_the_way_home(monkeypatch):
+    recorded = []
+    monkeypatch.setattr(settings, "record_run", recorded.append)
+    for name in ("call_user", "pick_mood"):
+        monkeypatch.setattr(inputs, name, lambda *args: None)
+
+    class Won:
+        level_ups = 0
+
+        def __init__(self, *args):
+            pass
+
+        def run(self):
+            return "victory"
+
+    def stopped(result):
+        raise inputs.Stop
+
+    monkeypatch.setattr(session, "Runner", Won)
+    run = session.Session(config(), XpGame({}))
+    monkeypatch.setattr(run.navigator, "reach_home", lambda: None)
+    monkeypatch.setattr(run.navigator, "enter_match", lambda *args: None)
+    monkeypatch.setattr(run.navigator, "go_home", stopped)
+    with pytest.raises(inputs.Stop):
+        run.run_once(None)
+    assert run.results["victory"] == 1 and recorded[0]["result"] == "victory"
