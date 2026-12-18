@@ -36,6 +36,9 @@ HUMAN_BEAT = (0.15, 0.45)  # a person's look at a screen that has arrived, befor
 PAGE_SLIDE = (0.45, 0.7)
 POLL = 0.1  # between memory reads while waiting for a screen
 STEP_TIMEOUT = 5  # an expected screen that has not come after this long
+# A screen still sliding in when STEP_TIMEOUT ends gets this much longer:
+# the first map select after a match once stayed transitioning for 8 s.
+SLOW_SCREEN_TIMEOUT = 20
 RETRIES = 1  # extra clicks on a button whose screen stayed as it was
 BACK_KEY = "esc"  # Escape: one menu back, or pause in a match
 BROWSE_CHANCE = 0.35  # chance of looking at another map page before going to the map's
@@ -178,6 +181,9 @@ class Navigator:
         for attempt in range(1 + RETRIES):
             self.act(action, following)
             seen, met, readable = self.wait_for(expect, timeout, floor)
+            if not met and seen["menu"] is not None and seen["menu"]["transitioning"]:
+                # The game is still busy changing screens: judge the click once it is done.
+                seen, met, _ = self.wait_for(expect, SLOW_SCREEN_TIMEOUT, floor)
             if met:
                 inputs.sleep(random.uniform(*HUMAN_BEAT), exact=True)
                 return seen

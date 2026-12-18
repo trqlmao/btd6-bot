@@ -1,5 +1,7 @@
 """Menu navigation against a scripted menu state machine, and the timed fallback without one."""
 
+import sys
+
 import pytest
 
 from btd6_bot.game import screens
@@ -85,6 +87,15 @@ def test_a_swallowed_tile_click_is_tried_again(menu_game, asked, monkeypatch):
     enter(game)
     assert game.menu_clicks.count("tile0") == 2
     assert game.match_info() == DEFLATION
+
+
+def test_a_slow_screen_change_is_waited_out(menu_game, asked, monkeypatch):
+    game = menu_game()
+    # The map select once stayed transitioning for 8 s, past STEP_TIMEOUT.
+    monkeypatch.setattr(sys.modules[type(game).__module__], "SLIDE", navigator.STEP_TIMEOUT + 3)
+    enter(game)
+    assert game.match_info() == DEFLATION
+    assert asked[0] == []
 
 
 def test_a_save_of_the_same_run_is_replaced(menu_game, asked):
