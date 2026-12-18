@@ -107,3 +107,9 @@ def test_the_medal_queue_keeps_strategies_for_missing_medals():
         ("unknown-map", "nowhere", "easy", "standard"),
     ]
     assert progress.medal_queue(medals, plays) == ["meadow-defl", "logs-chimps", "unknown-map"]
+
+
+def test_achievement_summary_counts_unreadable_progress_as_none():
+    rows = [{"name": "a", "progress": None, "goal": 5, "claimed": False, "coop": False, "hidden": False, "loot": []}]
+    summary = progress.achievement_summary(rows)
+    assert summary["ready"] == [] and summary["closest"][0]["progress"] == 0

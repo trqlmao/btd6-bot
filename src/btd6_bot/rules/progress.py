@@ -186,7 +186,8 @@ def achievement_summary(achievements):
     lists unfinished ones, nearest to their goal first, those without a
     goal last.
     """
-    solo = [a for a in achievements or [] if not a["coop"]]
+    # A field the reader could not read is None: unknown progress counts as none.
+    solo = [{**a, "progress": a["progress"] or 0} for a in achievements or [] if not a["coop"]]
     open_ = [a for a in solo if not a["claimed"]]
     ready = [a for a in open_ if a["goal"] and a["progress"] >= a["goal"]]
     unfinished = [a for a in open_ if a not in ready]
