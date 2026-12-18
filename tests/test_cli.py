@@ -2,16 +2,16 @@
 
 import pytest
 
-from btd6_bot.app import cli
-from btd6_bot.core import settings
+from btd6_bot.app import cli, editors, menu
+from btd6_bot.core import settings, ui
 
 
 def test_xp_targets_are_parsed():
-    assert cli.parse_targets("druid:1500000 ace:900_000") == {"druid": 1500000, "ace": 900000}
-    assert cli.parse_targets("-") == {}
-    assert cli.parse_targets("druid:paragon ace:Paragon") == {"druid": "paragon", "ace": "paragon"}
-    assert cli.targets_problem("druid") and cli.targets_problem("banana:5")
-    assert cli.targets_problem("druid:5") is None
+    assert editors.parse_targets("druid:1500000 ace:900_000") == {"druid": 1500000, "ace": 900000}
+    assert editors.parse_targets("-") == {}
+    assert editors.parse_targets("druid:paragon ace:Paragon") == {"druid": "paragon", "ace": "paragon"}
+    assert ui.problem_of(editors.parse_targets)("druid") and ui.problem_of(editors.parse_targets)("banana:5")
+    assert ui.problem_of(editors.parse_targets)("druid:5") is None
 
 
 def test_status_stats_and_strategies_print_without_a_game(capsys):
@@ -48,10 +48,24 @@ def test_statistics_is_a_page_and_account_opens_its_own_menu(monkeypatch, capsys
     """Statistics is cleared to and held until Enter; the account has its own menu."""
     answers = iter(["8", "", "9", "q"])
     events = []
-    monkeypatch.setattr(cli.ui.console, "input", lambda prompt="": events.append("input") or next(answers))
+    monkeypatch.setattr(ui.console, "input", lambda prompt="": events.append("input") or next(answers))
     monkeypatch.setattr(cli.ui, "clear", lambda: events.append("clear"))
-    monkeypatch.setattr(cli.pages, "account_menu", lambda controller: events.append("account"))
-    cli.menu(cli.Controller(settings.load()))
+    monkeypatch.setattr(menu.pages, "account_menu", lambda controller: events.append("account"))
+    menu.menu(cli.Controller(settings.load()))
     assert "Statistics" in capsys.readouterr().out
     expected = ["clear", "input", "clear", "input", "clear", "input", "clear", "account", "clear", "input"]
     assert events == expected
+
+
+def test_every_menu_choice_has_an_action_and_no_hidden_ones():
+    for shown, actions in ((menu.IDLE_MENU, menu.IDLE_ACTIONS), (menu.RUNNING_MENU, menu.RUNNING_ACTIONS)):
+        keys = {key for key, _ in (option for option in shown if not isinstance(option, str))}
+        assert keys - {"q"} == set(actions)
+
+
+def test_controls_on_an_ended_session_warn_instead_of_crashing():
+    class Ended:
+        def finish(self):
+            raise menu.ControlError("No session is running.")
+
+    assert menu.RUNNING_ACTIONS["f"](Ended()) == ("warn", "No session is running.")

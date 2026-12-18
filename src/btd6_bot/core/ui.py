@@ -196,6 +196,36 @@ def ask(prompt, default=None, check=None):
         say(paint(problem, "bad"))
 
 
+def problem_of(parse):
+    """Turn a parser that raises ValueError into a `check` for ask: the error text, or None."""
+
+    def check(answer):
+        try:
+            parse(answer)
+        except ValueError as problem:
+            return str(problem)
+        return None
+
+    return check
+
+
+def ask_parsed(prompt, default, parse):
+    """Ask until `parse` accepts the answer, then return what it parsed to."""
+    return parse(ask(prompt, default, problem_of(parse)))
+
+
+def ask_choice(prompt, default, choices):
+    """Ask for one of `choices` (case ignored) and return it in lowercase."""
+    allowed = [choice.lower() for choice in choices]
+    text = ", ".join(allowed[:-1]) + f" or {allowed[-1]}" if len(allowed) > 1 else allowed[0]
+    return ask(prompt, default, lambda answer: None if answer.lower() in allowed else text).lower()
+
+
+def ask_switch(prompt, current):
+    """Ask on or off, showing `current`; return True for on."""
+    return ask_choice(f"{prompt} (on/off)", "on" if current else "off", ("on", "off")) == "on"
+
+
 def ask_number(prompt, default):
     """Ask for a number that is zero or more."""
 
