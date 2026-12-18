@@ -1,12 +1,19 @@
 """What the bot can do inside a match: place, upgrade, sell, retarget.
 
-Cash is the only feedback on a purchase. Every action that costs money reads
-cash before and after; no change means it did not happen (invalid spot,
-locked upgrade, or too little cash).
+Memory is the first feedback on a purchase where it can be read: a placed
+tower shows up in `game.towers()`, an upgrade raises its tier there, the
+held tower says whether its spot is valid (`game.placement()`), and the
+upgrade panel (`game.selected_tower()`) says which path can be bought.
+Free towers leave the cash unchanged, so the tower list, not the cash,
+confirms a placement.
+
+When those readers are missing or return None, cash is the feedback: every
+action that costs money reads cash before and after, and no change means it
+did not happen (invalid spot, locked upgrade, or too little cash).
 
 Prices read from the game's memory only plan: they say what is worth
-pressing. They are never trusted over the cash, and every action works
-without them.
+pressing. They are never trusted over the cash or the panel, and every
+action works without them.
 """
 
 import random
@@ -15,6 +22,7 @@ from collections import Counter
 
 from ..core import rand
 from ..game import window
+from ..game.reader.match import STATUS_BUYABLE, STATUS_CLOSED, STATUS_TOO_EXPENSIVE
 from ..human import inputs
 from ..rules import knowledge, towers
 
@@ -28,6 +36,25 @@ ANY_UPGRADE = [5, 5, 5]  # as far as the cash and the game allow, on every path
 # tried when the cash covers this share of the listed price.
 PRICE_MARGIN = 0.85
 CLICK_DELAY = 0.5
+PLACE_SPREADS = (PLACE_SPREAD, PLACE_SPREAD / 2, 0)  # placement tries, closer each time, the last exact
+SETTLE_POLL = 0.03  # seconds between reads while a purchase settles
+STATE_GRACE = 1.0  # seconds the match state may be unreadable before the match counts as lost
+HOLD_DELAY = 0.3  # pause after a right-click that drops a held tower
+# Panel statuses that mean the press would buy nothing; any other unknown
+# status falls back to the price and cash checks.
+NOT_BUYABLE = (STATUS_TOO_EXPENSIVE, STATUS_CLOSED)
+
+
+def point_key(point):
+    """Return a hashable key for a window point, to remember which tower stands there."""
+    return point["fx"], point["fy"]
+
+
+def buyable(panel):
+    """Return {path: cost} of the paths an upgrade panel marks as buyable now."""
+    if not panel:
+        return {}
+    return {path: entry["cost"] for path, entry in enumerate(panel["paths"][:3]) if entry["status"] == STATUS_BUYABLE}
 
 
 def parse_upgrades(text):
@@ -48,15 +75,36 @@ class Actions:
         self.locked = set()  # (type, path, tier) the game refused, or the player has not unlocked
         self.refused = {}  # (type, path, tier) -> presses that bought nothing with the cash there
         self.charges = {}  # knowledge name -> limited discounts used this match
+        self.ids = {}  # point_key(where) -> the game's id of the tower placed there
         self._effects = None
+
+    def read(self, reader, *args):
+        """Call game reader `reader`, or return None if this game has no such reader."""
+        method = getattr(self.game, reader, None)
+        return method(*args) if method else None
+
+    def settled(self, check):
+        """Poll `check()` until it returns something truthy or the game had time to react; return its last value."""
+        deadline = time.perf_counter() + SETTLE_SECONDS
+        while True:
+            found = check()
+            if found or time.perf_counter() >= deadline:
+                return found
+            time.sleep(SETTLE_POLL)
 
     # -- cash -----------------------------------------------------------------
 
     def cash(self):
-        """Return the current cash; a match must be loaded."""
-        state = self.game.state()
-        if state is None:
-            raise RuntimeError("Lost track of the match while buying.")
+        """Return the current cash; a match must be loaded.
+
+        The state reads as None for a moment when any of its values is
+        unsure, so it is only given up on after STATE_GRACE seconds.
+        """
+        deadline = time.perf_counter() + STATE_GRACE
+        while (state := self.game.state()) is None:
+            if time.perf_counter() >= deadline:
+                raise RuntimeError("Lost track of the match while buying.")
+            time.sleep(SETTLE_POLL)
         return state["cash"]
 
     def cash_after(self, before):
@@ -66,7 +114,7 @@ class Actions:
             now = self.cash()
             if now != before or time.perf_counter() >= deadline:
                 return now
-            time.sleep(0.03)
+            time.sleep(SETTLE_POLL)
 
     # -- selection ------------------------------------------------------------
 
@@ -91,39 +139,143 @@ class Actions:
     def drop_held_tower(self):
         """Right-click, which cancels a placement still attached to the cursor."""
         inputs.tap("right")
-        inputs.sleep(0.3)
+        inputs.sleep(HOLD_DELAY)
+
+    # -- memory checks --------------------------------------------------------
+
+    def standing(self):
+        """Return {id: tower} of the placed towers, or None if they cannot be read."""
+        found = self.read("towers")
+        return None if found is None else {tower["id"]: tower for tower in found}
+
+    def holding(self):
+        """Return whether a tower is held for placement, or None if that cannot be read."""
+        held = self.read("placement")
+        return None if held is None else held["holding"]
+
+    def spot_valid(self, target):
+        """Hover the held tower over `target`; return whether the game would take it there.
+
+        True or False as the game's placement ghost says, None when that
+        cannot be read (no reader, no mesh yet, or the user took the mouse),
+        in which case the caller clicks and lets the outcome decide.
+        """
+        if not self.holding():
+            return None
+        try:
+            inputs.move(*window.to_screen(target))
+        except inputs.HandsOff:
+            return None
+
+        def judged():
+            held = self.read("placement")
+            return held if held and held["holding"] and held["valid"] is not None else None
+
+        held = self.settled(judged)
+        return held["valid"] if held else None
+
+    def new_tower(self, kind, known):
+        """Return the id of a tower placed since `known` ({id: tower}), or None.
+
+        A tower of the wanted type wins; another new one (the game's name
+        for the type may differ from the bot's) is taken only when it is
+        the only new tower.
+        """
+
+        def appeared():
+            now = self.standing() or {}
+            return [tower for tower_id, tower in now.items() if tower_id not in known]
+
+        new = self.settled(appeared)
+        if not new:
+            return None
+        wanted = towers.game_id(kind)
+        matching = [tower for tower in new if tower.get("base") == wanted]
+        if matching:
+            return matching[0]["id"]
+        return new[0]["id"] if len(new) == 1 else None
+
+    def tiers_of(self, tower_id):
+        """Return the tiers of tower `tower_id` as the game lists them, or None."""
+        found = (self.standing() or {}).get(tower_id) if tower_id is not None else None
+        return list(found["tiers"]) if found else None
+
+    def panel(self, tower_id):
+        """Return the upgrade panel if it shows tower `tower_id`.
+
+        False when the game shows another tower or no panel, None when the
+        selection cannot be read (then only cash can tell what happened).
+        """
+        if tower_id is None:
+            return None
+        selected = self.read("selected_tower")
+        if selected is None:
+            return None
+        if selected["id"] != tower_id or not selected["panel"]["showing"]:
+            return False
+        return selected["panel"]
+
+    def confirm_selection(self, tower_id):
+        """Wait for the panel of tower `tower_id` after clicking it; return it, False or None as `panel`."""
+        return self.settled(lambda: self.panel(tower_id))
 
     # -- buying ---------------------------------------------------------------
 
     def place(self, kind, spot, price=None):
         """Place a tower of type `kind` near `spot`. Return (where, cost), or (None, 0).
 
-        Cash not dropping means the placement was invalid, so it is retried
-        closer to, and finally exactly on, the spot. With a known `price`,
-        too little cash is recognised as such and not retried.
+        Each try lands closer to, and the last exactly on, the spot. Where
+        memory can be read, the held tower is hovered first and an invalid
+        spot is skipped without a click, and the tower list confirms the
+        placement (a free tower leaves the cash as it was). Otherwise cash
+        not dropping means the spot was invalid. With a known `price`, too
+        little cash is recognised as such and not retried.
         """
         before = self.cash()
-        for spread in (PLACE_SPREAD, PLACE_SPREAD / 2, 0):
+        known = self.standing()
+        for spread in PLACE_SPREADS:
             if price and before < price:
                 break
             target = window.near(spot, spread)
-            inputs.press(towers.key(kind))
+            if not (known is not None and self.holding()):
+                inputs.press(towers.key(kind))  # a held tower stays held: pressing again could drop it
+            if self.spot_valid(target) is False:
+                continue  # the game shows the spot as blocked: try the next one, still holding
             inputs.click(target, CLICK_DELAY, spread=0)
+            if known is not None:
+                tower_id = self.new_tower(kind, known)
+                if tower_id is not None:
+                    self.ids[point_key(target)] = tower_id
+                    return target, self.paid_for(kind, before, self.cash())
+                continue
             after = self.cash_after(before)
             if after != before:
-                self.spent[kind] += before - after
-                knowledge.spend_charges(self.effects(), towers.game_id(kind), self.charges)
-                return target, before - after
+                return target, self.paid_for(kind, before, after)
             self.drop_held_tower()
+        if known is not None and self.holding() is not False:
+            self.drop_held_tower()  # once, after the last try
         return None, 0
 
-    def upgrade(self, kind, wanted, tiers=None):
+    def paid_for(self, kind, before, after):
+        """Book a placed tower's cost from the cash `before` and `after`; return it."""
+        cost = before - after
+        if cost > 0:  # a free tower costs nothing and uses no discount
+            self.spent[kind] += cost
+            knowledge.spend_charges(self.effects(), towers.game_id(kind), self.charges)
+        return cost
+
+    def upgrade(self, kind, wanted, tiers=None, tower_id=None):
         """Buy upgrades for the selected tower. Return how many went through per path.
 
         `wanted` is the number of upgrades to buy on each path. Paths are
         interleaved at random: any order towards a legal target is itself
-        legal, so the order cannot block a later upgrade. A press that costs
-        nothing means that path is locked or too expensive, and it is dropped.
+        legal, so the order cannot block a later upgrade. A path that cannot
+        be bought is dropped.
+
+        With `tower_id` and a readable panel, the panel's status decides
+        whether a path is pressed, and the tower's tier in memory confirms
+        the purchase. Otherwise a press that costs nothing means that path
+        is locked or too expensive.
 
         `tiers` is what the tower already has on each path, and is updated.
         With it, a tier the game prices out of reach is skipped unpressed.
@@ -132,16 +284,36 @@ class Actions:
         bought = [0, 0, 0]
         while remaining:
             path = rand.weighted_pick(remaining)
+            panel = self.panel(tower_id)
+            if panel is False:
+                break  # the selection moved: no press may land on another tower
+            status = panel["paths"][path]["status"] if panel and path < len(panel["paths"]) else None
+            if status in NOT_BUYABLE:
+                del remaining[path]
+                continue
             before = self.cash()
             tier = tiers[path] if tiers else None
             cost = self.upgrade_price(kind, path, tier) if tiers else None
-            if tiers and (tier >= 5 or (kind, path, tier) in self.locked or (cost and before < cost * PRICE_MARGIN)):
+            unknown = status != STATUS_BUYABLE  # without the panel's word, the prices decide
+            if (
+                unknown
+                and tiers
+                and (tier >= 5 or (kind, path, tier) in self.locked or (cost and before < cost * PRICE_MARGIN))
+            ):
                 del remaining[path]
                 continue
+            had = self.tiers_of(tower_id) if not unknown else None
             inputs.press(towers.UPGRADE_KEYS[path])
-            after = self.cash_after(before)
-            if after == before:
-                if cost and before >= cost:
+            if had is not None:
+                raised = self.settled(
+                    lambda had=had, path=path: (now := self.tiers_of(tower_id)) and now[path] > had[path]
+                )
+                after = self.cash()
+            else:
+                after = self.cash_after(before)
+                raised = after != before
+            if not raised:
+                if not unknown or (cost and before >= cost):
                     # The cash was there: not unlocked yet, not allowed, or the press
                     # went astray. Only a second refusal marks it locked.
                     key = (kind, path, tier)
@@ -150,10 +322,11 @@ class Actions:
                         self.locked.add(key)
                 del remaining[path]
                 continue
-            self.spent[kind] += before - after
+            self.spent[kind] += max(before - after, 0)
             bought[path] += 1
             if tiers:
-                self.paid[kind, path, tier] = before - after
+                if before > after:
+                    self.paid[kind, path, tier] = before - after
                 tiers[path] += 1
             remaining[path] -= 1
             if not remaining[path]:
@@ -161,9 +334,17 @@ class Actions:
         return bought
 
     def upgrade_at(self, kind, target, wanted, tiers=None):
-        """Select the tower at `target`, upgrade it, and deselect."""
+        """Select the tower at `target`, upgrade it, and deselect.
+
+        When the game can say which tower is selected, nothing is pressed
+        unless it is the tower placed at `target` with its panel showing.
+        """
+        tower_id = self.ids.get(point_key(target))
         self.select(target)
-        bought = self.upgrade(kind, wanted, tiers)
+        if self.confirm_selection(tower_id) is False:
+            self.deselect()
+            return [0, 0, 0]
+        bought = self.upgrade(kind, wanted, tiers, tower_id)
         self.deselect()
         return bought
 
@@ -241,6 +422,10 @@ class Actions:
         upgrades within reach are pressed, dearest first. Without them, the
         last few towers are offered every path and the cash decides.
         """
+        ids = [self.ids.get(point_key(target)) for target, _ in standing]
+        if standing and None not in ids and getattr(self.game, "selected_tower", None):
+            self.spend_leftover_by_panel(kind, standing)
+            return
         if not self.prices(kind):
             for target, _ in reversed(standing[-LEFTOVER_TOWERS:]):
                 self.upgrade_at(kind, target, ANY_UPGRADE)
@@ -257,6 +442,26 @@ class Actions:
                 if not any(self.upgrade(kind, wanted, tiers)) and (kind, path, tiers[path]) not in self.locked:
                     # Out of reach at this cash, margin included, so it is not offered again.
                     self.paid[kind, path, tiers[path]] = int(self.cash() / PRICE_MARGIN) + 1
+            self.deselect()
+
+    def spend_leftover_by_panel(self, kind, standing):
+        """Leftover sweep driven by the upgrade panel: buy what it marks buyable, dearest first.
+
+        With prices, towers with nothing in reach are not even selected.
+        """
+        for target, tiers in reversed(standing):
+            if self.prices(kind) and not self.options(kind, tiers):
+                continue
+            tower_id = self.ids[point_key(target)]
+            self.select(target)
+            panel = self.confirm_selection(tower_id)
+            while choices := buyable(panel):
+                path = max(choices, key=choices.get)
+                wanted = [0, 0, 0]
+                wanted[path] = 1
+                if not any(self.upgrade(kind, wanted, tiers, tower_id)):
+                    break  # the panel said buyable and the tier did not move: leave this tower
+                panel = self.panel(tower_id)
             self.deselect()
 
     def spend(self, kind, upgrades, queue):
@@ -294,9 +499,14 @@ class Actions:
     def place_free(self, kind, spot):
         """Put down a tower that costs nothing, such as a free glue gunner.
 
-        It earns no XP share, and without a cost its placement cannot be
-        confirmed, so any tower left on the cursor is dropped afterwards.
+        It earns no XP share. Where the tower list can be read it confirms
+        the placement as for any tower; otherwise, without a cost, the
+        placement cannot be confirmed, so any tower left on the cursor is
+        dropped afterwards.
         """
+        if self.standing() is not None:
+            self.place(kind, spot)
+            return
         inputs.press(towers.key(kind))
         inputs.click(window.near(spot, PLACE_SPREAD), CLICK_DELAY, spread=0)
         self.drop_held_tower()

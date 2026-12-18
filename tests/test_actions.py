@@ -1,9 +1,13 @@
 """Buying logic, driven by a fake game instead of real input."""
 
-from conftest import SAFE, UPGRADE_COST, is_near, spot
+import pytest
+from conftest import SAFE, UPGRADE_COST, FakeGame, is_near, spot
 
+from btd6_bot.game import window
+from btd6_bot.game.reader.match import STATUS_BUYABLE, STATUS_CLOSED, STATUS_TOO_EXPENSIVE
 from btd6_bot.human import inputs
 from btd6_bot.play.actions import Actions
+from btd6_bot.rules import towers
 
 
 def test_place_reports_the_cost(make_game):
@@ -186,3 +190,131 @@ def test_upgrades_the_player_has_not_unlocked_are_never_pressed(make_game):
     Actions(game, SAFE).spend("druid", "5-0-0", [spot(0)])
     assert "." not in game.keys
     assert game.upgrades.count(",") == 2
+
+
+# -- with memory readers ------------------------------------------------------
+
+KINDS = {"g": "druid", "a": "wizard", "d": "ninja"}  # FakeGame's tower hotkeys
+
+
+class MemoryGame(FakeGame):
+    """A FakeGame that also answers the in-match readers: towers, placement, selection and panel."""
+
+    def __init__(self, cash, **kwargs):
+        super().__init__(cash, **kwargs)
+        self.towers_list = []  # what towers() returns
+        self.hovers = []  # points the held tower was moved over
+        self.invalid = 0  # how many hovers the game shows as invalid
+        self.free = False  # placed towers cost nothing
+        self.selected = None  # id of the selected tower
+        self.wrong_selection = False  # the panel shows another tower
+        self.statuses = None  # forced panel status per path, else from cash and cost
+
+    def towers(self):
+        return [dict(tower, tiers=list(tower["tiers"])) for tower in self.towers_list]
+
+    def placement(self):
+        if not self.held:
+            return {"holding": False, "tower": None, "valid": None}
+        return {"holding": True, "tower": KINDS[self.held], "valid": len(self.hovers) > self.invalid}
+
+    def selected_tower(self):
+        tower_id = self.selected + 100 if self.wrong_selection and self.selected is not None else self.selected
+        paths = []
+        for path, key in enumerate(towers.UPGRADE_KEYS):
+            cost = self.costs.get(key, UPGRADE_COST)
+            status = STATUS_BUYABLE if self.cash >= cost and key not in self.locked else STATUS_TOO_EXPENSIVE
+            paths.append({"title": key, "cost": cost, "status": self.statuses[path] if self.statuses else status})
+        return {"id": tower_id, "panel": {"showing": tower_id is not None, "paths": paths, "sell_text": None}}
+
+    def hover(self, x, y):
+        self.hovers.append((x, y))
+
+    def press(self, key):
+        if key in KINDS and self.held:
+            self.held = None  # pressing the hotkey again puts the held tower back
+            return
+        before = len(self.upgrades)
+        super().press(key)
+        if len(self.upgrades) > before and self.selected is not None:
+            path = towers.UPGRADE_KEYS.index(key)
+            self.towers_list[self.selected]["tiers"][path] += 1
+
+    def click(self, point, delay=0.0, spread=None):
+        held, cash, count = self.held, self.cash, len(self.placed)
+        super().click(point, delay, spread)
+        if len(self.placed) > count:
+            if self.free:
+                self.cash = cash
+            self.towers_list.append(
+                {"id": len(self.towers_list), "base": towers.game_id(KINDS[held]), "tiers": [0, 0, 0]}
+            )
+            self.selected = None
+            return
+        found = [
+            tower["id"] for tower, (_, where) in zip(self.towers_list, self.placed, strict=False) if where is point
+        ]
+        self.selected = found[0] if found else None
+
+
+@pytest.fixture
+def memory_game(make_game, monkeypatch):
+    """Build a MemoryGame wired to `inputs`, with hovering recorded instead of moving the mouse."""
+
+    def build(cash, **kwargs):
+        make_game(cash)  # patches the rest of inputs and the settle time
+        game = MemoryGame(cash, **kwargs)
+        for name in ("press", "click", "tap"):
+            monkeypatch.setattr(inputs, name, getattr(game, name))
+        monkeypatch.setattr(inputs, "move", game.hover)
+        monkeypatch.setattr(window, "to_screen", lambda point: (point["fx"], point["fy"]))
+        return game
+
+    return build
+
+
+def test_an_invalid_spot_is_skipped_without_a_click(memory_game):
+    game = memory_game(1000)
+    game.invalid = 1
+    target, cost = Actions(game, SAFE).place("druid", spot(0))
+    assert target and cost == 400
+    assert len(game.hovers) == 2 and len(game.clicks) == 1
+    assert game.keys.count("g") == 1  # the tower stayed held between tries
+
+
+def test_a_free_tower_is_confirmed_by_the_tower_list(memory_game):
+    game = memory_game(1000)
+    game.free = True
+    actions = Actions(game, SAFE)
+    target, cost = actions.place("druid", spot(0))
+    assert target and cost == 0
+    assert game.cash == 1000 and len(game.towers_list) == 1
+    assert actions.spent == {}
+    assert len(game.clicks) == 1
+
+
+def test_no_upgrade_is_pressed_on_the_wrong_selection(memory_game):
+    game = memory_game(5000)
+    actions = Actions(game, SAFE)
+    target, _ = actions.place("druid", spot(0))
+    game.wrong_selection = True
+    assert actions.upgrade_at("druid", target, [2, 0, 0]) == [0, 0, 0]
+    assert game.upgrades == []
+
+
+def test_the_panel_decides_which_path_is_pressed(memory_game):
+    game = memory_game(5000)
+    actions = Actions(game, SAFE)
+    target, _ = actions.place("druid", spot(0))
+    game.statuses = [STATUS_TOO_EXPENSIVE, STATUS_BUYABLE, STATUS_CLOSED]
+    tiers = [0, 0, 0]
+    assert actions.upgrade_at("druid", target, [1, 1, 1], tiers) == [0, 1, 0]
+    assert game.upgrades == ["."] and tiers == [0, 1, 0]
+    assert game.towers_list[0]["tiers"] == [0, 1, 0]
+
+
+def test_leftover_cash_follows_the_panel(memory_game):
+    game = memory_game(400 + 3 * UPGRADE_COST + 10)
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
+    assert len(game.upgrades) == 3
+    assert game.cash == 10
