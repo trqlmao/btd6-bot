@@ -116,3 +116,20 @@ def test_a_cursor_moved_by_hand_is_off_target(monkeypatch):
     assert inputs.on_target(200, 200)
     monkeypatch.setattr(inputs.pyautogui, "position", lambda: (260, 200))
     assert not inputs.on_target(200, 200)
+
+
+def test_sound_off_and_do_not_disturb_silence_beeps(monkeypatch):
+    from btd6_bot import inputs
+
+    played = []
+    monkeypatch.setattr(inputs.winsound, "Beep", lambda frequency, length: played.append(frequency))
+    monkeypatch.setattr(inputs, "quiet", False)
+    monkeypatch.setattr(inputs, "sound", False)
+    inputs.beep((880, 10))
+    monkeypatch.setattr(inputs, "sound", True)
+    monkeypatch.setattr(inputs, "quiet", True)
+    inputs.beep((880, 10))
+    assert played == []
+    monkeypatch.setattr(inputs, "quiet", False)
+    inputs.beep((880, 10))
+    assert played == [880]

@@ -51,6 +51,8 @@ DEFAULTS = {
     # Account safety: flag check, weekly cap, quiet hours, rests, tempo.
     # Anything left out takes its value from safety.DEFAULTS.
     "safety": {},
+    # Beep when the bot needs you. Off is silent; the taskbar still flashes.
+    "sound": True,
     # Keep a picture of the game window when something goes wrong.
     "screenshots": False,
     # Multiplies every wait. Raise it if the game is slower than the bot.

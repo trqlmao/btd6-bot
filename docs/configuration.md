@@ -18,6 +18,7 @@ user data somewhere else.
 | `probes` | Recorded screen probes. |
 | `keys` | Fallback key bindings, used only where the game's own cannot be read. |
 | `session` | `hours` per session and `daily_hours` per day. 0 means no limit. |
+| `sound` | Beep when the bot needs you. Off is silent; the taskbar still flashes. On by default. |
 | `screenshots` | Keep a picture of the game window when something goes wrong. Off by default. |
 | `delay_scale` | Multiplies every wait. Raise it on a slow machine. |
 | `mcp_port` | Serve MCP on this port whenever the menu or `run` starts. 0 is off. |

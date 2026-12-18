@@ -31,7 +31,7 @@ class FakeMatch:
 @pytest.fixture
 def quiet(monkeypatch):
     """No real input, no real waiting, no real screen."""
-    for name in ("idle", "sleep", "call_user"):
+    for name in ("idle", "sleep", "call_user", "approach"):
         monkeypatch.setattr(inputs, name, lambda *args, **kwargs: None)
     monkeypatch.setattr(inputs, "snapshot", lambda folder, name: None)
     monkeypatch.setattr(screens, "grab", lambda: None)
@@ -126,3 +126,13 @@ def test_the_user_is_asked_to_sort_out_a_screen_that_is_not_home(quiet, monkeypa
     monkeypatch.setattr(navigator, "HOME_TIMEOUT", -1)
     navigator.Navigator({"probes": {"home": [{}]}}, FakeMatch()).reach_home()
     assert "collection" in asked[0]
+
+
+def test_the_cursor_heads_for_each_next_menu_button(quiet, monkeypatch):
+    match = FakeMatch()
+    match.match_info = lambda: {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}
+    approached = []
+    monkeypatch.setattr(inputs, "approach", lambda point, seconds: approached.append(point))
+    enter(match, monkeypatch)
+    path_clicks = match.clicks[: len(approached) + 1]
+    assert approached == path_clicks[1:]

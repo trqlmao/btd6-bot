@@ -50,6 +50,7 @@ class Session:
         self.unusable_keys = self.load_keys()
         self.guard = safety.Guard(cfg, game)
         inputs.screenshots = cfg.get("screenshots", False)
+        inputs.sound = cfg.get("sound", True)
         self.medals = medals
         if hasattr(game, "map_list"):
             game.map_list()  # menu locations for maps the bot was not told about

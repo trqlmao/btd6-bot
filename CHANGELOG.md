@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `sound` setting (menu 7): off makes the bot silent.
+- Menu clicks head for the next button while the screen changes, and
+  menu waits are shorter.
 - Do not disturb (F7, menu d): no alerts, and no input until switched off.
 - `screenshots` setting, off by default.
 - Key bindings are read from the game; a session refuses to start when a

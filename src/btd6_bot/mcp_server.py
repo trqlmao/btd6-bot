@@ -22,7 +22,6 @@ Needs the optional dependency: pip install "btd6-bot[mcp]".
 import functools
 import io
 import threading
-import winsound
 
 from . import inputs, knowledge, paragon, progress, rounds, safety, screens, settings, strategy, towers, ui, window
 from .actions import Actions
@@ -364,7 +363,7 @@ def build(controller):
                 return "BTD6 is focused."
             if tick % 16 == 0:
                 window.flash()
-                winsound.Beep(880, 180)
+                inputs.beep((880, 180))
             inputs.sleep(0.5, exact=True)
         return "BTD6 is still not focused."
 

@@ -186,6 +186,11 @@ def edit_limits(cfg):
     answer = ui.ask("Screenshots when something goes wrong (on/off)", shots,
                     lambda a: None if a.lower() in ("on", "off") else "on or off")  # fmt: skip
     cfg["screenshots"] = answer.lower() == "on"
+    sound = "on" if cfg.get("sound", True) else "off"
+    answer = ui.ask("Sound when the bot needs you (on/off)", sound,
+                    lambda a: None if a.lower() in ("on", "off") else "on or off")  # fmt: skip
+    cfg["sound"] = answer.lower() == "on"
+    inputs.sound = cfg["sound"]
 
 
 def add_map(cfg, name):
@@ -332,7 +337,7 @@ IDLE_MENU = [
     ("2", "Towers to farm"),
     ("3", "Goals: XP, monkey money, insta monkeys"),
     ("4", "Strategy"),
-    ("7", "Limits and screenshots"),
+    ("7", "Limits, screenshots and sound"),
     ("d", "Do not disturb on / off (F7): no alerts, hands off the mouse"),
     "Record",
     ("5", "Positions (be inside a match)"),
@@ -353,7 +358,7 @@ RUNNING_MENU = [
     "Change from the next match",
     ("2", "Towers to farm"),
     ("3", "Goals: XP, monkey money, insta monkeys"),
-    ("7", "Limits and screenshots"),
+    ("7", "Limits, screenshots and sound"),
     "Look",
     ("8", "Statistics"),
     ("9", "Account: heroes, medals, achievements, instas, powers"),

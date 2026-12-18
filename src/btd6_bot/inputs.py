@@ -49,6 +49,7 @@ pause_key_was_down = False
 quiet = False  # do not disturb: set by QUIET_KEY, the menu or an MCP client
 quiet_key_was_down = False
 screenshots = False  # keep pictures of failures; set from the config
+sound = True  # beep for attention; set from the config. The taskbar flash stays either way.
 placed_at = None  # where the bot last put the cursor; anything else means a hand moved it
 
 
@@ -134,6 +135,31 @@ def sleep(seconds, exact=False):
 # -- calling the user -------------------------------------------------------
 
 
+def beep(*tones):
+    """Play (frequency, milliseconds) tones, unless sound is off or do-not-disturb is on."""
+    if sound and not quiet:
+        for frequency, length in tones:
+            winsound.Beep(frequency, length)
+
+
+def approach(point, seconds):
+    """Spend about `seconds` drifting most of the way to `point`, ahead of clicking it.
+
+    Used while a menu screen changes, so the next click starts close by, as
+    a hand already heading for the next button does. Does nothing while the
+    game is not focused or do-not-disturb is on.
+    """
+    if quiet or not window.is_focused():
+        sleep(seconds, exact=True)
+        return
+    started = time.perf_counter()
+    x, y = window.to_screen(window.near(point, point.get("spread", CLICK_SPREAD) * 2))
+    now_x, now_y = pyautogui.position()
+    share = random.uniform(0.6, 0.92)
+    move(now_x + (x - now_x) * share, now_y + (y - now_y) * share)
+    sleep(max(seconds - (time.perf_counter() - started), 0), exact=True)
+
+
 def wait_for_still_mouse():
     """Return once the mouse has not moved for STILL_SECONDS, so the bot never fights the user's hand.
 
@@ -165,8 +191,7 @@ def call_user(reason):
             if not told:
                 ui.alert(f"TAB INTO BTD6: {reason}")
                 told = True
-            winsound.Beep(880, 180)
-            winsound.Beep(1175, 250)
+            beep((880, 180), (1175, 250))
             window.flash()
         deadline = time.perf_counter() + 8
         while time.perf_counter() < deadline and (quiet or not window.is_focused()):
@@ -183,8 +208,7 @@ def summon(reason, done):
     ui.alert(f"NEEDS YOU: {reason}")
     while not done():
         if not window.is_focused() and not quiet:
-            winsound.Beep(880, 180)
-            winsound.Beep(1175, 250)
+            beep((880, 180), (1175, 250))
             window.flash()
         deadline = time.perf_counter() + 8
         while time.perf_counter() < deadline and not done():
@@ -209,7 +233,7 @@ def release_user(message):
     """Tell the user, with a short beep, that the bot no longer needs the window."""
     ui.ok(message)
     if not quiet:
-        winsound.Beep(660, 120)
+        beep((660, 120))
 
 
 # -- mouse ------------------------------------------------------------------

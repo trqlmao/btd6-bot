@@ -12,7 +12,7 @@ import time
 
 from . import inputs, maps, screens, settings, ui
 
-MENU_DELAY = 1.5
+MENU_DELAY = 1.1  # a menu screen's change, before the next button can be clicked
 LOAD_TIMEOUT = 45  # give up on a match that has not loaded after this long
 ATTEMPTS = 2  # tries at loading the right match before the session ends
 HOME_TIMEOUT = 25  # not on the home screen after this long: ask the user
@@ -64,8 +64,14 @@ class Navigator:
         trusted until the match is loaded and memory names the right map,
         difficulty and mode.
         """
-        for point in maps.menu_path(location, difficulty, mode):
-            inputs.click(point, MENU_DELAY * random.uniform(0.7, 1.6))
+        path = maps.menu_path(location, difficulty, mode)
+        for point, following in zip(path, [*path[1:], None], strict=True):
+            inputs.click(point)
+            wait = MENU_DELAY * random.uniform(0.75, 1.35) * inputs.delay_scale
+            if following is None:
+                inputs.sleep(wait, exact=True)
+            else:
+                inputs.approach(following, wait)  # head for the next button while the screen changes
         started = time.perf_counter()
         confirmed = False
         while self.game.state() is None:
