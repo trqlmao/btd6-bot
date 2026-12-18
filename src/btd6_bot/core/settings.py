@@ -53,6 +53,10 @@ DEFAULTS = {
     "safety": {},
     # Beep when the bot needs you. Off is silent; the taskbar still flashes.
     "sound": True,
+    # Replace a save on the strategy's map that is of another difficulty or
+    # mode without asking. Off, the bot asks you first. A save of the very
+    # run the bot plays is always replaced.
+    "overwrite_saves": False,
     # Keep a picture of the game window when something goes wrong.
     "screenshots": False,
     # Multiplies every wait. Raise it if the game is slower than the bot.
