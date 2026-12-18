@@ -5,6 +5,7 @@ import pytest
 from btd6_bot.app import control
 from btd6_bot.game import window
 from btd6_bot.human import inputs
+from btd6_bot.human import state as human_state
 from btd6_bot.play import actions
 from btd6_bot.rules import towers
 
@@ -84,8 +85,15 @@ def isolated_home(tmp_path, monkeypatch):
     # A lock of the tests' own, so that a bot really running on this PC cannot block them.
     monkeypatch.setattr(control, "driver_mutex", control.kernel32.CreateMutexW(None, False, None))
     towers.configure({})
-    inputs.finish_requested = False
-    inputs.delay_scale = 1.0
+    reset_input_state(monkeypatch)
+
+
+def reset_input_state(monkeypatch):
+    """Start every test with no requests, default input settings and no real key reads."""
+    inputs.state.reset()
+    inputs.state.configure(sound=True, screenshots=False, delay_scale=1.0)
+    inputs.state.quiet = False
+    monkeypatch.setattr(human_state.keyboard, "is_pressed", lambda key: False)
 
 
 @pytest.fixture

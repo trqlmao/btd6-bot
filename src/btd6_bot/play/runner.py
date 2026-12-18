@@ -3,10 +3,8 @@
 import random
 import time
 
-import keyboard
-
 from ..core import ui
-from ..game import screens, window
+from ..game import screens
 from ..human import inputs
 from ..play.actions import parse_upgrades
 from ..play.strategy import FARM
@@ -96,8 +94,8 @@ class Runner:
         if not fast:
             inputs.press(towers.key("start"))
         inputs.release_user("round running, you can tab out")
-        if AUTO_TAB_OUT and window.is_focused():
-            keyboard.send("alt+tab")
+        if AUTO_TAB_OUT:
+            inputs.tab_out()
 
     def step_wait(self, step):
         """Wait for a round, a cash amount, some seconds, or the end of the match."""

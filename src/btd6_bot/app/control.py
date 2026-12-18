@@ -139,7 +139,7 @@ class Controller:
     def stop(self):
         """End the session now and wait for it to let go of the mouse."""
         if self.running():
-            inputs.stop_requested = True
+            inputs.request_stop()
             self.thread.join(15)
 
     def need_session(self):
@@ -154,8 +154,8 @@ class Controller:
         run = self.session
         status = {
             "running": self.running(),
-            "paused": inputs.paused,
-            "finishing": inputs.finish_requested,
+            "paused": inputs.state.paused,
+            "finishing": inputs.state.finish_requested,
             "strategy": self.cfg["strategy"],
             "rotation": towers.format_plan(self.cfg["rotation"]),
             "xp_targets": self.cfg["xp_targets"],
@@ -186,11 +186,11 @@ class Controller:
             text += f", farming {run.farmed['tower']}"
         if state:
             text += f", round {state['round']}, ${state['cash']:,}"
-        if inputs.paused:
+        if inputs.state.paused:
             text += ", PAUSED"
-        if inputs.quiet:
+        if inputs.state.quiet:
             text += ", DO NOT DISTURB"
-        if inputs.finish_requested:
+        if inputs.state.finish_requested:
             text += ", stopping after this match"
         return text
 

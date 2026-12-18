@@ -36,7 +36,7 @@ def quiet(monkeypatch):
     """No real input, no real waiting, no real screen."""
     for name in ("idle", "sleep", "call_user", "approach"):
         monkeypatch.setattr(inputs, name, lambda *args, **kwargs: None)
-    monkeypatch.setattr(inputs, "snapshot", lambda folder, name: None)
+    monkeypatch.setattr(inputs, "snapshot", lambda name, folder=None: None)
     monkeypatch.setattr(screens, "grab", lambda: None)
 
 

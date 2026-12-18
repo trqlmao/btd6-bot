@@ -10,13 +10,14 @@ click to find out.
 import random
 import time
 
-from ..core import settings, ui
+from ..core import ui
 from ..game import screens
 from ..human import inputs
 from ..rules import maps
 
 MENU_DELAY = 1.1  # a menu screen's change, before the next button can be clicked
 PREFIRE_CHANCE = 0.6  # share of menu waits spent already heading for the next button
+MENU_JITTER = (0.75, 1.35)  # how far each menu wait strays from MENU_DELAY
 LOAD_TIMEOUT = 45  # give up on a match that has not loaded after this long
 ATTEMPTS = 2  # tries at loading the right match before the session ends
 HOME_TIMEOUT = 25  # not on the home screen after this long: ask the user
@@ -32,7 +33,7 @@ class Navigator:
 
     def lost(self, name, message):
         """Fail on a screen the bot does not recognise, keeping a picture of it."""
-        path = inputs.snapshot(settings.home() / "screenshots", name)
+        path = inputs.snapshot(name)
         return RuntimeError(f"{message} Screenshot: {path}" if path else message)
 
     # -- home -----------------------------------------------------------------
@@ -53,7 +54,7 @@ class Navigator:
         if screens.seen(self.probes, "collection"):
             reason = "collection event rewards: claim them and return to the home screen"
         else:
-            path = inputs.snapshot(settings.home() / "screenshots", "unknown")
+            path = inputs.snapshot("unknown")
             ui.detail(f"screenshot: {path}")
             reason = "unknown screen: take the game back to the home screen"
         inputs.summon(reason, self.at_home)
@@ -71,7 +72,7 @@ class Navigator:
         path = maps.menu_path(location, difficulty, mode)
         for point, following in zip(path, [*path[1:], None], strict=True):
             inputs.click(point)
-            wait = MENU_DELAY * random.uniform(0.75, 1.35) * inputs.delay_scale
+            wait = MENU_DELAY * random.uniform(*MENU_JITTER)  # inputs.sleep applies the delay scale
             if following is None or random.random() >= PREFIRE_CHANCE:
                 inputs.sleep(wait, exact=True)
             else:
@@ -106,7 +107,7 @@ class Navigator:
                 if mode in maps.MODE_NOTICES:
                     inputs.click(maps.MODE_NOTICES[mode], MENU_DELAY)
                 return
-            path = inputs.snapshot(settings.home() / "screenshots", "wrong-match")
+            path = inputs.snapshot("wrong-match")
             ui.error(f"Not playing: {problem}. Screenshot: {path}")
             if attempt + 1 < ATTEMPTS:
                 inputs.summon(f"{problem}: leave it and return to the home screen", self.at_home)

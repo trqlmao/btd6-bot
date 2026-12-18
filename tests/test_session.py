@@ -5,7 +5,7 @@ from conftest import SAFE, spot
 
 from btd6_bot.core import settings
 from btd6_bot.human import inputs
-from btd6_bot.play import runner, session
+from btd6_bot.play import session
 
 ROTATION = [{"tower": "druid", "upgrades": "0-0-0"}, {"tower": "ace", "upgrades": "0-0-0"}]
 
@@ -69,7 +69,7 @@ def test_targets_are_ignored_when_xp_cannot_be_read(monkeypatch):
 def test_the_finish_key_ends_the_session_before_the_next_match(monkeypatch):
     run = session.Session(config(), XpGame({}))
     played = play_fake_matches(run, monkeypatch)
-    inputs.finish_requested = True
+    inputs.state.finish_requested = True
     run.farm()
     assert played == []
 
@@ -86,14 +86,13 @@ def test_keys_and_delay_scale_come_from_the_config():
     cfg["safety"] = {"tempo": [1, 1]}
     session.Session(cfg, XpGame({}))
     assert session.towers.key("druid") == "p"
-    assert inputs.delay_scale == 1.5
+    assert inputs.state.delay_scale == 1.5
 
 
 def test_a_whole_match_is_played_and_recorded(make_game, monkeypatch):
     game = make_game(6000)
     game.end_after = 200
-    monkeypatch.setattr(runner.keyboard, "send", lambda keys: None)
-    monkeypatch.setattr(runner.window, "is_focused", lambda: False)
+    monkeypatch.setattr(inputs, "tab_out", lambda: None)
     run = session.Session(config(), game)
     monkeypatch.setattr(run.navigator, "reach_home", lambda: None)
     monkeypatch.setattr(run.navigator, "enter_match", lambda *args: None)
@@ -241,10 +240,10 @@ def test_waits_slow_down_as_the_session_goes_on():
     cfg = config(delay_scale=1.0)
     cfg["safety"] = {"tempo": [1, 1], "fatigue": 0.2}
     run = session.Session(cfg, XpGame({}))
-    assert inputs.delay_scale == 1.0
+    assert inputs.state.delay_scale == 1.0
     run.seconds_played = 7200
     run.pace()
-    assert inputs.delay_scale == pytest.approx(1.2)
+    assert inputs.state.delay_scale == pytest.approx(1.2)
 
 
 class BoundGame(XpGame):
@@ -271,7 +270,7 @@ def test_defeats_in_a_row_stop_the_session(monkeypatch):
     run = session.Session(config(), XpGame({}))
     monkeypatch.setattr(run, "run_once", lambda farmed: "defeat")
     monkeypatch.setattr(run, "take_break", lambda: None)
-    monkeypatch.setattr(session.inputs, "snapshot", lambda folder, name: None)
+    monkeypatch.setattr(session.inputs, "snapshot", lambda name, folder=None: None)
     run.farm(runs=5)
     assert run.count == session.DEFEATS_IN_A_ROW
 

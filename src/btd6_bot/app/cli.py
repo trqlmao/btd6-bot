@@ -195,7 +195,7 @@ def edit_limits(cfg):
     answer = ui.ask("Sound when the bot needs you (on/off)", sound,
                     lambda a: None if a.lower() in ("on", "off") else "on or off")  # fmt: skip
     cfg["sound"] = answer.lower() == "on"
-    inputs.sound = cfg["sound"]
+    inputs.state.configure(sound=cfg["sound"])
 
 
 def add_map(cfg, name):
@@ -415,10 +415,10 @@ def menu(controller):
             else:
                 pages.account_menu(controller)
         elif choice == "d":
-            inputs.set_quiet(not inputs.quiet)
+            inputs.set_quiet(not inputs.state.quiet)
         elif choice in ("p", "f", "s"):
             try:
-                {"p": lambda: controller.pause(not inputs.paused), "f": controller.finish, "s": controller.stop}[
+                {"p": lambda: controller.pause(not inputs.state.paused), "f": controller.finish, "s": controller.stop}[
                     choice
                 ]()
             except ControlError as problem:  # the session ended while the menu was showing

@@ -36,14 +36,8 @@ def controller(monkeypatch):
     made.game = IdleGame()
     monkeypatch.setattr(control.session.Session, "run_once", lambda self, farmed: inputs.sleep(0.01) or "victory")
     monkeypatch.setattr(control.session.Session, "take_break", lambda self: None)
-    monkeypatch.setattr(inputs, "poll_requests", lambda: raise_if_stopped())
     yield made
     made.stop()
-
-
-def raise_if_stopped():
-    if inputs.stop_requested:
-        raise inputs.Stop
 
 
 def test_a_session_runs_in_the_background_and_reports_its_end(controller):

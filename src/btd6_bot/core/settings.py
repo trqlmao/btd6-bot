@@ -98,6 +98,11 @@ def history_path():
     return home() / "history.jsonl"
 
 
+def screenshots_dir():
+    """Return the folder where pictures of failures are kept."""
+    return home() / "screenshots"
+
+
 def game_data_path():
     """Return the path of game_data.json, what the bot read from the game this launch."""
     return home() / "game_data.json"

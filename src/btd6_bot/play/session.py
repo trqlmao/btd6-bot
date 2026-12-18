@@ -52,8 +52,7 @@ class Session:
         self.money_at_start = self.monkey_money()
         self.unusable_keys = self.load_keys()
         self.guard = safety.Guard(cfg, game)
-        inputs.screenshots = cfg.get("screenshots", False)
-        inputs.sound = cfg.get("sound", True)
+        inputs.state.configure(sound=cfg["sound"], screenshots=cfg["screenshots"])
         self.medals = medals
         if hasattr(game, "map_list"):
             game.map_list()  # menu locations for maps the bot was not told about
@@ -136,7 +135,7 @@ class Session:
 
     def pace(self):
         """Set how long waits are: the user's scale, the session's tempo and fatigue."""
-        inputs.delay_scale = self.cfg.get("delay_scale", 1.0) * self.guard.speed(self.seconds_played)
+        inputs.state.configure(delay_scale=self.cfg["delay_scale"] * self.guard.speed(self.seconds_played))
 
     def paragon_xp(self, tower):
         """Return the XP that unlocks `tower`'s paragon, 0 if already unlocked, or None."""
@@ -315,7 +314,7 @@ class Session:
         blocked = self.guard.blocked()
         if blocked:
             return blocked
-        if inputs.finish_requested:
+        if inputs.state.finish_requested:
             return "asked to finish after the match"
         goal = self.money_goal()
         money = self.monkey_money() if goal else None
@@ -371,13 +370,13 @@ class Session:
                 result = self.run_once(farmed)
                 (ui.ok if result == "victory" else ui.warn)(f"match {self.count}: {result}")
                 if result in ("timeout", "stuck"):
-                    path = inputs.snapshot(settings.home() / "screenshots", result)
+                    path = inputs.snapshot(result)
                     what = "never ended" if result == "timeout" else "stopped moving"
                     ui.error(f"Match {what}. Stopping so the bot does not click blind. Screenshot: {path}")
                     return
                 defeats = defeats + 1 if result == "defeat" else 0
                 if defeats >= DEFEATS_IN_A_ROW:
-                    path = inputs.snapshot(settings.home() / "screenshots", "defeats")
+                    path = inputs.snapshot("defeats")
                     ui.error(f"{defeats} defeats in a row: the strategy is not winning. Stopping. Screenshot: {path}")
                     return
         finally:

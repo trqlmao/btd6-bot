@@ -3,6 +3,7 @@
 import pytest
 from conftest import SAFE, spot
 
+from btd6_bot.human import inputs
 from btd6_bot.play import runner, strategy
 from btd6_bot.play.actions import Actions
 
@@ -16,8 +17,7 @@ SPOTS = {"wizard": {"fx": 0.5, "fy": 0.8}, "ninja": {"fx": 0.7, "fy": 0.8}, "saf
 
 @pytest.fixture
 def play(make_game, monkeypatch):
-    monkeypatch.setattr(runner.keyboard, "send", lambda keys: None)
-    monkeypatch.setattr(runner.window, "is_focused", lambda: False)
+    monkeypatch.setattr(inputs, "tab_out", lambda: None)
 
     def build(cash, steps, farmed=None, lists=None, **kwargs):
         game = make_game(cash, **kwargs)

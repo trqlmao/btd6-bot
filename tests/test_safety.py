@@ -105,32 +105,76 @@ def test_every_mood_has_idle_habits():
 def test_screenshots_are_off_unless_asked_for(tmp_path):
     from btd6_bot.human import inputs
 
-    inputs.screenshots = False
+    inputs.state.screenshots = False
     assert inputs.snapshot(tmp_path, "x") is None
     assert not list(tmp_path.iterdir())
 
 
 def test_a_cursor_moved_by_hand_is_off_target(monkeypatch):
-    from btd6_bot.human import inputs
+    from btd6_bot.human import inputs, motion
 
-    monkeypatch.setattr(inputs.pyautogui, "position", lambda: (202, 199))
+    monkeypatch.setattr(motion.pyautogui, "position", lambda: (202, 199))
     assert inputs.on_target(200, 200)
-    monkeypatch.setattr(inputs.pyautogui, "position", lambda: (260, 200))
+    monkeypatch.setattr(motion.pyautogui, "position", lambda: (260, 200))
     assert not inputs.on_target(200, 200)
 
 
 def test_sound_off_and_do_not_disturb_silence_beeps(monkeypatch):
-    from btd6_bot.human import inputs
+    from btd6_bot.human import alerts, inputs
 
     played = []
-    monkeypatch.setattr(inputs.winsound, "Beep", lambda frequency, length: played.append(frequency))
-    monkeypatch.setattr(inputs, "quiet", False)
-    monkeypatch.setattr(inputs, "sound", False)
+    monkeypatch.setattr(alerts.winsound, "Beep", lambda frequency, length: played.append(frequency))
+    inputs.state.configure(sound=False)
     inputs.beep((880, 10))
-    monkeypatch.setattr(inputs, "sound", True)
-    monkeypatch.setattr(inputs, "quiet", True)
+    inputs.state.configure(sound=True)
+    inputs.state.quiet = True
     inputs.beep((880, 10))
     assert played == []
-    monkeypatch.setattr(inputs, "quiet", False)
+    inputs.state.quiet = False
     inputs.beep((880, 10))
     assert played == [880]
+
+
+def test_a_cursor_path_stops_when_the_game_loses_focus(monkeypatch):
+    from btd6_bot.human import inputs, motion
+
+    moved = []
+    focused = iter([True, False])
+    monkeypatch.setattr(motion, "_set_cursor", lambda x, y: moved.append((x, y)))
+    monkeypatch.setattr(motion.window, "is_focused", lambda: next(focused, False))
+    monkeypatch.setattr(motion, "FOCUS_CHECK", 0)
+    with pytest.raises(inputs.HandsOff):
+        motion.glide(lambda t: (t * 100, 0), 5.0)
+    assert len(moved) <= 2
+
+
+def test_do_not_disturb_stops_a_cursor_path(monkeypatch):
+    from btd6_bot.human import inputs, motion
+
+    monkeypatch.setattr(motion, "_set_cursor", lambda x, y: None)
+    monkeypatch.setattr(motion.window, "is_focused", lambda: True)
+    monkeypatch.setattr(motion, "FOCUS_CHECK", 0)
+    inputs.state.quiet = True
+    with pytest.raises(inputs.HandsOff):
+        motion.glide(lambda t: (t, t), 5.0)
+
+
+def test_idle_keeps_its_hands_off_during_do_not_disturb(monkeypatch):
+    from btd6_bot.human import habits, inputs
+
+    ran = []
+    monkeypatch.setattr(habits.window, "is_focused", lambda: True)
+    monkeypatch.setattr(habits, "IDLE_HABITS", {"wander": {lambda: ran.append(1): 1}})
+    monkeypatch.setattr(habits, "HABIT_CHANCE", 1.0)
+    inputs.state.mood = "wander"
+    inputs.state.quiet = True
+    habits.idle(0.05)
+    assert ran == []
+
+
+def test_a_stop_request_is_seen_without_waiting_for_the_key_poll():
+    from btd6_bot.human import inputs
+
+    inputs.state.request_stop()
+    with pytest.raises(inputs.Stop):
+        inputs.check_stop()
