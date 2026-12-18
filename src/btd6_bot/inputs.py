@@ -26,7 +26,9 @@ FRAME = 0.004  # seconds between cursor updates
 CLICK_SPREAD = 0.004  # default click scatter, as a share of window height
 OVERSHOOT_CHANCE = 0.2
 # How the cursor behaves while waiting: weights per mood, picked per run.
-MOODS = {"still": 0.3, "wander": 0.4, "doodle": 0.3}
+MOODS = {"still": 0.25, "wander": 0.3, "doodle": 0.2, "fidget": 0.15, "reader": 0.1}
+TREMOR = 0.8  # pixels of hand shake along every cursor path
+REAIM_CHANCE = 0.12  # share of clicks that stop just short and correct before pressing
 
 pyautogui.FAILSAFE = False  # check_stop() handles the corner, with one exception type
 pyautogui.PAUSE = 0
@@ -160,16 +162,36 @@ def release_user(message):
 # -- mouse ------------------------------------------------------------------
 
 
+def tremor():
+    """Return a function of time giving a small, smooth hand shake (dx, dy) in pixels."""
+    waves = [(random.uniform(3, 9), random.uniform(0, math.tau), random.uniform(0, math.tau)) for _ in range(3)]
+
+    def shake(seconds):
+        dx = sum(math.sin(rate * seconds + phase) for rate, phase, _ in waves) / len(waves)
+        dy = sum(math.cos(rate * seconds + phase) for rate, _, phase in waves) / len(waves)
+        return dx * TREMOR, dy * TREMOR
+
+    return shake
+
+
 def glide(position_at, duration):
-    """Drive the cursor along position_at(0..1) by wall-clock time."""
+    """Drive the cursor along position_at(0..1) by wall-clock time, with a slight hand shake.
+
+    Slower sessions (a higher delay_scale from tempo and fatigue) move the hand a little slower too.
+    """
+    duration *= min(max(delay_scale, 0.8), 1.3)
+    shake = tremor()
     start = time.perf_counter()
     while True:
         check_stop()
-        t = (time.perf_counter() - start) / duration
+        elapsed = time.perf_counter() - start
+        t = elapsed / duration
         if t >= 1:
             break
         x, y = position_at(t)
-        set_cursor(round(x), round(y))
+        dx, dy = shake(elapsed)
+        fade = min(t, 1 - t) * 2  # no shake at either end, so the cursor lands where it should
+        set_cursor(round(x + dx * fade), round(y + dy * fade))
         time.sleep(FRAME)
     x, y = position_at(1)
     set_cursor(round(x), round(y))
@@ -224,6 +246,10 @@ def click(point, delay=0.0, spread=None):
         spread = point.get("spread", CLICK_SPREAD)
     call_user("the bot needs the game window")
     x, y = window.to_screen(window.near(point, spread))
+    if random.random() < REAIM_CHANCE:
+        # Stop a few pixels short, look, then nudge onto the target.
+        move(x + random.randint(-9, 9), y + random.randint(-9, 9))
+        sleep(random.uniform(0.08, 0.25), exact=True)
     move(x, y, overshoot=bool(spread) and random.random() < OVERSHOOT_CHANCE)
     sleep(random.uniform(0.05, 0.2), exact=True)
     tap()
@@ -303,10 +329,52 @@ def doodle():
     glide(position_at, marks[-1] / random.uniform(450, 1000))
 
 
+def fidget():
+    """Make a few small loose circles where the cursor is, as an idle hand does."""
+    x, y = pyautogui.position()
+    radius = random.uniform(6, 22)
+    turns = random.uniform(1, 2.5)
+    direction = random.choice((-1, 1))
+    start = random.uniform(0, math.tau)
+
+    def position_at(linear):
+        angle = start + direction * math.tau * turns * linear
+        wobble = 1 + 0.25 * math.sin(linear * 7)
+        return x + math.cos(angle) * radius * wobble - math.cos(start) * radius, y + math.sin(
+            angle
+        ) * radius * wobble - math.sin(start) * radius
+
+    glide(position_at, turns * random.uniform(0.5, 0.9))
+
+
+def read_panel():
+    """Drift down the tower panel on the right, pausing as if reading prices."""
+    for _ in range(random.randint(2, 4)):
+        move(*window.to_screen({"fx": random.uniform(0.87, 0.97), "fy": random.uniform(0.15, 0.85)}))
+        sleep(random.uniform(0.3, 1.1), exact=True)
+
+
+def park():
+    """Leave the cursor near an edge of the game window, out of the way."""
+    edge = random.choice([(random.uniform(0.05, 0.95), random.uniform(0.02, 0.06)),
+                          (random.uniform(0.02, 0.06), random.uniform(0.1, 0.9)),
+                          (random.uniform(0.3, 0.7), random.uniform(0.94, 0.98))])  # fmt: skip
+    move(*window.to_screen({"fx": edge[0], "fy": edge[1]}))
+
+
+IDLE_HABITS = {  # what each mood tends to do, with weights
+    "wander": {wander: 0.8, park: 0.2},
+    "doodle": {doodle: 0.45, wander: 0.55},
+    "fidget": {fidget: 0.6, wander: 0.25, park: 0.15},
+    "reader": {read_panel: 0.5, wander: 0.3, park: 0.2},
+}
+
+
 def idle(seconds):
     """Wait, sometimes moving the cursor. Never moves it while tabbed out."""
     end = time.perf_counter() + seconds * random.uniform(0.85, 1.4)
     while time.perf_counter() < end:
         if mood != "still" and window.is_focused() and random.random() < 0.25:
-            doodle() if mood == "doodle" and random.random() < 0.45 else wander()
+            habits = IDLE_HABITS.get(mood, IDLE_HABITS["wander"])
+            random.choices(list(habits), weights=habits.values())[0]()
         sleep(min(max(end - time.perf_counter(), 0), random.uniform(0.3, 1.2)), exact=True)

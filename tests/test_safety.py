@@ -84,3 +84,18 @@ def test_tempo_and_fatigue():
     assert guard.speed(0) == pytest.approx(1.1)
     assert guard.speed(3600) == pytest.approx(1.1 * 1.05)
     assert guard.speed(99999) == pytest.approx(1.1 * 1.1)
+
+
+def test_hand_shake_stays_small():
+    from btd6_bot import inputs
+
+    shake = inputs.tremor()
+    for step in range(200):
+        dx, dy = shake(step / 50)
+        assert abs(dx) <= inputs.TREMOR and abs(dy) <= inputs.TREMOR
+
+
+def test_every_mood_has_idle_habits():
+    from btd6_bot import inputs
+
+    assert set(inputs.MOODS) - {"still"} <= set(inputs.IDLE_HABITS)
