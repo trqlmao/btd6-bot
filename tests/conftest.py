@@ -48,6 +48,14 @@ class FakeGame:
         fields = ("cash", "round", "won", "lost", "popup")
         return {name: getattr(self, name) for name in fields}
 
+    def fast_forward(self):
+        """Unknown, like a game whose fast-forward flag cannot be read."""
+        return None
+
+    def match_info(self):
+        """Unknown, like a game whose match names cannot be read."""
+        return None
+
     def prices(self, tower_id):
         return self.listed
 

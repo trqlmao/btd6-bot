@@ -14,7 +14,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from ..core import settings, ui
+from ..core import rand, settings, ui
 from ..human import inputs
 from ..rules import progress, records, towers
 from . import safety, strategy
@@ -323,7 +323,7 @@ class Session:
             inputs.idle(rest)
             return
         for chance, shortest, longest in (LONG_BREAK, SHORT_BREAK):
-            if random.random() < chance:
+            if rand.chance(chance):
                 seconds = random.uniform(shortest, longest)
                 ui.detail(f"break: {seconds:.0f} s")
                 self.phase = "taking a break"

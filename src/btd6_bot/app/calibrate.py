@@ -34,7 +34,7 @@ def point_here():
 
 def capture(prompt):
     """Capture one point."""
-    ui.alert(f"{prompt}  [F8 = capture]")
+    ui.alert(f"{prompt}  [{CAPTURE_KEY.upper()} = capture]")
     while wait_key() != CAPTURE_KEY:
         pass
     return point_here()
@@ -42,11 +42,16 @@ def capture(prompt):
 
 def capture_list(prompt):
     """Capture points until the done key; at least one is required."""
-    ui.alert(f"{prompt}  [F8 = add, F9 = done]")
+    ui.alert(f"{prompt}  [{CAPTURE_KEY.upper()} = add, {DONE_KEY.upper()} = done]")
     points = []
-    while wait_key() == CAPTURE_KEY or not points:
+    while True:
+        key = wait_key()
+        if key == DONE_KEY and points:
+            return points
+        if key == DONE_KEY:  # done before any point: say so rather than capture by surprise
+            ui.warn(f"Capture at least one point with {CAPTURE_KEY.upper()} first.")
+            continue
         points.append(point_here())
-    return points
 
 
 def positions(cfg, plan):

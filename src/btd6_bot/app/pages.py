@@ -274,7 +274,7 @@ def paragons_page(game):
         body.append([shown_tower(row["tower"]), f"{row['xp']:,}", f"{row['have']:,}", f"${row['cost']:,}", state])
     ui.table(["Tower", "Unlock XP>", "Tower XP>", "Medium price>", "Status"], body)
     ui.say(ui.paint("Unlock in the game: the tower's upgrade screen, once all three tier 5s are unlocked.", "dim"))
-    ui.say(ui.paint("Farm toward one with an XP target of tower:paragon (menu 3).", "dim"))
+    ui.say(ui.paint("Farm toward one with an XP target of tower:paragon, under Goals.", "dim"))
 
 
 def calculator_page(game):

@@ -13,6 +13,7 @@ import random
 import time
 from collections import Counter
 
+from ..core import rand
 from ..game import window
 from ..human import inputs
 from ..rules import knowledge, towers
@@ -130,7 +131,7 @@ class Actions:
         remaining = {path: count for path, count in enumerate(wanted) if count > 0}
         bought = [0, 0, 0]
         while remaining:
-            path = random.choices(list(remaining), weights=list(remaining.values()))[0]
+            path = rand.weighted_pick(remaining)
             before = self.cash()
             tier = tiers[path] if tiers else None
             cost = self.upgrade_price(kind, path, tier) if tiers else None
@@ -285,7 +286,7 @@ class Actions:
                     break
                 else:
                     queue.pop(0)  # a spot nothing fits on
-            for target, tiers in random.sample(placed, len(placed)):
+            for target, tiers in rand.shuffled(placed):
                 self.upgrade_at(kind, target, parse_upgrades(upgrades), tiers)
             standing += placed
         self.spend_leftover(kind, standing)

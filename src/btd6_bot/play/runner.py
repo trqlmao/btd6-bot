@@ -1,9 +1,8 @@
 """Play one match by running a strategy's steps."""
 
-import random
 import time
 
-from ..core import ui
+from ..core import rand, ui
 from ..game import screens
 from ..human import inputs
 from ..rules import records, towers
@@ -32,7 +31,7 @@ class Runner:
         self.game = game
         self.strategy = strategy
         self.spots = spots
-        self.queues = {name: random.sample(points, len(points)) for name, points in lists.items()}
+        self.queues = {name: rand.shuffled(points) for name, points in lists.items()}
         self.farmed = farmed
         self.probes = probes or {}
         self.placed = {}  # tower id -> where it stands
@@ -83,7 +82,7 @@ class Runner:
         """Sometimes place a free tower on a spare spot of a list."""
         queue = self.queues[step["spots"]]
         # It takes a spot of its own, as long as one stays for paid towers.
-        if len(queue) > 1 and random.random() < step.get("chance", 1.0):
+        if len(queue) > 1 and rand.chance(step.get("chance", 1.0)):
             self.actions.place_free(step["type"], queue.pop())
 
     def step_start(self, step):
@@ -91,7 +90,7 @@ class Runner:
         inputs.press(towers.key("start"))  # start
         # The same key toggles fast-forward, which the game remembers between
         # matches. Where its state can be read it is only pressed when needed.
-        fast = self.game.fast_forward() if hasattr(self.game, "fast_forward") else None
+        fast = self.game.fast_forward()  # None when unread: press, as a match starts without it
         if not fast:
             inputs.press(towers.key("start"))
         inputs.release_user("round running, you can tab out")
@@ -135,7 +134,7 @@ class Runner:
 
     def step_shuffle(self, step):
         """Run the listed steps in a random order."""
-        for inner in random.sample(step["steps"], len(step["steps"])):
+        for inner in rand.shuffled(step["steps"]):
             result = self.do(inner)
             if result:
                 return result

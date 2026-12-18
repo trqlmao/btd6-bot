@@ -101,7 +101,7 @@ class Controller:
                 raise ControlError("Record positions first. Missing: " + ", ".join(gaps))
             if not self.cfg["probes"].get("home"):
                 # Without it the bot cannot tell the home screen from a popup on top of it.
-                raise ControlError("Record the home screen probe first: menu option 6, then 'home'.")
+                raise ControlError("Record the home screen probe first: Screen probes, then 'home'.")
             game = self.attach()
             if game.state() is not None:
                 raise ControlError("A match is loaded. Go to the BTD6 home screen first.")

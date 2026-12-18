@@ -21,6 +21,9 @@ class FakeMatch:
     def state(self):
         return {"cash": 0} if self.loaded and not self.needs_confirm else None
 
+    def match_info(self):
+        return None  # names unread: the navigator trusts the load
+
     def click(self, point, delay=0.0, spread=None):
         self.clicks.append(point)
         if point is maps.OVERWRITE_OK:

@@ -10,7 +10,7 @@ click to find out.
 import random
 import time
 
-from ..core import ui
+from ..core import rand, ui
 from ..game import screens
 from ..human import inputs
 from ..rules import maps
@@ -73,7 +73,7 @@ class Navigator:
         for point, following in zip(path, [*path[1:], None], strict=True):
             inputs.click(point)
             wait = MENU_DELAY * random.uniform(*MENU_JITTER)  # inputs.sleep applies the delay scale
-            if following is None or random.random() >= PREFIRE_CHANCE:
+            if following is None or not rand.chance(PREFIRE_CHANCE):
                 inputs.sleep(wait, exact=True)
             else:
                 inputs.approach(following, wait)  # head for the next button while the screen changes
@@ -87,7 +87,7 @@ class Navigator:
                 inputs.click(maps.OVERWRITE_OK, MENU_DELAY)
                 confirmed = True
             inputs.idle(0.5)
-        loaded = self.game.match_info() if hasattr(self.game, "match_info") else None
+        loaded = self.game.match_info()
         if loaded:
             wanted = {"map": name, "difficulty": difficulty, "mode": mode}
             return maps.mismatch(wanted, loaded, location.get("game_name"))
