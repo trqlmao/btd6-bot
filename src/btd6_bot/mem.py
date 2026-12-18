@@ -644,7 +644,9 @@ class Game:
             model = process.follow(game, "model")
             upgrades = self._pointers(process.u64(model + process.object_fields(model)["upgrades"]))
             fields = process.object_fields(upgrades[0])
-            owned = self._hashset(process.follow(self.profile(), "paragonUpgradesPurchased"))
+            # Unlocks are upgrades like any other. The profile also has a
+            # paragonUpgradesPurchased set, but it misses paragons unlocked later.
+            owned = self.unlocked_upgrades()
             found = {}
             for upgrade in upgrades:
                 name = process.string(process.u64(upgrade + fields["_name"])) or ""
