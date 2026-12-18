@@ -19,7 +19,7 @@ def test_status_stats_and_strategies_print_without_a_game(capsys):
     shown = capsys.readouterr().out
     assert "meadow-deflation-xp" in shown
     assert "missing" in shown
-    assert "druid $12,000" in shown
+    assert "Cash on druid" in shown and "$12,000" in shown
 
 
 def test_copying_a_strategy_gives_a_file_to_edit(capsys):

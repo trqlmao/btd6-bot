@@ -16,6 +16,8 @@ btd6-farm --mcp [PORT]       menu or run, plus MCP on 127.0.0.1 (default port 87
 import argparse
 import time
 
+from rich.markup import escape
+
 from . import calibrate, inputs, knowledge, maps, mcp_server, screens, settings, strategy, towers, ui
 from .control import ControlError, Controller
 
@@ -34,30 +36,38 @@ def load_plan(cfg):
         return None
 
 
-def show_status(cfg):
-    """Print the current settings."""
+def show_status(cfg, bot=None):
+    """Print the current settings in a panel; `bot` is a line about the running session."""
     plan = load_plan(cfg)
-    used = f"used today: {settings.seconds_today() / 3600:.1f} h"
-    rows = [("Strategy", cfg["strategy"])]
+    used = settings.seconds_today() / 3600
+    rows = []
+    if bot:
+        rows.append(("Bot", bot))
+    rows.append(("Strategy", ui.paint(cfg["strategy"], "accent")))
     if plan:
         gaps = settings.missing(cfg, plan)
-        rows.append(("Plays", f"{plan.map}, {plan.difficulty}, {plan.mode}"))
-        if plan.farms:
-            targets = " ".join(f"{tower}:{xp:,}" for tower, xp in cfg["xp_targets"].items()) or "none"
-            rows.append(
-                ("Farming", towers.format_plan(cfg["rotation"]) + ui.paint("  (one per match, in turn)", "dim"))
-            )
-            rows.append(("XP targets", targets))
         rows.append(
-            ("Positions", ui.paint("missing: " + ", ".join(gaps), "yellow") if gaps else ui.paint("recorded", "green"))
+            (
+                "Plays",
+                ui.paint(f"{plan.map.replace('_', ' ').title()} · {plan.difficulty.title()} · {plan.mode.title()}"),
+            )
         )
+        if plan.farms:
+            targets = "  ".join(f"{tower} {xp:,}" for tower, xp in cfg["xp_targets"].items())
+            rows.append(("Farming", ui.paint(towers.format_plan(cfg["rotation"])) + ui.paint("  one per match", "dim")))
+            rows.append(("XP targets", ui.paint(targets) if targets else ui.paint("none", "dim")))
+        rows.append(
+            ("Positions", ui.paint("missing: " + ", ".join(gaps), "warn") if gaps else ui.paint("recorded", "good"))
+        )
+    probes = ", ".join(cfg["probes"])
     rows += [
-        ("Screen probes", ", ".join(cfg["probes"]) or ui.paint("none (optional)", "dim")),
-        ("Session limit", hours_text(cfg["session"]["hours"])),
-        ("Daily limit", f"{hours_text(cfg['session']['daily_hours'])}, {used}"),
-    ]
-    ui.heading("BTD6 farm")
-    ui.rows(rows)
+        ("Screen probes", ui.paint(probes) if probes else ui.paint("none (home is needed to start)", "warn")),
+        ("Limits", ui.paint(
+            f"{hours_text(cfg['session']['hours'])} per session · {hours_text(cfg['session']['daily_hours'])} per day"
+        ) + ui.paint(f"  {used:.1f} h used today", "dim")),
+    ]  # fmt: skip
+    ui.console.print()
+    ui.panel("BTD6 farm", rows, subtitle="F10 stop · F9 finish · F8 pause")
 
 
 # -- editing ------------------------------------------------------------------
@@ -80,8 +90,8 @@ def ask_line(prompt, default, check):
 def edit_rotation(cfg):
     """Change which towers are farmed."""
     ui.heading("Farm towers")
-    print(f"  Towers: {ui.paint(' '.join(towers.HOTKEYS), 'dim')}")
-    print("  Write each as name:top-mid-bottom, separated by spaces.")
+    ui.say(ui.paint("Towers: ", "label") + ui.paint(" ".join(towers.HOTKEYS), "dim"))
+    ui.say("Write each as name:top-mid-bottom, separated by spaces. One is farmed per match, in turn.")
     cfg["rotation"] = towers.parse_plan(ask_line("Farm towers", towers.format_plan(cfg["rotation"]), plan_problem))
 
 
@@ -110,8 +120,8 @@ def targets_problem(text):
 def edit_targets(cfg):
     """Change the tower XP at which a tower stops being farmed."""
     ui.heading("XP targets")
-    print("  A tower leaves the rotation once it has this much XP, as tower:xp.")
-    print("  The session ends when every tower is done. '-' for none.")
+    ui.say("A tower leaves the rotation once it has this much XP, as tower:xp.")
+    ui.say("The session ends when every tower is done. '-' for none.")
     current = " ".join(f"{tower}:{xp}" for tower, xp in cfg["xp_targets"].items()) or "-"
     cfg["xp_targets"] = parse_targets(ask_line("XP targets", current, targets_problem))
 
@@ -121,15 +131,15 @@ def edit_strategy(cfg):
     ui.heading("Strategy")
     names = list(strategy.available())
     for name in names:
-        print(f"  {name}")
-    print(f"  Your own strategy files go in {strategy.user_folder()}")
+        ui.say(ui.paint(name, "accent" if name == cfg["strategy"] else ""))
+    ui.say(ui.paint(f"Your own strategy files go in {strategy.user_folder()}", "dim"))
     cfg["strategy"] = ask_line("Strategy", cfg["strategy"], lambda text: None if text in names else "not in the list")
 
 
 def edit_limits(cfg):
     """Change the session and daily time limits."""
     ui.heading("Limits")
-    print("  Hours of bot play. 0 means no limit. Shorter sessions look less like a bot.")
+    ui.say("Hours of bot play. 0 means no limit. Shorter sessions look less like a bot.")
     cfg["session"]["hours"] = ui.ask_number("Hours per session", cfg["session"]["hours"])
     cfg["session"]["daily_hours"] = ui.ask_number("Hours per day", cfg["session"]["daily_hours"])
 
@@ -137,7 +147,7 @@ def edit_limits(cfg):
 def add_map(cfg, name):
     """Ask where an unknown map sits in the map menu. Return True if it was added."""
     ui.heading(f"Map '{name}'")
-    print("  The bot does not know where this map is in the map menu.")
+    ui.say("The bot does not know where this map is in the map menu.")
     category = ask_line("Category", "beginner", lambda text: None if text in maps.TABS else "not a category")
     page = int(ui.ask_number("Page inside that category, counting from 1", 1)) - 1
     slot = int(ui.ask_number("Slot on the page, 1-6, left to right, top row first", 1)) - 1
@@ -164,10 +174,10 @@ def record_screens(cfg):
     """Record screen probes, one screen at a time."""
     while True:
         ui.heading("Screen probes")
-        print("  Optional. Each one lets the bot recognise a screen and react faster.")
+        ui.say("Each one lets the bot recognise a screen. 'home' is needed to start; the rest are optional.")
         names = list(screens.KNOWN)
         options = [
-            (str(index + 1), f"{name}{'  (recorded)' if name in cfg['probes'] else ''}")
+            (str(index + 1), f"{name}{'  ✓ recorded' if name in cfg['probes'] else ''}")
             for index, name in enumerate(names)
         ]
         choice = ui.choose([*options, ("q", "Back")])
@@ -188,7 +198,7 @@ def start(controller, runs=None, hours=None, plan=None):
     except ControlError as problem:
         ui.error(str(problem))
         return False
-    ui.info(f"Playing {chosen.name}. F10 stops, F9 stops after this match, F8 pauses.")
+    ui.ok(f"Playing {chosen.name}. F10 stops, F9 stops after this match, F8 pauses.")
     return True
 
 
@@ -205,19 +215,27 @@ def show_stats():
     """Print what the bot has done today and in total."""
     entries = settings.history()
     today = time.strftime("%Y-%m-%d")
-    for title, chosen in (("Today", [entry for entry in entries if entry["day"] == today]), ("All time", entries)):
-        totals = settings.totals(chosen)
-        results = ", ".join(f"{count} {result}" for result, count in totals["results"].items()) or "none"
-        spent = ", ".join(f"{tower} ${cash:,}" for tower, cash in totals["spent"].items()) or "not recorded"
-        ui.heading(title)
-        ui.rows([
-            ("Matches", f"{totals['matches']} ({results})"),
-            ("Bot time", f"{totals['seconds'] / 3600:.1f} h, {totals['average'] / 60:.1f} min per match"),
-            ("Level-ups seen", str(totals["level_ups"])),
-            ("Cash spent", spent),
-            ("Tower XP gained", f"{totals['xp']:,}"),
-            ("Monkey money gained", f"{totals['monkey_money']:,}"),
-        ])  # fmt: skip
+    periods = [settings.totals([entry for entry in entries if entry["day"] == today]), settings.totals(entries)]
+
+    def line(label, show):
+        return [label, *(escape(show(totals)) for totals in periods)]
+
+    def results(totals):
+        return ", ".join(f"{count} {result}" for result, count in totals["results"].items()) or "none"
+
+    ui.heading("Statistics")
+    ui.table(["", "Today", "All time"], [
+        line("Matches", lambda t: f"{t['matches']} ({results(t)})"),
+        line("Bot time", lambda t: f"{t['seconds'] / 3600:.1f} h"),
+        line("Per match", lambda t: f"{t['average'] / 60:.1f} min"),
+        line("Tower XP gained", lambda t: f"{t['xp']:,}"),
+        line("Monkey money gained", lambda t: f"{t['monkey_money']:,}"),
+        line("Level-ups seen", lambda t: str(t["level_ups"])),
+        *(
+            line(f"Cash on {tower}", lambda t, tower=tower: f"${t['spent'].get(tower, 0):,}")
+            for tower in periods[1]["spent"]
+        ),
+    ])  # fmt: skip
 
 
 def show_account(controller):
@@ -229,21 +247,40 @@ def show_account(controller):
         return
     account = game.account()
     info = game.knowledge()
-    ui.heading("Account")
+    rows = []
     if account:
-        ui.rows([("Monkey money", f"{account['monkey_money']:,}"), ("Rank", str(account["rank"]))])
-    else:
-        ui.warn("The profile cannot be read.")
+        rows += [
+            ("Monkey money", ui.paint(f"{account['monkey_money']:,}", "accent")),
+            ("Rank", ui.paint(account["rank"])),
+        ]
+        per_match = settings.expected_money(controller.cfg["strategy"])
+        if per_match:
+            rows.append(("Per match", ui.paint(f"about +{per_match:,.0f}", "good")))
+    if info:
+        state = ui.paint("on", "good") if info["enabled"] else ui.paint("switched off in the game", "warn")
+        rows.append(("Knowledge", ui.paint(f"{len(info['owned'])} owned, ") + state))
+        if info["disabled"]:
+            rows.append(("Disabled", ui.paint(", ".join(info["disabled"]), "warn")))
+    ui.console.print()
+    ui.panel("Account", rows or [("Profile", ui.paint("cannot be read", "warn"))])
     if not info:
-        ui.warn("Monkey knowledge cannot be read.")
         return
     effects = knowledge.active(info)
-    state = "on" if info["enabled"] else "switched off in the game, so the bot plans without it"
-    ui.heading(f"Monkey knowledge: {len(info['owned'])} owned, {state}")
-    if info["disabled"]:
-        ui.detail("Disabled: " + ", ".join(info["disabled"]))
-    shown = knowledge.price_related(effects) + [e for e in effects if e["kind"] in ("TowerXp", "MonkeyMoney")]
-    ui.rows([(effect["knowledge"], knowledge.describe(effect)) for effect in shown])
+    groups = [
+        ("Tower prices", "TowerDiscount"),
+        ("Upgrade prices", "UpgradeCost"),
+        ("Free towers", "FreeTower"),
+        ("Starting cash", "StartingCash"),
+        ("Tower XP", "TowerXp"),
+        ("Monkey money", "MonkeyMoney"),
+    ]
+    body = []
+    for title, kind in groups:
+        for index, effect in enumerate(e for e in effects if e["kind"] == kind):
+            label = ui.paint(title, "label") if index == 0 else ""
+            body.append([label, escape(effect["knowledge"]), escape(knowledge.describe(effect))])
+    if body:
+        ui.table(["", "Knowledge", "Effect"], body, title="What the bot accounts for")
 
 
 def show_strategies(copy=None):
@@ -254,38 +291,47 @@ def show_strategies(copy=None):
         except strategy.Invalid as problem:
             ui.error(str(problem))
         return
-    ui.heading("Strategies")
+    body = []
     for name in strategy.available():
         try:
             plan = strategy.load(name)
-            print(f"  {name}: {plan.map}, {plan.difficulty}, {plan.mode}")
+            body.append([ui.paint(name, "accent"), escape(plan.map), escape(plan.difficulty), escape(plan.mode)])
         except strategy.Invalid as problem:
-            print(f"  {ui.paint(str(problem), 'red')}")
-    print(f"\n  Your own strategy files go in {strategy.user_folder()}")
+            body.append([escape(name), ui.paint(str(problem), "bad"), "", ""])
+    ui.heading("Strategies")
+    ui.table(["Name", "Map", "Difficulty", "Mode"], body)
+    ui.say(ui.paint(f"Your own strategy files go in {strategy.user_folder()}", "dim"))
 
 
 IDLE_MENU = [
+    "Play",
     ("1", "Start (be on the BTD6 home screen)"),
-    ("2", "Choose the towers to farm"),
+    "Set up",
+    ("2", "Towers to farm"),
     ("3", "XP targets"),
-    ("4", "Choose the strategy"),
-    ("5", "Record positions (be inside a match)"),
-    ("6", "Record screen probes"),
+    ("4", "Strategy"),
     ("7", "Session and daily limits"),
+    "Record",
+    ("5", "Positions (be inside a match)"),
+    ("6", "Screen probes"),
+    "Look",
     ("8", "Statistics"),
     ("9", "Account and monkey knowledge"),
     ("q", "Quit"),
 ]
 RUNNING_MENU = [
+    "Session",
     ("p", "Pause / resume"),
     ("f", "Finish after this match"),
     ("s", "Stop now"),
-    ("2", "Choose the towers to farm (from the next match)"),
+    ("r", "Refresh"),
+    "Change from the next match",
+    ("2", "Towers to farm"),
     ("3", "XP targets"),
     ("7", "Session and daily limits"),
+    "Look",
     ("8", "Statistics"),
     ("9", "Account and monkey knowledge"),
-    ("r", "Refresh"),
     ("q", "Quit (stops the session)"),
 ]
 EDITS = {
@@ -308,9 +354,7 @@ def menu(controller):
     cfg = controller.cfg
     while True:
         running = controller.running()
-        show_status(cfg)
-        ui.rows([("Bot", ui.paint(controller.describe(), "green" if running else "dim"))])
-        print()
+        show_status(cfg, ui.paint(controller.describe(), "good" if running else "dim"))
         choice = ui.choose(RUNNING_MENU if running else IDLE_MENU)
         if choice == "q":
             controller.stop()
@@ -397,4 +441,4 @@ def main(argv=None):
         show_account(controller)
     else:
         show_status(cfg)
-        print(f"\n  Settings file: {settings.config_path()}")
+        ui.say(ui.paint(f"Settings file: {settings.config_path()}", "dim"))

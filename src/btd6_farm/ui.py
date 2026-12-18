@@ -1,79 +1,160 @@
-"""Coloured terminal output and prompts."""
+"""Terminal output and prompts, drawn with rich.
+
+Every screen of the CLI goes through these functions, so the look is
+decided here: log lines with a time and a symbol, panels for status, and
+tables for numbers. Text passed in is never read as rich markup; only
+`paint` adds style, so a "[F8]" in a message prints as written.
+"""
 
 import os
-import sys
 import time
 
-os.system("")  # switches on ANSI escape handling in older Windows consoles
+from rich.box import ROUNDED, SIMPLE_HEAD
+from rich.console import Console
+from rich.markup import escape
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+from rich.theme import Theme
 
-COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
-stream = None  # where log lines go; None is whatever stdout is at the time
+THEME = Theme({
+    "time": "grey50",
+    "dim": "grey58",
+    "accent": "bold cyan",
+    "key": "bold cyan",
+    "good": "green",
+    "bad": "bold red",
+    "warn": "yellow",
+    "ask": "bold magenta",
+    "label": "grey70",
+    "title": "bold white",
+})  # fmt: skip
+
+# The file is looked up on every print, so a test capturing stdout sees the output.
+console = Console(theme=THEME, highlight=False, no_color="NO_COLOR" in os.environ)
 
 
 def log_to_stderr():
     """Send log lines to stderr, for when stdout carries a protocol."""
-    global stream, COLOR
-    stream = sys.stderr
-    COLOR = sys.stderr.isatty() and "NO_COLOR" not in os.environ
-
-
-CODES = {"dim": 90, "red": 91, "green": 92, "yellow": 93, "magenta": 95, "cyan": 96, "bold": 1}
+    global console
+    console = Console(theme=THEME, highlight=False, stderr=True, no_color="NO_COLOR" in os.environ)
 
 
 def paint(text, *styles):
-    """Wrap `text` in ANSI colour codes, unless colour is switched off."""
-    if not COLOR or not styles:
-        return str(text)
-    return "".join(f"\033[{CODES[style]}m" for style in styles) + str(text) + "\033[0m"
+    """Return `text` as markup in the given styles, for building up a line."""
+    text = escape(str(text))
+    style = " ".join(styles)
+    return f"[{style}]{text}[/]" if style else text
 
 
-def log(text, style=None, mark=" "):
-    """Print a timestamped line, optionally coloured and marked."""
-    stamp = paint(time.strftime("%H:%M:%S"), "dim")
-    styles = (style,) if style else ()
-    print(f"{stamp} {paint(mark, *styles)} {paint(text, *styles)}", file=stream or sys.stdout, flush=True)
+def say(text="", indent=2):
+    """Print a plain line (markup from `paint` allowed), indented under a heading."""
+    console.print(" " * indent + text if text else "")
+
+
+# -- log lines ------------------------------------------------------------------
+
+MARKS = {
+    "info": ("•", "dim", ""),
+    "detail": (" ", "dim", "dim"),
+    "ok": ("✓", "good", "good"),
+    "warn": ("!", "warn", "warn"),
+    "error": ("✗", "bad", "bad"),
+    "alert": ("›", "ask", "ask"),
+}
+
+
+def log(text, kind="info"):
+    """Print a line with the time, a symbol for `kind`, and the text."""
+    mark, mark_style, text_style = MARKS[kind]
+    line = Text.assemble((time.strftime("%H:%M:%S"), "time"), " ", (mark, mark_style), " ", (str(text), text_style))
+    console.print(line)
 
 
 def info(text):
     """Log a neutral progress line."""
-    log(text)
+    log(text, "info")
 
 
 def detail(text):
     """Log a low-importance line."""
-    log(text, "dim")
+    log(text, "detail")
 
 
 def ok(text):
     """Log a success."""
-    log(text, "green", "+")
+    log(text, "ok")
 
 
 def warn(text):
     """Log something the user should know about."""
-    log(text, "yellow", "!")
+    log(text, "warn")
 
 
 def error(text):
     """Log a failure."""
-    log(text, "red", "x")
+    log(text, "error")
 
 
 def alert(text):
     """Log a request for the user to act."""
-    log(text, "magenta", ">")
+    log(text, "alert")
+
+
+# -- blocks -----------------------------------------------------------------------
 
 
 def heading(text):
-    """Print a section heading."""
-    print("\n" + paint(f"== {text} ==", "cyan", "bold"))
+    """Print a section heading with a rule under it."""
+    console.print()
+    console.rule(Text(str(text), "accent"), align="left", style="grey30")
+
+
+def _grid(pairs):
+    """Return a two-column label/value grid; values may hold `paint` markup."""
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="label", no_wrap=True)
+    grid.add_column()
+    for label, value in pairs:
+        grid.add_row(escape(str(label)), str(value))
+    return grid
 
 
 def rows(pairs):
     """Print aligned label/value lines."""
-    width = max(len(label) for label, _ in pairs)
-    for label, value in pairs:
-        print(f"  {paint(label.ljust(width), 'dim')}  {value}")
+    if pairs:
+        console.print(_grid(pairs))
+
+
+def panel(title, pairs, subtitle=None):
+    """Print label/value lines inside a rounded box with a title."""
+    console.print(
+        Panel(
+            _grid(pairs),
+            title=Text(f" {title} ", "title"),
+            title_align="left",
+            subtitle=Text(f" {subtitle} ", "dim") if subtitle else None,
+            subtitle_align="right",
+            border_style="grey35",
+            box=ROUNDED,
+            padding=(0, 1),
+            expand=False,
+        )
+    )
+
+
+def table(columns, body, title=None):
+    """Print a table. `columns` are headers; a header ending in '>' is right-aligned."""
+    shown = Table(title=title, title_style="accent", title_justify="left", box=SIMPLE_HEAD, header_style="label")
+    for header in columns:
+        right = header.endswith(">")
+        shown.add_column(header.rstrip(">"), justify="right" if right else "left")
+    for line in body:
+        shown.add_row(*(str(cell) for cell in line))
+    console.print(shown)
+
+
+# -- prompts ----------------------------------------------------------------------
 
 
 def ask(prompt, default=None, check=None):
@@ -82,10 +163,10 @@ def ask(prompt, default=None, check=None):
     `check` takes the answer and returns an error message, or None if it is
     acceptable. An empty answer takes `default` when one is given.
     """
-    hint = paint(f" [{default}]", "dim") if default not in (None, "") else ""
+    hint = f" [dim]({escape(str(default))})[/]" if default not in (None, "") else ""
     while True:
         try:
-            answer = input(f"{paint('?', 'cyan')} {prompt}{hint}: ").strip()
+            answer = console.input(f"[ask]?[/] {escape(prompt)}{hint} [dim]›[/] ").strip()
         except EOFError:
             raise SystemExit from None
         if not answer and default is not None:
@@ -93,7 +174,7 @@ def ask(prompt, default=None, check=None):
         problem = check(answer) if check else None
         if not problem:
             return answer
-        print(f"  {paint(problem, 'red')}")
+        say(paint(problem, "bad"))
 
 
 def ask_number(prompt, default):
@@ -109,8 +190,18 @@ def ask_number(prompt, default):
 
 
 def choose(options):
-    """Show (key, label) options and return the chosen key."""
-    for key, label in options:
-        print(f"  {paint(key, 'cyan', 'bold')}  {label}")
-    keys = [key for key, _ in options]
+    """Show options and return the chosen key.
+
+    `options` holds (key, label) pairs, and a plain string starts a new
+    group with that title, so a long menu reads in sections.
+    """
+    keys = []
+    for option in options:
+        if isinstance(option, str):
+            console.print(f"  [dim]{escape(option.upper())}[/]")
+            continue
+        key, label = option
+        keys.append(key)
+        console.print(f"   [key]{escape(key)}[/]  {escape(label)}")
+    console.print()
     return ask("Choice", check=lambda answer: None if answer in keys else f"one of: {' '.join(keys)}")
