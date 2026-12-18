@@ -2,7 +2,11 @@
 
 import pytest
 
-from btd6_bot import actions, control, inputs, towers, window
+from btd6_bot.app import control
+from btd6_bot.game import window
+from btd6_bot.human import inputs
+from btd6_bot.play import actions
+from btd6_bot.rules import towers
 
 PRICES = {"g": 400, "a": 300, "d": 350}  # druid, wizard, ninja
 UPGRADE_COST = 250

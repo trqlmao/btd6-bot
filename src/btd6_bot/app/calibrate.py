@@ -10,7 +10,8 @@ import time
 import keyboard
 import pyautogui
 
-from . import screens, settings, ui, window
+from ..core import settings, ui
+from ..game import screens, window
 
 CAPTURE_KEY = "f8"
 DONE_KEY = "f9"

@@ -2,8 +2,8 @@
 
 from conftest import SAFE, UPGRADE_COST, is_near, spot
 
-from btd6_bot import inputs
-from btd6_bot.actions import Actions
+from btd6_bot.human import inputs
+from btd6_bot.play.actions import Actions
 
 
 def test_place_reports_the_cost(make_game):

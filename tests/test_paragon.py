@@ -1,6 +1,6 @@
 """Paragon degree rules and account paragon progress."""
 
-from btd6_bot import paragon
+from btd6_bot.rules import paragon
 
 RULES = paragon.DEFAULT_RULES
 

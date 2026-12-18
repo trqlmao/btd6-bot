@@ -18,8 +18,13 @@ import time
 
 from rich.markup import escape
 
-from . import calibrate, inputs, maps, mcp_server, pages, progress, recorder, screens, settings, strategy, towers, ui
-from .control import ControlError, Controller
+from ..app import calibrate, mcp_server, pages
+from ..app.control import ControlError, Controller
+from ..core import settings, ui
+from ..game import screens
+from ..human import inputs
+from ..play import recorder, strategy
+from ..rules import maps, progress, towers
 
 
 def hours_text(hours):

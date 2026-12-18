@@ -10,7 +10,11 @@ import ctypes
 import threading
 from ctypes import wintypes
 
-from . import inputs, mem, session, settings, strategy, towers, ui
+from ..core import settings, ui
+from ..game import mem
+from ..human import inputs
+from ..play import session, strategy
+from ..rules import towers
 
 # One named mutex for the whole PC: whoever holds it owns the mouse. It keeps
 # a session and a live tool apart even when they run in different processes,

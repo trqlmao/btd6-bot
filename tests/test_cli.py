@@ -2,7 +2,8 @@
 
 import pytest
 
-from btd6_bot import cli, settings
+from btd6_bot.app import cli
+from btd6_bot.core import settings
 
 
 def test_xp_targets_are_parsed():

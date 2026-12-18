@@ -22,7 +22,7 @@ history. Settings live under "safety" in config.json.
 import random
 import time
 
-from . import settings
+from ..core import settings
 
 DEFAULTS = {
     # Never play on an account the game marks as flagged.

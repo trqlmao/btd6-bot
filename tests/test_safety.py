@@ -4,7 +4,8 @@ import time
 
 import pytest
 
-from btd6_bot import safety, settings
+from btd6_bot.core import settings
+from btd6_bot.play import safety
 
 
 def config(**rules):
@@ -87,7 +88,7 @@ def test_tempo_and_fatigue():
 
 
 def test_hand_shake_stays_small():
-    from btd6_bot import inputs
+    from btd6_bot.human import inputs
 
     shake = inputs.tremor()
     for step in range(200):
@@ -96,13 +97,13 @@ def test_hand_shake_stays_small():
 
 
 def test_every_mood_has_idle_habits():
-    from btd6_bot import inputs
+    from btd6_bot.human import inputs
 
     assert set(inputs.MOODS) - {"still"} <= set(inputs.IDLE_HABITS)
 
 
 def test_screenshots_are_off_unless_asked_for(tmp_path):
-    from btd6_bot import inputs
+    from btd6_bot.human import inputs
 
     inputs.screenshots = False
     assert inputs.snapshot(tmp_path, "x") is None
@@ -110,7 +111,7 @@ def test_screenshots_are_off_unless_asked_for(tmp_path):
 
 
 def test_a_cursor_moved_by_hand_is_off_target(monkeypatch):
-    from btd6_bot import inputs
+    from btd6_bot.human import inputs
 
     monkeypatch.setattr(inputs.pyautogui, "position", lambda: (202, 199))
     assert inputs.on_target(200, 200)
@@ -119,7 +120,7 @@ def test_a_cursor_moved_by_hand_is_off_target(monkeypatch):
 
 
 def test_sound_off_and_do_not_disturb_silence_beeps(monkeypatch):
-    from btd6_bot import inputs
+    from btd6_bot.human import inputs
 
     played = []
     monkeypatch.setattr(inputs.winsound, "Beep", lambda frequency, length: played.append(frequency))

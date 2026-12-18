@@ -18,7 +18,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from . import maps, towers
+from ..rules import maps, towers
 
 VERSION = 2
 DEFAULTS = {

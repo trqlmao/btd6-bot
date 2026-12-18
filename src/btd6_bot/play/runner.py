@@ -5,9 +5,12 @@ import time
 
 import keyboard
 
-from . import inputs, screens, towers, ui, window
-from .actions import parse_upgrades
-from .strategy import FARM
+from ..core import ui
+from ..game import screens, window
+from ..human import inputs
+from ..play.actions import parse_upgrades
+from ..play.strategy import FARM
+from ..rules import towers
 
 AUTO_TAB_OUT = True  # alt+tab back to the previous window once the round runs
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds

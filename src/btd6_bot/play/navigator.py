@@ -10,7 +10,10 @@ click to find out.
 import random
 import time
 
-from . import inputs, maps, screens, settings, ui
+from ..core import settings, ui
+from ..game import screens
+from ..human import inputs
+from ..rules import maps
 
 MENU_DELAY = 1.1  # a menu screen's change, before the next button can be clicked
 PREFIRE_CHANCE = 0.6  # share of menu waits spent already heading for the next button

@@ -12,10 +12,13 @@ import random
 import time
 from collections import Counter
 
-from . import inputs, progress, safety, settings, strategy, towers, ui
-from .actions import Actions
-from .navigator import Navigator
-from .runner import Runner
+from ..core import settings, ui
+from ..human import inputs
+from ..play import safety, strategy
+from ..play.actions import Actions
+from ..play.navigator import Navigator
+from ..play.runner import Runner
+from ..rules import progress, towers
 
 DEFEATS_IN_A_ROW = 2  # the strategy is not winning: stop rather than keep losing
 SHORT_BREAK = (0.15, 5, 40)  # chance per match, shortest, longest (seconds)

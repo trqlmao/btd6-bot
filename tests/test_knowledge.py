@@ -1,6 +1,6 @@
 """Monkey knowledge: discounts, charges and descriptions."""
 
-from btd6_bot import knowledge
+from btd6_bot.rules import knowledge
 
 CONSCRIPTION = {
     "knowledge": "MilitaryConscription",

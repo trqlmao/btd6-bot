@@ -1,6 +1,6 @@
 import pytest
 
-from btd6_bot import towers
+from btd6_bot.rules import towers
 
 
 def test_normalize_names_aliases_and_raw_hotkeys():

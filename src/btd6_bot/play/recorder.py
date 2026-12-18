@@ -25,7 +25,10 @@ import math
 import time
 from collections import deque
 
-from . import maps, settings, strategy, towers, ui, window
+from ..core import settings, ui
+from ..game import window
+from ..play import strategy
+from ..rules import maps, towers
 
 POLL = 0.03  # seconds between looks at the mouse, keys and cash
 CONFIRM = 1.5  # seconds an action has to show up in cash

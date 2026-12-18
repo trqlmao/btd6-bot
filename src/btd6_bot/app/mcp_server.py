@@ -23,9 +23,13 @@ import functools
 import io
 import threading
 
-from . import inputs, knowledge, paragon, progress, rounds, safety, screens, settings, strategy, towers, ui, window
-from .actions import Actions
-from .control import ControlError, driving
+from ..app.control import ControlError, driving
+from ..core import settings, ui
+from ..game import screens, window
+from ..human import inputs
+from ..play import safety, strategy
+from ..play.actions import Actions
+from ..rules import knowledge, paragon, progress, rounds, towers
 
 INSTRUCTIONS = (
     "Controls a Bloons TD 6 bot on the user's own PC with real mouse and keyboard input. "

@@ -2,7 +2,7 @@
 
 import tomllib
 
-from btd6_bot import recorder, strategy
+from btd6_bot.play import recorder, strategy
 
 
 def point(fx, fy):

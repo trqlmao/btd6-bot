@@ -8,8 +8,10 @@ import time
 
 from rich.markup import escape
 
-from . import knowledge, paragon, progress, rounds, safety, settings, towers, ui
-from .control import ControlError
+from ..app.control import ControlError
+from ..core import settings, ui
+from ..play import safety
+from ..rules import knowledge, paragon, progress, rounds, towers
 
 MEDAL_ROWS = 12  # maps listed as closest to every medal
 ACHIEVEMENT_ROWS = 12  # unfinished achievements listed, nearest first

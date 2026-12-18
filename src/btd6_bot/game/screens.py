@@ -17,7 +17,7 @@ from ctypes import wintypes
 
 from PIL import Image
 
-from . import window
+from ..game import window
 
 # The screens a probe can be recorded for, with what to hover over.
 KNOWN = {

@@ -2,7 +2,8 @@
 
 import json
 
-from btd6_bot import settings, strategy
+from btd6_bot.core import settings
+from btd6_bot.play import strategy
 
 FIRST_CONFIG = {
     "towers": [

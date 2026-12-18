@@ -4,7 +4,8 @@ import math
 
 import pytest
 
-from btd6_bot import maps, window
+from btd6_bot.game import window
+from btd6_bot.rules import maps
 
 MEADOW = maps.KNOWN["monkey_meadow"]
 

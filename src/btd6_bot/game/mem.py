@@ -5,10 +5,10 @@ looked up by name in the live IL2CPP runtime, so game updates that only move
 fields around do not break it.
 
 Debug CLI:
-    python -m btd6_bot.mem class InGame            list matching classes and their fields
-    python -m btd6_bot.mem obj 0x1234ABCD          show an object's class and field values
-    python -m btd6_bot.mem state                   print the live game state once per second
-    python -m btd6_bot.mem profile                 print tower XP and the settings the bot reads
+    python -m btd6_bot.game.mem class InGame            list matching classes and their fields
+    python -m btd6_bot.game.mem obj 0x1234ABCD          show an object's class and field values
+    python -m btd6_bot.game.mem state                   print the live game state once per second
+    python -m btd6_bot.game.mem profile                 print tower XP and the settings the bot reads
 """
 
 import array
@@ -19,7 +19,9 @@ import sys
 import time
 from ctypes import wintypes
 
-from . import settings, towers, ui, window
+from ..core import settings, ui
+from ..game import window
+from ..rules import towers
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32 = ctypes.windll.user32

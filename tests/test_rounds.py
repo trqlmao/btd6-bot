@@ -2,7 +2,7 @@
 
 import pytest
 
-from btd6_bot import rounds
+from btd6_bot.rules import rounds
 
 INCOME = ([(50, 1.0), (60, 0.5), (85, 0.2)], 0.1)
 CASH = {"Red": 1, "Blue": 2, "Ceramic": 95}

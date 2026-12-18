@@ -2,7 +2,7 @@
 
 import pytest
 
-from btd6_bot import progress
+from btd6_bot.rules import progress
 
 HEROES = {"owned": {"Quincy", "Psi", "Sheriff"}, "prices": {"Quincy": 0, "Psi": 5000, "Adora": 5000, "Ezili": 3000},
           "selected": "Psi"}  # fmt: skip

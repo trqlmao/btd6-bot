@@ -17,7 +17,8 @@ import winsound
 import keyboard
 import pyautogui
 
-from . import ui, window
+from ..core import ui
+from ..game import window
 
 STOP_KEY = "f10"
 FINISH_KEY = "f9"  # stop after the current match

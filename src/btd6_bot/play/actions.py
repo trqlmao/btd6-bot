@@ -13,7 +13,9 @@ import random
 import time
 from collections import Counter
 
-from . import inputs, knowledge, towers, window
+from ..game import window
+from ..human import inputs
+from ..rules import knowledge, towers
 
 PLACE_SPREAD = 0.012  # tower placement scatter, as a share of window height
 SAFE_SPREAD = 0.02  # same, for the empty spot clicked to deselect

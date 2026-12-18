@@ -12,7 +12,7 @@ not counted.
 
 import re
 
-from . import maps, towers
+from ..rules import maps, towers
 
 # Single-player modes that give a medal, by the game's own names. CHIMPS is "Clicks".
 MEDAL_MODES = {

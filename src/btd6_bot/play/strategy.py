@@ -27,7 +27,8 @@ import tomllib
 from dataclasses import dataclass, field
 from importlib import resources
 
-from . import maps, settings, towers
+from ..core import settings
+from ..rules import maps, towers
 
 FARM = "$farm"
 # Per step: the keys it must have, and the keys it may have.
@@ -95,7 +96,7 @@ def user_folder():
 
 def available():
     """Return {key: path-like} of every strategy, the user's own winning."""
-    bundled = resources.files(__package__) / "strategies"
+    bundled = resources.files("btd6_bot") / "strategies"
     found = {entry.name[:-5]: entry for entry in bundled.iterdir() if entry.name.endswith(".toml")}
     if user_folder().is_dir():
         found.update({path.stem: path for path in user_folder().glob("*.toml")})

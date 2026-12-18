@@ -3,8 +3,8 @@
 import pytest
 from conftest import SAFE, spot
 
-from btd6_bot import runner, strategy
-from btd6_bot.actions import Actions
+from btd6_bot.play import runner, strategy
+from btd6_bot.play.actions import Actions
 
 BASE = {"map": "monkey_meadow", "difficulty": "easy", "mode": "deflation"}
 TOWERS = {

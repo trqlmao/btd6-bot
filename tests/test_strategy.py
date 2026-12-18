@@ -2,7 +2,7 @@
 
 import pytest
 
-from btd6_bot import strategy
+from btd6_bot.play import strategy
 
 BASE = {"map": "monkey_meadow", "difficulty": "easy", "mode": "deflation"}
 WIZARD = {"wizard": {"type": "wizard", "spot": "wizard", "upgrades": "0-3-2"}}
