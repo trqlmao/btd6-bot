@@ -38,6 +38,12 @@ and nothing is injected.
 | Paragon degree rules and power table | The game model | The degree calculator |
 | Key bindings | The player profile | Pressing your keys, refusing unbound ones |
 | Map list, in menu order | GameData's map set | Finding any map in the menu |
+| Open menu screen, transitions, popups and their text | The menu manager and popup screen | Checking every menu click, finding the way home |
+| Map, difficulty and mode picked, map list tab and page | Map select statics and in-game data | Shortest route to a map page, checking each pick |
+| Saved games per map | The player profile | Deciding about the overwrite prompt, the Saved games page |
+| Placed towers, tiers, the selected tower's upgrade panel, placement validity | The match simulation and its UI | Confirming placements and upgrades |
+| End screen: result, final round, monkey money | The victory and defeat screens | Ending a match, the history line |
+| Veteran rank, trophies, lifetime statistics, events | The player profile | The account pages |
 | Round sets, income steps | GameData's round and income sets, cached per game build | The round income calculator |
 | Bloon children | The game model | Cash per bloon |
 | Hero XP per level | Hero upgrade chains in the game model | The hero level calculator |
@@ -93,7 +99,11 @@ so the bot applies it itself:
   before anything is pressed.
 
 The price list decides what is worth pressing. Whether a purchase happened is
-still decided by the cash dropping. The bot tries a purchase from 85% of the
+read from memory: a placed tower shows up in the tower list, and an upgrade
+raises the tower's tier. Before placing, the bot hovers the held tower and
+skips a spot the game marks as blocked. Before upgrading, it checks that the
+panel shows the tower it clicked and presses only paths the panel marks as
+buyable. Where those reads fail, the cash dropping decides. The bot tries a purchase from 85% of the
 expected price, so a discount it does not know about still gets used. If
 prices cannot be read at all, the bot buys by trial.
 
@@ -105,22 +115,37 @@ Run `btd6-bot account` to see which knowledge the bot accounts for.
 
 ## Checking the match
 
-Menu clicks are made without seeing the screen, so a popup that swallows one
-click shifts every later click onto a wrong button. Once this loaded
-Impoppable on another map. So the bot trusts nothing until the match has
-loaded: it reads the map, difficulty and mode from memory and only then plays.
+Every menu click is a step with an expected result in memory: the next
+screen, the map page, or the map, difficulty or mode picked. The bot waits
+for that screen to settle before the next click. A click that changed
+nothing is tried once more; any other screen, or a popup it did not expect,
+gets a screenshot and you. From the map, difficulty and mode screens, pause,
+victory and defeat it finds its own way home.
+
+A map with a save makes the game ask before replacing it. A save of the
+very difficulty and mode the bot plays is replaced. Any other save is
+yours: the bot asks you first, unless `overwrite_saves` is on.
+
+Still, a swallowed click once loaded Impoppable on another map, so the bot
+trusts nothing until the match has loaded: it reads the map, difficulty and
+mode from memory and only then plays.
+
+A match ends when the game shows its victory or defeat screen. The won flag
+alone is not enough, because it stays on in freeplay. The end screen's
+monkey money and final round go into the history.
 On a wrong match it keeps a screenshot, asks you to leave it, and tries once
 more. A second failure ends the session.
 
 ## Screen probes
 
-Memory says whether a match is loaded, won or lost. It does not say which
-menu or popup is showing. A screen probe is a few pixels you point at, which
-identify one screen:
+Memory names the menu and popups on screen, so probes are only a fallback
+for when the menu reader fails, and for screens memory does not cover (the
+level-up popup in a match, collection rewards). A screen probe is a few
+pixels you point at, which identify one screen:
 
 | Probe | What the bot does with it |
 |-------|---------------------------|
-| `home` | Required. Confirms the home screen before clicking Play |
+| `home` | Confirms the home screen before clicking Play when the menu reader fails |
 | `level_up` | Sees a level-up popup at once, instead of after a 60 second stall |
 | `overwrite` | Confirms the save-overwrite prompt only when it shows |
 | `collection` | Tells you a collection event reward is waiting, and waits for you |

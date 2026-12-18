@@ -60,16 +60,22 @@ choose **Start**. [Getting started](docs/getting-started.md) walks through it.
 
 ## Features
 
-- **Plays the match you asked for.** Opens it from the home screen, checks
-  the map, difficulty and mode in memory before playing, returns home, and
-  repeats.
+- **Plays the match you asked for.** Opens it from the home screen with
+  every menu click checked against the screen memory shows, checks the map,
+  difficulty and mode before playing, returns home, and repeats. It finds
+  its own way home from known screens and never replaces a save of yours
+  without asking.
+- **Sees what it buys.** Placements and upgrades are confirmed by the
+  game's tower list and upgrade panel, blocked spots are skipped before a
+  click, and a match ends on the real victory or defeat screen.
 - **Spends like you would.** Reads real prices from the game, applies your
   monkey knowledge discounts, skips upgrades you have not unlocked, and puts
   leftover cash into whatever upgrade it still pays for.
 - **Tracks progress.** Tower XP and monkey money per match and per hour,
   forecasts to XP and monkey money goals (such as every hero you do not own),
   heroes still to buy, medal progress per map, achievements nearest to done
-  with their rewards, insta monkeys and powers.
+  with their rewards, insta monkeys and powers, saved games, veteran rank,
+  lifetime statistics and events.
 - **Paragons.** Unlock progress per tower, XP targets of `tower:paragon`,
   and a degree calculator that takes its rules from the game.
 - **Strategy recorder.** Play a match yourself; the bot writes it down as a
