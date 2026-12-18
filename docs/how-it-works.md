@@ -9,7 +9,7 @@ what memory says happened.
 
 BTD6 is a Unity game built with IL2CPP. Its classes and fields keep their
 names at runtime, so the reader (`game/process.py` for raw memory,
-`game/reader.py` for what it means) finds everything by name: `InGame`, then
+`game/reader/` for what it means) finds everything by name: `InGame`, then
 `bridge`, `simulation`, `cashManagers`, and so on. There are no hardcoded
 offsets and no byte patterns. A game update that moves fields around changes
 nothing; only a renamed field breaks a read, and every read has a fallback.
@@ -69,9 +69,12 @@ them and follows balance patches by itself. Without the game it falls back
 to the version 57 values. Totems give 2,000 power each, which the model does
 not hold.
 
-The first read after a game launch scans memory for the classes, which takes
-under a minute. The result is cached in `%APPDATA%\btd6-bot\game_data.json`
-until the game restarts.
+Classes are found in IL2CPP's type-definition table, the array of every
+class the runtime holds, reached from a pointer in GameAssembly.dll. Indexing
+it by name takes about a second per game launch; if the table cannot be
+found, the reader falls back to scanning memory (under a minute). What only
+changes with a game update (maps, round and income sets, where the table
+sits) is cached in `%APPDATA%\btd6-bot\game_data.json` by game build.
 
 ## Buying: prices plan, cash decides
 

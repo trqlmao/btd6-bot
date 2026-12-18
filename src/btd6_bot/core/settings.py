@@ -5,7 +5,7 @@ in the BTD6_BOT_HOME environment variable.
 
     config.json     strategy, rotation, positions per map, probes, limits
     history.jsonl   one line per finished match
-    game_data.json  what was read from the game this launch (classes, maps, rounds)
+    game_data.json  what was read from the game, per build (classes, maps, rounds)
     strategies\     the user's own strategy files
     screenshots\    pictures kept when the bot gave up on a screen
 """
@@ -104,7 +104,7 @@ def screenshots_dir():
 
 
 def game_data_path():
-    """Return the path of game_data.json, what the bot read from the game this launch."""
+    """Return the path of game_data.json, what the bot read from the game (per build)."""
     return home() / "game_data.json"
 
 

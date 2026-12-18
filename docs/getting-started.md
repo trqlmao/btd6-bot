@@ -47,8 +47,8 @@ The menu opens with a status panel. Anything missing shows in yellow.
    suit you.
 6. Choose **1 Start**.
 
-The first start after each game launch scans the game's memory, which takes
-under a minute. After that it is instant until the game restarts.
+The first start after each game launch looks up the game's classes, which
+takes about a second.
 
 ## While it runs
 

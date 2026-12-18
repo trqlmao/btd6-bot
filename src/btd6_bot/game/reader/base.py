@@ -1,7 +1,10 @@
 """The core of `Game`: the process, class lookup, the game_data.json cache and the roots.
 
-Readers that take a heap scan keep their answer in game_data.json until
-the game restarts.
+Classes are found by name in the IL2CPP type-definition table (about a
+second per launch, see `process.Process.class_index`). game_data.json
+keeps what only changes with a game update (maps, round and income sets,
+where the type table sits) by game build, and the class addresses of the
+current launch.
 """
 
 import struct
@@ -9,7 +12,8 @@ import struct
 from ...core import settings, ui
 from ..process import Process
 
-# The classes found by scan at start, with their namespaces. Only InGame is required.
+# The classes looked up at start, with their namespaces (a second, unrelated
+# `Game` exists, so the namespace always counts). Only InGame is required.
 CLASSES = {
     "InGame": "Assets.Scripts.Unity.UI_New.InGame",
     "Game": "Assets.Scripts.Unity",
@@ -23,6 +27,9 @@ class GameBase:
     def __init__(self):
         """Attach to the game and locate the InGame singleton."""
         self.process = Process()
+        self.build = self.process.build()
+        # Where the type table sat on this build, checked before use.
+        self.process.type_table_rva = self._stored().get("type_table_rva")
         self.classes = self._find_classes()
         if "InGame" not in self.classes:
             raise LookupError("the game's InGame class was not found")
@@ -32,40 +39,64 @@ class GameBase:
         self._priced_model = None
         self._prices = None
 
+    # -- game_data.json -------------------------------------------------------
+
     def _stored(self):
-        """Return game_data.json for this game launch, or a fresh record for it."""
+        """Return game_data.json for this game build, or a fresh record for it.
+
+        Without a readable build the record is kept per launch, as before.
+        """
         stored = settings.read_json(settings.game_data_path(), {})
-        return stored if stored.get("pid") == self.process.pid else {"pid": self.process.pid}
+        same = stored.get("build") == self.build if self.build else stored.get("pid") == self.process.pid
+        return stored if same else {"build": self.build, "pid": self.process.pid}
+
+    def _update(self, changes):
+        """Merge `changes` into game_data.json and return the record written.
+
+        Read, change and write happen under `settings.config_lock`, so two
+        threads cannot lose each other's additions.
+        """
+        with settings.config_lock:
+            stored = {**self._stored(), **changes}
+            settings.write_json(settings.game_data_path(), stored)
+        return stored
 
     def _cached(self, key, read):
-        """Return `read()`, kept in game_data.json until the game restarts.
+        """Return `read()`, kept in game_data.json until the game is updated.
 
-        For data that takes a heap scan and only changes with a game update.
+        For model data that only changes with a game build.
         """
         stored = self._stored()
-        if key not in stored:
-            ui.info(f"Reading {key.replace('_', ' ')} from the game (up to a minute, once per game launch)...")
-            value = read()
-            if value is None:
-                return None
-            stored = {**self._stored(), key: value}
-            settings.write_json(settings.game_data_path(), stored)
-        return stored[key]
+        if key in stored:
+            return stored[key]
+        value = read()
+        if value is None:
+            return None
+        return self._update({key: value})[key]
+
+    # -- classes --------------------------------------------------------------
 
     def _find_classes(self):
-        """Locate the classes in CLASSES; the scan runs once per game launch."""
+        """Locate the classes in CLASSES.
+
+        Addresses kept for this launch are used if each still is a class of
+        that name and namespace; otherwise they come from the type table,
+        whose place is kept per build, or from a memory scan if that fails.
+        """
         process = self.process
         stored = self._stored()
-        classes = stored.get("classes", {})
-        current = set(classes) == set(CLASSES) and all(
-            process.class_at(klass) == name for name, klass in classes.items()
-        )
-        if current:
+        classes = stored.get("classes", {}) if stored.get("pid") == process.pid else {}
+        if set(classes) == set(CLASSES) and all(
+            process.is_class(klass, name, CLASSES[name]) for name, klass in classes.items()
+        ):
             return classes
-        ui.info("Scanning game memory (under a minute, once per game launch)...")
+        if not process.class_index():
+            ui.info("Scanning game memory (under a minute, once per game launch)...")
         classes = process.find_named(CLASSES)
-        settings.write_json(settings.game_data_path(), {**self._stored(), "classes": classes})
+        self._update({"pid": process.pid, "classes": classes, "type_table_rva": process.type_table_rva})
         return classes
+
+    # -- roots ----------------------------------------------------------------
 
     def _static(self, klass, field):
         """Return the address of a static field, or None if the class is unknown."""
@@ -84,15 +115,15 @@ class GameBase:
         """Return the loaded match's own model, or None outside a match."""
         return self.process.follow(self.process.u64(self.instance_address), "bridge", "simulation", "model")
 
-    def _instances(self, class_name):
+    def _instances(self, class_name, namespace=None):
         """Return every live object of `class_name` that has a readable _name, by name.
 
         Scans the heap for the class pointer, which takes about half a
-        minute; callers cache the result.
+        minute; callers cache the result. Pass the namespace when known.
         """
         process = self.process
         found = {}
-        classes = [klass for klass, _ in process.find_classes(class_name)]
+        classes = [klass for klass, _ in process.find_classes(class_name, namespace)]
         if not classes:
             return found
         hits = process.scan([struct.pack("<Q", klass) for klass in classes], writable_private=True, align=8)
