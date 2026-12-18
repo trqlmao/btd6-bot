@@ -184,6 +184,8 @@ class Controller:
             text += f", round {state['round']}, ${state['cash']:,}"
         if inputs.paused:
             text += ", PAUSED"
+        if inputs.quiet:
+            text += ", DO NOT DISTURB"
         if inputs.finish_requested:
             text += ", stopping after this match"
         return text

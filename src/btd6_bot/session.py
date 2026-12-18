@@ -49,6 +49,7 @@ class Session:
         self.money_at_start = self.monkey_money()
         self.unusable_keys = self.load_keys()
         self.guard = safety.Guard(cfg, game)
+        inputs.screenshots = cfg.get("screenshots", False)
         self.medals = medals
         if hasattr(game, "map_list"):
             game.map_list()  # menu locations for maps the bot was not told about

@@ -99,3 +99,20 @@ def test_every_mood_has_idle_habits():
     from btd6_bot import inputs
 
     assert set(inputs.MOODS) - {"still"} <= set(inputs.IDLE_HABITS)
+
+
+def test_screenshots_are_off_unless_asked_for(tmp_path):
+    from btd6_bot import inputs
+
+    inputs.screenshots = False
+    assert inputs.snapshot(tmp_path, "x") is None
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_cursor_moved_by_hand_is_off_target(monkeypatch):
+    from btd6_bot import inputs
+
+    monkeypatch.setattr(inputs.pyautogui, "position", lambda: (202, 199))
+    assert inputs.on_target(200, 200)
+    monkeypatch.setattr(inputs.pyautogui, "position", lambda: (260, 200))
+    assert not inputs.on_target(200, 200)

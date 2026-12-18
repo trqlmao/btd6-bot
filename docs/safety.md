@@ -52,6 +52,9 @@ more than any randomisation.
 ## Your PC
 
 - The bot needs the game focused to click, and never takes focus itself.
+- Before every click it checks the cursor is still where it put it. If you
+  moved the mouse, it waits for your hand to rest and aims again.
+- F7 (do not disturb) keeps it quiet and hands-off while you use the PC.
 - F10, or the mouse in the top-left screen corner, stops it at once.
 - The MCP server listens on 127.0.0.1 only, without a password. See
   [mcp.md](mcp.md).

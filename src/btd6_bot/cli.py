@@ -74,7 +74,7 @@ def show_status(cfg, bot=None):
         ) + ui.paint(f"  {used:.1f} h used today", "dim")),
     ]  # fmt: skip
     ui.console.print()
-    ui.panel("BTD6 bot", rows, subtitle="F10 stop · F9 finish · F8 pause")
+    ui.panel("BTD6 bot", rows, subtitle="F10 stop · F9 finish · F8 pause · F7 do not disturb")
 
 
 # -- editing ------------------------------------------------------------------
@@ -182,6 +182,10 @@ def edit_limits(cfg):
     ui.say("Hours of bot play. 0 means no limit. Shorter sessions look less like a bot.")
     cfg["session"]["hours"] = ui.ask_number("Hours per session", cfg["session"]["hours"])
     cfg["session"]["daily_hours"] = ui.ask_number("Hours per day", cfg["session"]["daily_hours"])
+    shots = "on" if cfg.get("screenshots") else "off"
+    answer = ui.ask("Screenshots when something goes wrong (on/off)", shots,
+                    lambda a: None if a.lower() in ("on", "off") else "on or off")  # fmt: skip
+    cfg["screenshots"] = answer.lower() == "on"
 
 
 def add_map(cfg, name):
@@ -255,7 +259,7 @@ def start(controller, runs=None, hours=None, plan=None, medals=False):
         ui.error(str(problem))
         return False
     what = "strategies for missing medals" if medals else chosen.name
-    ui.ok(f"Playing {what}. F10 stops, F9 stops after this match, F8 pauses.")
+    ui.ok(f"Playing {what}. F10 stops, F9 stops after this match, F8 pauses, F7 do not disturb.")
     return True
 
 
@@ -328,7 +332,8 @@ IDLE_MENU = [
     ("2", "Towers to farm"),
     ("3", "Goals: XP, monkey money, insta monkeys"),
     ("4", "Strategy"),
-    ("7", "Session and daily limits"),
+    ("7", "Limits and screenshots"),
+    ("d", "Do not disturb on / off (F7): no alerts, hands off the mouse"),
     "Record",
     ("5", "Positions (be inside a match)"),
     ("6", "Screen probes"),
@@ -341,13 +346,14 @@ IDLE_MENU = [
 RUNNING_MENU = [
     "Session",
     ("p", "Pause / resume"),
+    ("d", "Do not disturb on / off (F7): no alerts, hands off the mouse"),
     ("f", "Finish after this match"),
     ("s", "Stop now"),
     ("r", "Refresh"),
     "Change from the next match",
     ("2", "Towers to farm"),
     ("3", "Goals: XP, monkey money, insta monkeys"),
-    ("7", "Session and daily limits"),
+    ("7", "Limits and screenshots"),
     "Look",
     ("8", "Statistics"),
     ("9", "Account: heroes, medals, achievements, instas, powers"),
@@ -383,7 +389,7 @@ def menu(controller):
         if choice == "q":
             controller.stop()
             return
-        if choice == "r":
+        if choice == "r" and not running:
             ui.clear()
             record_strategy(controller)
             ui.back()
@@ -398,6 +404,8 @@ def menu(controller):
                 ui.back()
             else:
                 pages.account_menu(controller)
+        elif choice == "d":
+            inputs.set_quiet(not inputs.quiet)
         elif choice in ("p", "f", "s"):
             try:
                 {"p": lambda: controller.pause(not inputs.paused), "f": controller.finish, "s": controller.stop}[

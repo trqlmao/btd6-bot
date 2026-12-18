@@ -22,6 +22,9 @@ from . import ui, window
 STOP_KEY = "f10"
 FINISH_KEY = "f9"  # stop after the current match
 PAUSE_KEY = "f8"  # pause, and resume
+QUIET_KEY = "f7"  # do not disturb: no alerts, and the bot keeps its hands off
+STILL_SECONDS = 0.8  # the mouse must rest this long before the bot takes it
+AIM_TOLERANCE = 3  # pixels: further off than this and the user moved the mouse
 FRAME = 0.004  # seconds between cursor updates
 CLICK_SPREAD = 0.004  # default click scatter, as a share of window height
 OVERSHOOT_CHANCE = 0.2
@@ -43,6 +46,9 @@ finish_requested = False
 stop_requested = False
 paused = False
 pause_key_was_down = False
+quiet = False  # do not disturb: set by QUIET_KEY, the menu or an MCP client
+quiet_key_was_down = False
+screenshots = False  # keep pictures of failures; set from the config
 
 
 class Stop(Exception):
@@ -71,9 +77,23 @@ def set_paused(value):
         (ui.alert if value else ui.ok)("PAUSED: press F8 to resume" if value else "resumed")
 
 
+def set_quiet(value):
+    """Turn do-not-disturb on or off.
+
+    While it is on the bot makes no sound, flashes nothing, and does not
+    touch the mouse or keyboard; a match already running carries on.
+    """
+    global quiet
+    if value != quiet:
+        quiet = value
+        (ui.info if value else ui.ok)(
+            "Do not disturb: the bot keeps its hands off until F7" if value else "Do not disturb off"
+        )
+
+
 def poll_requests():
     """Read the control keys. Raise Stop if the bot should stop now."""
-    global pause_key_was_down
+    global pause_key_was_down, quiet_key_was_down
     if stop_requested or keyboard.is_pressed(STOP_KEY) or pyautogui.position() == (0, 0):
         raise Stop
     if keyboard.is_pressed(FINISH_KEY):
@@ -82,6 +102,10 @@ def poll_requests():
     if down and not pause_key_was_down:
         set_paused(not paused)
     pause_key_was_down = down
+    down = keyboard.is_pressed(QUIET_KEY)
+    if down and not quiet_key_was_down:
+        set_quiet(not quiet)
+    quiet_key_was_down = down
 
 
 def check_stop():
@@ -109,19 +133,38 @@ def sleep(seconds, exact=False):
 # -- calling the user -------------------------------------------------------
 
 
+def wait_for_still_mouse():
+    """Return once the mouse has not moved for STILL_SECONDS, so the bot never fights the user's hand."""
+    last, since = pyautogui.position(), time.perf_counter()
+    while time.perf_counter() - since < STILL_SECONDS:
+        sleep(0.05, exact=True)
+        now = pyautogui.position()
+        if now != last:
+            last, since = now, time.perf_counter()
+
+
 def call_user(reason):
-    """Beep and flash until the user tabs into BTD6. Returns at once if focused."""
-    if window.is_focused():
+    """Return once BTD6 is focused, do-not-disturb is off and the mouse is still.
+
+    Beeps and flashes while the game is not focused, unless do-not-disturb
+    is on, in which case it waits silently.
+    """
+    if window.is_focused() and not quiet:
+        wait_for_still_mouse()
         return
-    ui.alert(f"TAB INTO BTD6: {reason}")
-    while not window.is_focused():
-        winsound.Beep(880, 180)
-        winsound.Beep(1175, 250)
-        window.flash()
+    told = False
+    while quiet or not window.is_focused():
+        if not quiet:
+            if not told:
+                ui.alert(f"TAB INTO BTD6: {reason}")
+                told = True
+            winsound.Beep(880, 180)
+            winsound.Beep(1175, 250)
+            window.flash()
         deadline = time.perf_counter() + 8
-        while time.perf_counter() < deadline and not window.is_focused():
+        while time.perf_counter() < deadline and (quiet or not window.is_focused()):
             sleep(0.1, exact=True)
-    sleep(0.6, exact=True)  # let the user's hand leave the mouse
+    wait_for_still_mouse()
 
 
 def summon(reason, done):
@@ -132,7 +175,7 @@ def summon(reason, done):
     """
     ui.alert(f"NEEDS YOU: {reason}")
     while not done():
-        if not window.is_focused():
+        if not window.is_focused() and not quiet:
             winsound.Beep(880, 180)
             winsound.Beep(1175, 250)
             window.flash()
@@ -143,7 +186,9 @@ def summon(reason, done):
 
 
 def snapshot(folder, name):
-    """Save a picture of the game window for the user to look at. Return its path, or None."""
+    """Save a picture of the game window, if screenshots are on. Return its path, or None."""
+    if not screenshots:
+        return None
     try:
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.png"
@@ -156,7 +201,8 @@ def snapshot(folder, name):
 def release_user(message):
     """Tell the user, with a short beep, that the bot no longer needs the window."""
     ui.ok(message)
-    winsound.Beep(660, 120)
+    if not quiet:
+        winsound.Beep(660, 120)
 
 
 # -- mouse ------------------------------------------------------------------
@@ -236,6 +282,12 @@ def tap(button="left"):
     pyautogui.mouseUp(button=button)
 
 
+def on_target(x, y):
+    """Tell whether the cursor is still where the bot put it."""
+    now_x, now_y = pyautogui.position()
+    return abs(now_x - x) <= AIM_TOLERANCE and abs(now_y - y) <= AIM_TOLERANCE
+
+
 def click(point, delay=0.0, spread=None):
     """Click a window point, scattered by `spread`; spread 0 is exact.
 
@@ -244,14 +296,20 @@ def click(point, delay=0.0, spread=None):
     """
     if spread is None:
         spread = point.get("spread", CLICK_SPREAD)
-    call_user("the bot needs the game window")
     x, y = window.to_screen(window.near(point, spread))
-    if random.random() < REAIM_CHANCE:
-        # Stop a few pixels short, look, then nudge onto the target.
-        move(x + random.randint(-9, 9), y + random.randint(-9, 9))
-        sleep(random.uniform(0.08, 0.25), exact=True)
-    move(x, y, overshoot=bool(spread) and random.random() < OVERSHOOT_CHANCE)
-    sleep(random.uniform(0.05, 0.2), exact=True)
+    for _ in range(10):
+        call_user("the bot needs the game window")
+        if random.random() < REAIM_CHANCE:
+            # Stop a few pixels short, look, then nudge onto the target.
+            move(x + random.randint(-9, 9), y + random.randint(-9, 9))
+            sleep(random.uniform(0.08, 0.25), exact=True)
+        move(x, y, overshoot=bool(spread) and random.random() < OVERSHOOT_CHANCE)
+        sleep(random.uniform(0.05, 0.2), exact=True)
+        if on_target(x, y):
+            break
+        ui.detail("mouse moved by hand; waiting for it to rest, then aiming again")
+    else:
+        raise RuntimeError("The mouse kept moving while the bot aimed, so it did not click.")
     tap()
     sleep(delay)
 

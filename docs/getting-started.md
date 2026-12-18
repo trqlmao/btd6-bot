@@ -62,6 +62,7 @@ itself and never moves the mouse while you are in another window.
 | F10, or the mouse in the top-left screen corner | Stop now |
 | F9 | Stop when this match is over; no saved game is left behind |
 | F8 | Pause and resume |
+| F7 | Do not disturb: no beeps or flashing, and the bot keeps its hands off the mouse and keyboard until you press it again. A running match carries on. Also menu **d**. |
 
 The menu stays usable while a session runs. You can pause, finish after the
 match, stop, and change the towers, XP targets and limits. Changes apply from

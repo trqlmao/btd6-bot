@@ -51,6 +51,8 @@ DEFAULTS = {
     # Account safety: flag check, weekly cap, quiet hours, rests, tempo.
     # Anything left out takes its value from safety.DEFAULTS.
     "safety": {},
+    # Keep a picture of the game window when something goes wrong.
+    "screenshots": False,
     # Multiplies every wait. Raise it if the game is slower than the bot.
     "delay_scale": 1.0,
     # Port of the local MCP server that lets an agent steer the bot; 0 is off.

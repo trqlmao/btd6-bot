@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Do not disturb (F7, menu d): no alerts, and no input until switched off.
+- `screenshots` setting, off by default.
 - Key bindings are read from the game; a session refuses to start when a
   key it needs is unbound or needs a modifier.
 - Watchdogs: a stuck match or two defeats in a row stop the session with a
@@ -25,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A mouse moved by hand while the bot aimed could make it click the wrong
+  button (Hard instead of Easy). Every click now checks the cursor first.
+- A `paragon` XP target crashed the session-start forecast.
 - Paragons unlocked later (sniper, ice, spike factory) showed as locked.
 
 - Paragons: unlock XP, prices and unlocked paragons are read from the game.
