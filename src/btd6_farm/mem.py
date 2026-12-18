@@ -8,8 +8,10 @@ Debug CLI:
     python -m btd6_farm.mem class InGame            list matching classes and their fields
     python -m btd6_farm.mem obj 0x1234ABCD          show an object's class and field values
     python -m btd6_farm.mem state                   print the live game state once per second
+    python -m btd6_farm.mem profile                 print tower XP and the settings the bot reads
 """
 
+import array
 import ctypes
 import json
 import struct
@@ -17,7 +19,7 @@ import sys
 import time
 from ctypes import wintypes
 
-from . import settings, ui, window
+from . import settings, towers, ui, window
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32 = ctypes.windll.user32
@@ -36,10 +38,19 @@ FIELD_ATTRIBUTE_STATIC = 0x10
 # for years; the fields pointer is located heuristically per class.
 CLASS_NAME = 0x10
 CLASS_NAMESPACE = 0x18
+CLASS_PARENT = 0x58
 FIELD_INFO_SIZE = 0x20
 STATIC_FIELDS_AFTER_FIELDS = 7 * 8
+STRING_LENGTH = 0x10  # System.String: length, then UTF-16 characters
+STRING_CHARS = 0x14
+ARRAY_ITEMS = 0x20  # managed array: header, then the items
 
-INGAME_NAMESPACE = "Assets.Scripts.Unity.UI_New.InGame"
+# The classes the bot reads, with their namespaces. Only InGame is required.
+CLASSES = {
+    "InGame": "Assets.Scripts.Unity.UI_New.InGame",
+    "Game": "Assets.Scripts.Unity",
+    "TimeManager": "Assets.Scripts.Simulation",
+}
 
 
 class MemoryBasicInformation(ctypes.Structure):
@@ -171,6 +182,36 @@ class Process:
                     classes.append((klass, space or ""))
         return sorted(set(classes))
 
+    def find_named(self, wanted):
+        """Return {name: class_address} for `wanted`, given as {name: namespace}.
+
+        All names are searched in two passes over memory: one for the name
+        strings, one for the classes pointing at them. A class that is not
+        found, or found more than once, is left out.
+        """
+        strings = self.scan([b"\0" + name.encode() + b"\0" for name in wanted])
+        names = {address + 1: needle[1:-1].decode() for needle, hits in strings.items() for address in hits}
+        targets = set(names)
+        found = {}
+        for base, size in self.regions(writable_private=True):
+            for offset in range(0, size, CHUNK):
+                data = self.read(base + offset, min(CHUNK, size - offset))
+                if not data:
+                    continue
+                words = array.array("Q")
+                words.frombytes(data[: len(data) - len(data) % 8])
+                hits = targets.intersection(words)
+                if not hits:
+                    continue
+                for index, word in enumerate(words):
+                    if word in hits:
+                        klass = base + offset + index * 8 - CLASS_NAME
+                        name = names[word]
+                        space = self.cstr(self.u64(klass + CLASS_NAMESPACE) or 0)
+                        if space == wanted[name] and self._fields_slot(klass):
+                            found.setdefault(name, set()).add(klass)
+        return {name: classes.pop() for name, classes in found.items() if len(classes) == 1}
+
     def find_class(self, name, namespace=None):
         """Return the single class with fields called `name`, or raise."""
         matches = [k for k, _ in self.find_classes(name, namespace) if self._fields_slot(k)]
@@ -207,6 +248,36 @@ class Process:
             attrs = self.unpack(type_ptr + 8, "<H") or 0
             result[name] = (offset, bool(attrs & FIELD_ATTRIBUTE_STATIC))
         return result
+
+    def object_fields(self, obj):
+        """Return {name: offset} of an object's instance fields, inherited ones included."""
+        result = {}
+        klass = self.u64(obj) if obj else None
+        for _ in range(32):  # deeper than any real class chain
+            if not klass or self.cstr(self.u64(klass + CLASS_NAME) or 0) is None:
+                break
+            for name, (offset, is_static) in self.fields(klass).items():
+                if not is_static:
+                    result.setdefault(name, offset)
+            klass = self.u64(klass + CLASS_PARENT)
+        return result
+
+    def follow(self, obj, *names):
+        """Follow a chain of object fields by name. Return the last object, or None."""
+        for name in names:
+            offset = self.object_fields(obj).get(name)
+            obj = self.u64(obj + offset) if offset is not None else None
+            if not obj:
+                return None
+        return obj
+
+    def string(self, obj):
+        """Return a managed string, or None."""
+        length = self.i32(obj + STRING_LENGTH) if obj else None
+        if length is None or not 0 <= length < 256:
+            return None
+        data = self.read(obj + STRING_CHARS, length * 2)
+        return data.decode("utf-16-le", "replace") if data is not None else None
 
     def static_base(self, klass):
         """Return the address of a class's static fields."""
@@ -254,28 +325,87 @@ class Game:
     def __init__(self):
         """Attach to the game and locate the InGame singleton."""
         self.process = Process()
-        klass = self._ingame_class()
-        self.instance_address = self.process.static_base(klass) + self.process.fields(klass)["instance"][0]
+        self.classes = self._find_classes()
+        if "InGame" not in self.classes:
+            raise LookupError("the game's InGame class was not found")
+        self.instance_address = self._static("InGame", "instance")
         self.offsets = None
 
-    def _ingame_class(self):
-        """Find the InGame class; the slow scan runs once per game launch."""
+    def _find_classes(self):
+        """Locate the classes in CLASSES; the scan runs once per game launch."""
         process = self.process
         try:
             cached = json.loads(settings.cache_path().read_text())
         except (OSError, ValueError):
             cached = {}
-        klass = cached.get("InGame")
-        if (
-            cached.get("pid") == process.pid
-            and klass
-            and process.cstr(process.u64(klass + CLASS_NAME) or 0) == "InGame"
-        ):
-            return klass
-        ui.info("Scanning game memory for InGame (about 2 minutes, once per game launch)...")
-        klass = process.find_class("InGame", INGAME_NAMESPACE)
-        settings.cache_path().write_text(json.dumps({"pid": process.pid, "InGame": klass}))
-        return klass
+        classes = cached.get("classes", {})
+        current = cached.get("pid") == process.pid and all(
+            process.cstr(process.u64(klass + CLASS_NAME) or 0) == name for name, klass in classes.items()
+        )
+        if current and set(classes) == set(CLASSES):
+            return classes
+        ui.info("Scanning game memory (under a minute, once per game launch)...")
+        classes = process.find_named(CLASSES)
+        settings.cache_path().write_text(json.dumps({"pid": process.pid, "classes": classes}))
+        return classes
+
+    def _static(self, klass, field):
+        """Return the address of a static field, or None if the class is unknown."""
+        address = self.classes.get(klass)
+        if not address:
+            return None
+        fields = self.process.fields(address)
+        base = self.process.static_base(address)
+        return base + fields[field][0] if base and field in fields else None
+
+    # -- outside a match ------------------------------------------------------
+
+    def profile(self):
+        """Return the address of the player's profile, or None."""
+        process = self.process
+        game = process.u64(self._static("Game", "instance") or 0)
+        return process.follow(game, "_playerService", "<Player>k__BackingField", "dataFile", "file", "content")
+
+    def all_tower_xp(self):
+        """Return {game tower id: unspent XP} from the profile, or {} if unreadable."""
+        process = self.process
+        try:
+            table = process.follow(self.profile(), "towerXp")
+            fields = process.object_fields(table)
+            entries = process.u64(table + fields["_entries"])
+            result = {}
+            honey = None  # the same offset for every value, so it is looked up once
+            for index in range(process.i32(table + fields["_count"])):
+                entry = entries + ARRAY_ITEMS + index * 24  # hash, next, key, value
+                key = process.string(process.u64(entry + 8))
+                value = process.u64(entry + 16)
+                if key and value:
+                    honey = honey or process.object_fields(value)["honey"]
+                    result[key] = int(process.f64(value + honey))
+            return result
+        except (TypeError, KeyError, struct.error):
+            return {}
+
+    def tower_xp(self, tower):
+        """Return the unspent XP of the tower with catalogue name `tower`, or None."""
+        table = {name.lower(): xp for name, xp in self.all_tower_xp().items()}
+        return table.get(towers.GAME_IDS.get(tower, tower).lower())
+
+    def auto_start(self):
+        """Return the game's auto start setting, or None if unreadable."""
+        process = self.process
+        try:
+            options = process.follow(self.profile(), "inGameSettings")
+            return process.unpack(options + process.object_fields(options)["autoPlay"], "<?")
+        except (TypeError, KeyError, struct.error):
+            return None
+
+    def fast_forward(self):
+        """Return whether fast-forward is on, or None if unreadable."""
+        address = self._static("TimeManager", "<FastForwardActive>k__BackingField")
+        return self.process.unpack(address, "<?") if address else None
+
+    # -- inside a match -------------------------------------------------------
 
     def _resolve(self, instance):
         """Walk a live match once, recording the offset of every field used."""
@@ -337,6 +467,13 @@ def main():
         while True:
             print(game.state() or "not in a match")
             time.sleep(1)
+    if sys.argv[1:] == ["profile"]:
+        game = Game()
+        print(f"auto start: {game.auto_start()}   fast forward: {game.fast_forward()}")
+        for tower, xp in sorted(game.all_tower_xp().items(), key=lambda item: -item[1]):
+            if xp:
+                print(f"  {tower:<20} {xp:>12,}")
+        return
     if len(sys.argv) != 3 or sys.argv[1] not in ("class", "obj"):
         sys.exit(__doc__)
     process = Process()
