@@ -157,6 +157,19 @@ def table(columns, body, title=None):
 # -- prompts ----------------------------------------------------------------------
 
 
+def clear():
+    """Clear the terminal, so a page starts at the top. Does nothing when output is not a terminal."""
+    console.clear()
+
+
+def back():
+    """Wait for Enter, so a page stays readable until the user is done with it."""
+    try:
+        console.input("\n[dim]Enter to go back[/] [dim]›[/] ")
+    except EOFError:
+        raise SystemExit from None
+
+
 def ask(prompt, default=None, check=None):
     """Ask for a line of text.
 

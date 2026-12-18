@@ -40,3 +40,28 @@ def test_an_unknown_strategy_is_reported_not_raised(capsys):
 def test_unknown_commands_are_rejected():
     with pytest.raises(SystemExit):
         cli.main(["dance"])
+
+
+def test_statistics_and_account_are_pages_that_wait_for_enter(monkeypatch, capsys):
+    """Each page is cleared to, then held until Enter, before the menu comes back."""
+    answers = iter(["8", "", "9", "", "q"])
+    events = []
+    monkeypatch.setattr(cli.ui.console, "input", lambda prompt="": events.append("input") or next(answers))
+    monkeypatch.setattr(cli.ui, "clear", lambda: events.append("clear"))
+    monkeypatch.setattr(cli, "show_account", lambda controller: events.append("account"))
+    controller = cli.Controller(settings.load())
+    cli.menu(controller)
+    assert "Statistics" in capsys.readouterr().out
+    assert events == [
+        "clear",
+        "input",
+        "clear",
+        "input",
+        "clear",
+        "input",
+        "clear",
+        "account",
+        "input",
+        "clear",
+        "input",
+    ]

@@ -352,30 +352,38 @@ def menu(controller):
     which pause and end the session.
     """
     cfg = controller.cfg
+    notice = None  # one line shown under the panel, e.g. that a change was saved
     while True:
         running = controller.running()
+        ui.clear()
         show_status(cfg, ui.paint(controller.describe(), "good" if running else "dim"))
+        if notice:
+            notice()
+            notice = None
         choice = ui.choose(RUNNING_MENU if running else IDLE_MENU)
         if choice == "q":
             controller.stop()
             return
         if choice == "1":
-            start(controller)
-        elif choice == "8":
-            show_stats()
-        elif choice == "9":
-            show_account(controller)
+            ui.clear()
+            if not start(controller):
+                ui.back()  # keep the reason on screen
+        elif choice in ("8", "9"):
+            ui.clear()
+            show_stats() if choice == "8" else show_account(controller)
+            ui.back()
         elif choice in ("p", "f", "s"):
             try:
                 {"p": lambda: controller.pause(not inputs.paused), "f": controller.finish, "s": controller.stop}[
                     choice
                 ]()
             except ControlError as problem:  # the session ended while the menu was showing
-                ui.warn(str(problem))
+                notice = lambda problem=problem: ui.warn(str(problem))  # noqa: E731
         elif choice in EDITS:
+            ui.clear()
             EDITS[choice](cfg)
             settings.save(cfg)
-            ui.ok("Saved.")
+            notice = lambda: ui.ok("Saved.")  # noqa: E731
 
 
 def serve_mcp(controller, port):
