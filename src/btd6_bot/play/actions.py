@@ -111,7 +111,7 @@ class Actions:
             after = self.cash_after(before)
             if after != before:
                 self.spent[kind] += before - after
-                knowledge.spend_charges(self.effects(), towers.GAME_IDS.get(kind, kind), self.charges)
+                knowledge.spend_charges(self.effects(), towers.game_id(kind), self.charges)
                 return target, before - after
             self.drop_held_tower()
         return None, 0
@@ -183,7 +183,7 @@ class Actions:
         """
         if kind not in self.tables:
             read = getattr(self.game, "prices", None)
-            table = read(towers.GAME_IDS.get(kind, kind)) if read else None
+            table = read(towers.game_id(kind)) if read else None
             if table and table.get("names"):
                 unlocked = getattr(self.game, "unlocked_upgrades", lambda: None)()
                 paths = [list(path) for path in table["paths"]]
@@ -203,7 +203,7 @@ class Actions:
         table = self.prices(kind)
         if not table:
             return None
-        return knowledge.tower_price(table["tower"], towers.GAME_IDS.get(kind, kind), self.effects(), self.charges)
+        return knowledge.tower_price(table["tower"], towers.game_id(kind), self.effects(), self.charges)
 
     def upgrade_price(self, kind, path, tier):
         """Return what the next upgrade on `path` costs for a tower at `tier`, or None.

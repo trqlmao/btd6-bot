@@ -19,12 +19,23 @@ def active(info):
     """Return the effects that apply, or [] when knowledge is off or unread."""
     if not info or not info.get("enabled"):
         return []
-    return info.get("effects", [])
+    return info.get("effects") or []
 
 
 def tower_discounts(effects, tower_id):
     """Return the tower discounts that apply to placing `tower_id`."""
     return [e for e in effects if e["kind"] == "TowerDiscount" and tower_id in e["towers"]]
+
+
+def charges(effect):
+    """Return how many times a discount applies per match; an unread count is taken as unlimited."""
+    found = effect.get("charges")
+    return UNLIMITED if found is None else found
+
+
+def discounted(price, subtract, share):
+    """Return `price` less `subtract`, then less `share` of what is left."""
+    return (price - (subtract or 0)) * (1 - (share or 0))
 
 
 def tower_price(listed, tower_id, effects, used=None):
@@ -36,16 +47,16 @@ def tower_price(listed, tower_id, effects, used=None):
     used = used or {}
     price = listed
     for effect in tower_discounts(effects, tower_id):
-        if used.get(effect["knowledge"], 0) >= effect["charges"]:
+        if used.get(effect["knowledge"], 0) >= charges(effect):
             continue
-        price = (price - effect["subtraction"]) * (1 - effect["multiplier"])
+        price = discounted(price, effect.get("subtraction"), effect.get("multiplier"))
     return max(0, round(price))
 
 
 def spend_charges(effects, tower_id, used):
     """Record that a `tower_id` was placed: limited discounts lose a charge."""
     for effect in tower_discounts(effects, tower_id):
-        if effect["charges"] < UNLIMITED:
+        if charges(effect) < UNLIMITED:
             used[effect["knowledge"]] = used.get(effect["knowledge"], 0) + 1
 
 
@@ -54,22 +65,13 @@ def upgrade_price(listed, upgrade_name, effects):
     price = listed
     for effect in effects:
         if effect["kind"] == "UpgradeCost" and effect["upgrade"] == upgrade_name:
-            price = (price - effect["amount"]) * (1 - effect["percent"])
+            price = discounted(price, effect.get("amount"), effect.get("percent"))
     return max(0, round(price))
 
 
 def free_towers(effects):
     """Return the tower ids knowledge places for free (one per match each)."""
     return [e["tower"] for e in effects if e["kind"] == "FreeTower"]
-
-
-def multiplier(effects, kind):
-    """Return the combined bonus of every `kind` effect, as a factor (1.0 = none)."""
-    factor = 1.0
-    for effect in effects:
-        if effect["kind"] == kind:
-            factor *= effect["multiplier"]
-    return factor
 
 
 def describe(effect):

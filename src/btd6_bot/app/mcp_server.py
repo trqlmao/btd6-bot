@@ -305,9 +305,9 @@ def build(controller):
         found = game.paragons()
         if found is None:
             raise ControlError("Paragons cannot be read.")
-        known = set(towers.GAME_IDS.values())
+        known = towers.GAME_NAMES
         rows = paragon.account_status({k: v for k, v in found.items() if k in known}, game.all_tower_xp())
-        rules = game.paragon_rules() or paragon.DEFAULT_RULES
+        rules = paragon.usable_rules(game.paragon_rules())
         return {"towers": rows, "rules": {k: v for k, v in rules.items() if k != "degrees"},
                 "power_per_degree": rules["degrees"]}  # fmt: skip
 
@@ -323,11 +323,11 @@ def build(controller):
     ) -> dict:
         """Return a paragon's power and degree from its inputs; prices and rules come from the game."""
         game = controller.attach()
-        game_id = towers.GAME_IDS.get(towers.normalize(tower), tower)
+        game_id = towers.game_id(tower)
         info = (game.paragons() or {}).get(game_id)
         if info is None or difficulty not in paragon.DIFFICULTY:
             raise ControlError("Unknown paragon tower or difficulty (easy, medium, hard, impoppable).")
-        rules = game.paragon_rules() or paragon.DEFAULT_RULES
+        rules = paragon.usable_rules(game.paragon_rules())
         cost = paragon.price(info["cost"], difficulty)
         parts = paragon.power(rules, cost, extra_tier5s, cash_spent, 0, pops, cash_earned, totems)
         return {"price": cost, "power": parts, "degree": paragon.degree(rules, parts["total"])}
@@ -367,7 +367,7 @@ def build(controller):
     def prices(tower: str) -> dict:
         """Return what a tower and each of its upgrades cost in the loaded match, before monkey knowledge."""
         game = controller.attach()
-        table = game.prices(towers.GAME_IDS.get(towers.normalize(tower), tower))
+        table = game.prices(towers.game_id(tower))
         if not table:
             raise ControlError("No prices: a match must be loaded, and the tower name known.")
         return table

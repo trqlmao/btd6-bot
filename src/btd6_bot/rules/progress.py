@@ -10,9 +10,10 @@ A medal is a single-player mode completed at least once. Co-op medals are
 not counted.
 """
 
+import math
 import re
 
-from ..rules import maps, towers
+from . import maps, towers
 
 # Single-player modes that give a medal, by the game's own names. CHIMPS is "Clicks".
 MEDAL_MODES = {
@@ -24,6 +25,12 @@ MEDALS_PER_MAP = sum(len(modes) for modes in MEDAL_MODES.values())
 
 # Names the game uses that differ from the ones on screen.
 SHOWN_NAMES = {"Tutorial": "Monkey Meadow", "Clicks": "CHIMPS", "DoubleMoabHealth": "Double HP MOABs"}
+# Short mode names, for listing many missing medals on one line.
+SHORT_MODES = {
+    "Standard": "Std", "Primary Only": "Primary", "Deflation": "Deflation", "Military Only": "Military",
+    "Apopalypse": "Apop", "Reverse": "Reverse", "Magic Only": "Magic", "Double HP MOABs": "DHP",
+    "Half Cash": "Half", "Alternate Bloons Rounds": "ABR", "Impoppable": "Imp", "CHIMPS": "CHIMPS",
+}  # fmt: skip
 
 
 def shown(name):
@@ -38,7 +45,8 @@ def missing_heroes(heroes):
     """Return [(hero, price)] of the heroes not owned, cheapest first."""
     if not heroes:
         return []
-    found = [(hero, price) for hero, price in heroes["prices"].items() if hero not in heroes["owned"]]
+    owned = heroes.get("owned") or set()
+    found = [(hero, price) for hero, price in (heroes.get("prices") or {}).items() if hero not in owned]
     return sorted(found, key=lambda item: (item[1], item[0]))
 
 
@@ -59,7 +67,10 @@ def money_goal(setting, heroes):
     if setting == "heroes":
         cost = heroes_cost(heroes)
         return cost or None
-    return int(setting) if setting else None
+    try:
+        return int(setting) or None
+    except (TypeError, ValueError):
+        return None  # a hand-edited value that is not a number: no goal
 
 
 def parse_goal(text):
@@ -73,13 +84,13 @@ def parse_goal(text):
 
 
 def matches_left(balance, goal, per_match):
-    """Return how many matches reach `goal` from `balance`, or None if unknown."""
+    """Return how many matches reach `goal` from `balance`, or None if unknown (or not gaining)."""
     if goal is None or balance is None:
         return None
     left = max(goal - balance, 0)
     if not left:
         return 0
-    return -(-left // per_match) if per_match else None
+    return math.ceil(left / per_match) if per_match and per_match > 0 else None
 
 
 # -- medals -----------------------------------------------------------------------
@@ -111,7 +122,9 @@ def medal_queue(medals, plays):
         medal = (map_name, difficulty, mode)
         if medal in taken or mode not in maps.MEDAL_IDS:
             continue
-        done = by_key.get(map_name, {}).get(difficulty.title(), {}).get(maps.MEDAL_IDS[mode], 0)
+        record = by_key.get(map_name, {})
+        levels = {maps.plain(name): modes for name, modes in record.items()}  # "Easy" in the game, "easy" here
+        done = levels.get(maps.plain(difficulty), {}).get(maps.MEDAL_IDS[mode], 0)
         if not done:
             queue.append(key)
             taken.add(medal)
@@ -166,15 +179,18 @@ def parse_loot(text):
 def achievement_summary(achievements):
     """Return solo achievement progress: totals, ready to claim, and closest to done.
 
-    Co-op achievements are left out. The answer is {"solo", "claimed",
-    "ready", "closest"}: ready lists achievements done but not claimed,
-    and closest lists unfinished ones, nearest to their goal first.
+    `achievements` is reader.Game.achievements(): dicts with "name",
+    "progress", "goal", "claimed", "coop", "hidden" and "loot". Co-op
+    achievements are left out. The answer is {"solo", "claimed", "ready",
+    "closest"}: ready lists achievements done but not claimed, and closest
+    lists unfinished ones, nearest to their goal first, those without a
+    goal last.
     """
     solo = [a for a in achievements or [] if not a["coop"]]
     open_ = [a for a in solo if not a["claimed"]]
     ready = [a for a in open_ if a["goal"] and a["progress"] >= a["goal"]]
     unfinished = [a for a in open_ if a not in ready]
-    closest = sorted(unfinished, key=lambda a: -(a["progress"] / a["goal"]) if a["goal"] else 0)
+    closest = sorted(unfinished, key=lambda a: (not a["goal"], -(a["progress"] / a["goal"]) if a["goal"] else 0))
     return {"solo": len(solo), "claimed": len(solo) - len(open_), "ready": ready, "closest": closest}
 
 
@@ -182,7 +198,10 @@ def achievement_summary(achievements):
 
 
 def insta_total(instas, tower=None):
-    """Return how many insta monkeys are owned, of one tower id or of all."""
+    """Return how many insta monkeys are owned, of one tower id or of all.
+
+    `instas` is {tower id: {"t-m-b": count}}, as reader.Game.insta_monkeys gives it.
+    """
     if not instas:
         return 0
     chosen = [instas.get(tower, {})] if tower else instas.values()
@@ -214,18 +233,10 @@ def insta_goals_left(goals, instas):
     """
     left = {}
     for key, wanted in (goals or {}).items():
-        have = insta_total(instas, None if key == "total" else towers.GAME_IDS.get(key, key))
+        have = insta_total(instas, None if key == "total" else towers.game_id(key))
         if have < wanted:
             left[key] = wanted - have
     return left
-
-
-# Short mode names, for listing many missing medals on one line.
-SHORT_MODES = {
-    "Standard": "Std", "Primary Only": "Primary", "Deflation": "Deflation", "Military Only": "Military",
-    "Apopalypse": "Apop", "Reverse": "Reverse", "Magic Only": "Magic", "Double HP MOABs": "DHP",
-    "Half Cash": "Half", "Alternate Bloons Rounds": "ABR", "Impoppable": "Imp", "CHIMPS": "CHIMPS",
-}  # fmt: skip
 
 
 def compact_missing(missing):

@@ -257,7 +257,7 @@ def account_menu(controller):
 
 def shown_tower(game_id):
     """Return a tower's short name for a game id ("Druid" -> "druid")."""
-    return next((name for name, known in towers.GAME_IDS.items() if known == game_id), progress.shown(game_id))
+    return towers.name_for_game_id(game_id) or progress.shown(game_id)
 
 
 def paragon_rows(game):
@@ -265,7 +265,7 @@ def paragon_rows(game):
     found = game.paragons()
     if found is None:
         return None
-    known = set(towers.GAME_IDS.values())
+    known = towers.GAME_NAMES
     return paragon.account_status({k: v for k, v in found.items() if k in known}, game.all_tower_xp())
 
 
@@ -293,14 +293,18 @@ def paragons_page(game):
 
 def calculator_page(game):
     """Ask for a paragon's numbers and print its degree, then what a target degree needs."""
-    rules = game.paragon_rules() or paragon.DEFAULT_RULES
+    rules = paragon.usable_rules(game.paragon_rules())
     found = game.paragons() or {}
-    source = "read from the game" if rules is not paragon.DEFAULT_RULES else "version 57 values, game not readable"
+    source = (
+        "read from the game"
+        if rules is not paragon.DEFAULT_RULES
+        else f"version {paragon.RULES_VERSION} values, game not readable"
+    )
     ui.heading("Paragon degree calculator")
     ui.say(ui.paint(f"Rules {source}.", "dim"))
-    name = ui.ask("Tower", "druid", lambda a: None if towers.GAME_IDS.get(towers.normalize(a)) in found or not found
+    name = ui.ask("Tower", "druid", lambda a: None if towers.game_id(a) in found or not found
                   else "no paragon for that tower")  # fmt: skip
-    game_id = towers.GAME_IDS.get(towers.normalize(name), name)
+    game_id = towers.game_id(name)
     difficulty = ui.ask("Difficulty", "hard", lambda a: None if a.lower() in paragon.DIFFICULTY else
                         "easy, medium, hard or impoppable").lower()  # fmt: skip
     medium = found.get(game_id, {}).get("cost") or int(ui.ask_number("Medium price", 500000))
