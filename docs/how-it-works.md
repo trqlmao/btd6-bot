@@ -26,6 +26,9 @@ and nothing is injected.
 | Heroes owned, hero prices, selected hero | The profile and the game model | The `heroes` money goal, the account view |
 | Medals per map, difficulty and mode | The player profile | The account view |
 | Double cash, drop and lock, hints | In-game settings | The account view |
+| Achievements: progress, goal, claimed, rewards | The game's achievement manager | The account view |
+| Insta monkeys per tower and tier | The player profile | Insta goals, the account view |
+| Powers owned | The player profile | The account view |
 | Monkey knowledge | The profile and the game model | Real prices, free towers |
 | Unlocked upgrades | The player profile | Never pressing an upgrade you do not own |
 | Auto start, fast-forward | Settings and the time manager | Start checks, not toggling fast-forward off |

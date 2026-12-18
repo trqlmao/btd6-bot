@@ -72,9 +72,11 @@ At session start the bot prints each tower's XP, what a match has been
 yielding, how many matches remain to the target, and your monkey money with
 its goal.
 
-Menu **9** shows your account: monkey money, rank, game settings, heroes you
-still need with their prices, single-player medals with the maps closest to
-every medal, and the monkey knowledge the bot accounts for. Menu **8** shows
+Menu **9** opens your account: an overview, then one page each for heroes
+(owned, and the rest with prices), medals (the maps closest to every medal),
+achievements (ready to claim, and the nearest with their rewards), insta
+monkeys, powers, and the monkey knowledge the bot accounts for. Each page
+stays until you press Enter. Menu **8** shows
 statistics, including monkey money and tower XP per hour.
 
 ## Commands without the menu
@@ -85,7 +87,7 @@ btd6-farm run --runs 10 --towers "druid:2-0-5 ace:2-0-5"
 btd6-farm calibrate      # record positions
 btd6-farm screens        # record screen probes
 btd6-farm stats          # what the bot has done
-btd6-farm account        # monkey money, heroes, medals, settings, knowledge
+btd6-farm account        # every account page in a row
 btd6-farm config         # settings and where they are stored
 ```
 

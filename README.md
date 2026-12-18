@@ -68,7 +68,8 @@ choose **Start**. [Getting started](docs/getting-started.md) walks through it.
   leftover cash into whatever upgrade it still pays for.
 - **Tracks progress.** Tower XP and monkey money per match and per hour,
   forecasts to XP and monkey money goals (such as every hero you do not own),
-  heroes still to buy, and medal progress per map.
+  heroes still to buy, medal progress per map, achievements nearest to done
+  with their rewards, insta monkeys and powers.
 - **Shares your PC.** Never takes focus; it beeps and flashes when it needs
   the game, and the menu stays usable while it runs.
 - **Strategies are data.** TOML files that cannot run code, checked before a
@@ -104,7 +105,8 @@ src/btd6_farm/
   calibrate.py  recording map positions and screen probes
   inputs.py     mouse and keyboard motion, tab-in alert, idle cursor behaviour
   knowledge.py  monkey knowledge effects on prices
-  progress.py   heroes to buy, the monkey money goal, medals
+  progress.py   heroes, medals, achievements, insta monkeys, goals
+  pages.py      the account pages of the menu
   mem.py        read-only game memory reader (IL2CPP classes by name)
   settings.py   config and run history in %APPDATA%\btd6-farm
   towers.py     tower names, key bindings, upgrade notation

@@ -32,7 +32,8 @@ Set `mcp_port` in the config to start the server with every menu or `run`.
 
 `prices` gives the match's price list before monkey knowledge. `account`
 gives monkey money, rank, game settings, owned and missing heroes with prices,
-medal progress, and each knowledge effect with what it does.
+medal progress, solo achievements (ready to claim and nearest, with rewards),
+insta monkeys, powers, insta goals left, and each knowledge effect.
 
 ## Live input is off by default
 

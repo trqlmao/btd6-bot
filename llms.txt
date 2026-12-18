@@ -36,7 +36,8 @@ The repository is private for now, so these links need access to resolve.
 - [screens.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/screens.py): Screen probes: PrintWindow capture and pixel matching; True, False or unknown.
 - [inputs.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/inputs.py): Mouse and keyboard motion, focus guard, tab-in alert, pause and stop keys, idle cursor behaviour.
 - [mem.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mem.py): Read-only process memory reader; IL2CPP classes and fields by name; match state, prices, tower XP, monkey money, knowledge, unlocks, heroes, medals, settings.
-- [progress.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/progress.py): Pure functions for heroes to buy, the monkey money goal and medal progress.
+- [progress.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/progress.py): Pure functions for heroes, medals, achievements, insta monkeys and goals.
+- [pages.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/pages.py): Account pages of the menu: overview, heroes, medals, achievements, instas, powers, knowledge.
 - [knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/knowledge.py): Pure functions applying monkey knowledge to tower and upgrade prices.
 - [window.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/window.py): Game window rect, focus, point conversion and scatter.
 - [settings.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/settings.py): Config defaults, load/save/migrate, positions per map, run history and totals.

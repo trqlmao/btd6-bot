@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Monkey money goal (`money_goal`): a number, or `heroes` for the price of
   every hero not owned yet. The session ends once it is reached.
 - Statistics show monkey money and tower XP per hour.
+- Achievements (progress, goal, claimed, rewards), insta monkeys and powers
+  are read. The account view is an overview with a page per subject.
+- Insta goals (`insta_goals`), a total or per tower, end the session once
+  reached.
 - User guides in `docs/`: getting started, strategies, configuration, how it
   works, MCP server, safety.
 
