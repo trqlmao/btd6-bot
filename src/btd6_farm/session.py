@@ -3,6 +3,9 @@
 The strategy says how to play a match. The session decides what is farmed
 in each one, enforces the time limits, takes breaks, and keeps the record.
 Limits live here so that no strategy file can switch them off.
+
+The config is read again before every match, so the rotation, the XP
+targets and the limits can be changed while a session runs.
 """
 
 import random
@@ -26,20 +29,28 @@ class Session:
         self.cfg = cfg
         self.game = game
         self.strategy = strategy.load(cfg["strategy"])
-        self.rotation = list(plan or cfg["rotation"]) if self.strategy.farms else []
-        self.targets = cfg.get("xp_targets", {})
+        self.plan = plan
         self.navigator = Navigator(cfg, game)
         self.results = Counter()
         self.spent = Counter()
         self.level_ups = 0
         self.turn = 0
+        self.count = 0  # matches started
+        self.phase = "idle"  # what the bot is doing, for whoever asks
+        self.farmed = None  # the rotation entry of the current match
+        self.done = set()  # towers that reached their target
         self.warned = False
         self.xp_at_start = {entry["tower"]: self.tower_xp(entry["tower"]) for entry in self.rotation}
         towers.configure(cfg.get("keys", {}))
         inputs.delay_scale = cfg.get("delay_scale", 1.0)
-        inputs.finish_requested = False
+        inputs.reset_requests()
 
     # -- what to farm ---------------------------------------------------------
+
+    @property
+    def rotation(self):
+        """The towers to farm: the plan given at the start, else the saved rotation."""
+        return (self.plan or self.cfg["rotation"]) if self.strategy.farms else []
 
     def tower_xp(self, tower):
         """Return the unspent XP of `tower`, or None if it cannot be read."""
@@ -47,7 +58,8 @@ class Session:
 
     def reached_target(self, tower):
         """Return True once `tower` has the XP the user asked for."""
-        if tower not in self.targets:
+        target = self.cfg.get("xp_targets", {}).get(tower)
+        if not target:
             return False
         have = self.tower_xp(tower)
         if have is None:
@@ -55,19 +67,38 @@ class Session:
                 ui.warn("Tower XP cannot be read, so XP targets are ignored this session.")
                 self.warned = True
             return False
-        return have >= self.targets[tower]
+        return have >= target
 
     def next_farmed(self):
         """Return the rotation entry for the next match, or None when all are done."""
-        done = [entry for entry in self.rotation if self.reached_target(entry["tower"])]
-        for entry in done:
-            ui.ok(f"{entry['tower']} reached its XP target and leaves the rotation")
-            self.rotation.remove(entry)
-        if not self.rotation:
+        active = []
+        for entry in self.rotation:
+            if self.reached_target(entry["tower"]):
+                if entry["tower"] not in self.done:
+                    ui.ok(f"{entry['tower']} reached its XP target and leaves the rotation")
+                    self.done.add(entry["tower"])
+            else:
+                active.append(entry)
+        if not active:
             return None
-        entry = self.rotation[self.turn % len(self.rotation)]
+        entry = active[self.turn % len(active)]
         self.turn += 1
         return entry
+
+    def forecast(self, tower):
+        """Describe where `tower` stands: XP now, per match, and to its target."""
+        have = self.tower_xp(tower)
+        if have is None:
+            return f"{tower}: XP cannot be read"
+        text = f"{tower}: {have:,} XP"
+        per_match = settings.expected_xp(self.strategy.key, tower)
+        text += f", about +{per_match:,.0f} per match" if per_match else ", gain per match unknown until one is played"
+        target = self.cfg.get("xp_targets", {}).get(tower)
+        if target:
+            left = max(target - have, 0)
+            text += f", target {target:,} ({left:,} to go"
+            text += f", about {-(-left // per_match):,.0f} matches)" if per_match and left else ")"
+        return text
 
     # -- one match ------------------------------------------------------------
 
@@ -76,15 +107,21 @@ class Session:
         plan = self.strategy
         place = self.cfg["maps"][plan.map]
         started = time.perf_counter()
+        xp_before = self.tower_xp(farmed["tower"]) if farmed else None
+        self.phase = "entering the match"
         inputs.call_user("starting a match")
         inputs.pick_mood()
         self.navigator.reach_home()
-        self.navigator.enter_match(place, plan.difficulty, plan.mode)
+        self.navigator.enter_match(plan.map, place, plan.difficulty, plan.mode)
+        self.phase = "playing"
         actions = Actions(self.game, place["spots"]["safe"])
         runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, self.cfg.get("probes"))
         result = runner.run()
         if result != "timeout":
+            self.phase = "returning home"
             self.navigator.go_home(result)
+        xp_after = self.tower_xp(farmed["tower"]) if farmed else None
+        gained = xp_after - xp_before if xp_before is not None and xp_after is not None else None
         settings.record_run({
             "strategy": plan.key,
             "tower": farmed["tower"] if farmed else None,
@@ -92,7 +129,10 @@ class Session:
             "seconds": round(time.perf_counter() - started),
             "spent": dict(actions.spent),
             "level_ups": runner.level_ups,
+            "xp": gained,
         })  # fmt: skip
+        if gained:
+            ui.detail(f"{farmed['tower']} +{gained:,} XP")
         self.results[result] += 1
         self.spent.update(actions.spent)
         self.level_ups += runner.level_ups
@@ -106,13 +146,15 @@ class Session:
             if random.random() < chance:
                 seconds = random.uniform(shortest, longest)
                 ui.detail(f"break: {seconds:.0f} s")
+                self.phase = "taking a break"
                 inputs.idle(seconds)
                 return
 
-    def limit_reached(self, count, started, runs, hours):
+    def limit_reached(self, started, runs, hours):
         """Return why the session should end now, or None to keep going."""
+        hours = self.cfg["session"]["hours"] if hours is None else hours
         daily = self.cfg["session"]["daily_hours"]
-        if runs and count >= runs:
+        if runs and self.count >= runs:
             return f"{runs} matches done"
         if hours and time.perf_counter() - started >= hours * 3600:
             return f"session limit of {hours:g} h reached"
@@ -128,33 +170,37 @@ class Session:
         `runs` and `hours` override the config's session limits; 0 or None
         for `runs` means no match limit.
         """
-        hours = self.cfg["session"]["hours"] if hours is None else hours
         if hasattr(self.game, "auto_start") and self.game.auto_start() is False:
             raise RuntimeError("Auto start is off. Turn it on in a match's escape menu, or rounds will not follow on.")
+        for entry in self.rotation:
+            ui.detail(self.forecast(entry["tower"]))
         started = time.perf_counter()
-        count = 0
-        while True:
-            reason = self.limit_reached(count, started, runs, hours)
-            if reason:
-                ui.info(f"Stopping: {reason}.")
-                return
-            farmed = None
-            if self.strategy.farms:
-                farmed = self.next_farmed()
-                if farmed is None:
-                    ui.info("Stopping: every tower in the rotation has reached its XP target.")
+        try:
+            while True:
+                reason = self.limit_reached(started, runs, hours)
+                if reason:
+                    ui.info(f"Stopping: {reason}.")
                     return
-            if count:
-                self.take_break()
-            count += 1
-            what = f"farming {farmed['tower']} {farmed['upgrades']}" if farmed else self.strategy.name
-            ui.info(f"match {count}: {what}")
-            result = self.run_once(farmed)
-            (ui.ok if result == "victory" else ui.warn)(f"match {count}: {result}")
-            if result == "timeout":
-                path = inputs.snapshot(settings.home() / "screenshots", "timeout")
-                ui.error(f"Match never ended. Stopping so the bot does not click blind. Screenshot: {path}")
-                return
+                self.farmed = None
+                if self.strategy.farms:
+                    self.farmed = self.next_farmed()
+                    if self.farmed is None:
+                        ui.info("Stopping: every tower in the rotation has reached its XP target.")
+                        return
+                if self.count:
+                    self.take_break()
+                self.count += 1
+                farmed = self.farmed
+                what = f"farming {farmed['tower']} {farmed['upgrades']}" if farmed else self.strategy.name
+                ui.info(f"match {self.count}: {what}")
+                result = self.run_once(farmed)
+                (ui.ok if result == "victory" else ui.warn)(f"match {self.count}: {result}")
+                if result == "timeout":
+                    path = inputs.snapshot(settings.home() / "screenshots", "timeout")
+                    ui.error(f"Match never ended. Stopping so the bot does not click blind. Screenshot: {path}")
+                    return
+        finally:
+            self.phase = "idle"
 
     def summary(self):
         """Return one line describing the session so far."""

@@ -42,6 +42,11 @@ DEFAULTS = {
     "session": {"hours": 2.0, "daily_hours": 6.0},
     # Multiplies every wait. Raise it if the game is slower than the bot.
     "delay_scale": 1.0,
+    # Port of the local MCP server that lets an agent steer the bot; 0 is off.
+    "mcp_port": 0,
+    # Whether an MCP client may click and press keys in the game itself.
+    # Off, it can only read the game and run sessions.
+    "mcp_live_input": False,
 }
 
 
@@ -159,6 +164,19 @@ def seconds_today():
     """Return how long the bot has spent in matches today."""
     today = time.strftime("%Y-%m-%d")
     return sum(entry["seconds"] for entry in history() if entry["day"] == today)
+
+
+def expected_xp(strategy_key, tower, recent=10):
+    """Return the average XP `tower` gained in its last won matches, or None."""
+    gains = [
+        entry["xp"]
+        for entry in history()
+        if entry.get("strategy") == strategy_key
+        and entry.get("tower") == tower
+        and entry.get("result") == "victory"
+        and entry.get("xp")
+    ]
+    return sum(gains[-recent:]) / len(gains[-recent:]) if gains else None
 
 
 def totals(entries):

@@ -1,0 +1,217 @@
+"""One place to start, watch and steer a session, for the menu and for MCP.
+
+The session plays on a worker thread. Whoever holds the Controller (the
+terminal menu, an MCP client, or both at once) can read its state and
+change it without touching the session directly.
+"""
+
+import contextlib
+import ctypes
+import threading
+from ctypes import wintypes
+
+from . import inputs, mem, session, settings, strategy, towers, ui
+
+# One named mutex for the whole PC: whoever holds it owns the mouse. It keeps
+# a session and a live tool apart even when they run in different processes,
+# and Windows releases it if its owner dies.
+MUTEX_NAME = "btd6-farm-driver"
+WAIT_OBJECT_0, WAIT_ABANDONED = 0x0, 0x80
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+kernel32.ReleaseMutex.argtypes = [wintypes.HANDLE]
+driver_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+
+
+class ControlError(Exception):
+    """A request that cannot be carried out, with a message for the user."""
+
+
+@contextlib.contextmanager
+def driving():
+    """Hold the mouse for the calling thread, or raise ControlError if it is taken."""
+    if kernel32.WaitForSingleObject(driver_mutex, 0) not in (WAIT_OBJECT_0, WAIT_ABANDONED):
+        raise ControlError("The bot is already driving the game, here or in another window. Stop that first.")
+    try:
+        yield
+    finally:
+        kernel32.ReleaseMutex(driver_mutex)
+
+
+class Controller:
+    """Owns the config, the game reader and at most one running session."""
+
+    def __init__(self, cfg):
+        """Take the loaded config; the game is attached on first use."""
+        self.cfg = cfg
+        self.game = None
+        self.session = None
+        self.thread = None
+        self.outcome = None  # how the last session ended
+        self.lock = threading.Lock()
+
+    # -- the game -------------------------------------------------------------
+
+    def attach(self):
+        """Return the game reader, attaching to BTD6 if that has not happened yet."""
+        if self.game is None:
+            try:
+                self.game = mem.Game()
+            except (OSError, LookupError, RuntimeError) as problem:
+                raise ControlError(f"Cannot read the game: {problem}") from None
+        return self.game
+
+    def running(self):
+        """Return True while a session is playing."""
+        return bool(self.thread and self.thread.is_alive())
+
+    # -- the session ----------------------------------------------------------
+
+    def start(self, runs=None, hours=None, plan=None):
+        """Start a session on a worker thread. Raise ControlError if it cannot start."""
+        with self.lock:
+            if self.running():
+                raise ControlError("A session is already running.")
+            try:
+                chosen = strategy.load(self.cfg["strategy"])
+            except strategy.Invalid as problem:
+                raise ControlError(f"Strategy problem: {problem}") from None
+            gaps = settings.missing(self.cfg, chosen)
+            if gaps:
+                raise ControlError("Record positions first. Missing: " + ", ".join(gaps))
+            if not self.cfg["probes"].get("home"):
+                # Without it the bot cannot tell the home screen from a popup on top of it.
+                raise ControlError("Record the home screen probe first: menu option 6, then 'home'.")
+            game = self.attach()
+            if game.state() is not None:
+                raise ControlError("A match is loaded. Go to the BTD6 home screen first.")
+            self.session = session.Session(self.cfg, game, plan)
+            self.outcome = None
+            self.thread = threading.Thread(target=self.play, args=(runs, hours), name="session", daemon=True)
+            self.thread.start()
+            return chosen
+
+    def play(self, runs, hours):
+        """Run the session to its end; the body of the worker thread."""
+        try:
+            with driving():
+                self.session.farm(runs, hours)
+            self.outcome = "finished"
+        except ControlError as problem:
+            self.outcome = f"not started: {problem}"
+            ui.error(str(problem))
+            return
+        except inputs.Stop:
+            self.outcome = "stopped by you"
+            ui.warn("Stopped by you.")
+        except RuntimeError as problem:
+            self.outcome = f"stopped: {problem}"
+            ui.error(f"Stopped: {problem}")
+        except Exception as problem:  # a bug must not kill the menu or the MCP server with it
+            self.outcome = f"crashed: {problem!r}"
+            ui.error(f"Session crashed: {problem!r}")
+        ui.info(f"Session: {self.session.summary()}. Bot time today: {settings.seconds_today() / 3600:.1f} h")
+
+    def wait(self):
+        """Block until the session ends, staying responsive to Ctrl+C."""
+        while self.running():
+            self.thread.join(0.2)
+
+    def pause(self, value=True):
+        """Pause or resume the running session."""
+        self.need_session()
+        inputs.set_paused(value)
+
+    def finish(self):
+        """End the session once the current match is over."""
+        self.need_session()
+        inputs.request_finish()
+
+    def stop(self):
+        """End the session now and wait for it to let go of the mouse."""
+        if self.running():
+            inputs.stop_requested = True
+            self.thread.join(15)
+
+    def need_session(self):
+        """Raise ControlError unless a session is running."""
+        if not self.running():
+            raise ControlError("No session is running.")
+
+    # -- state ----------------------------------------------------------------
+
+    def status(self):
+        """Return a plain dict describing the bot, the session and the match."""
+        run = self.session
+        status = {
+            "running": self.running(),
+            "paused": inputs.paused,
+            "finishing": inputs.finish_requested,
+            "strategy": self.cfg["strategy"],
+            "rotation": towers.format_plan(self.cfg["rotation"]),
+            "xp_targets": self.cfg["xp_targets"],
+            "limits": self.cfg["session"],
+            "hours_today": round(settings.seconds_today() / 3600, 2),
+            "last_outcome": self.outcome,
+        }
+        if run:
+            status["session"] = {
+                "phase": run.phase,
+                "matches_started": run.count,
+                "results": dict(run.results),
+                "farming": run.farmed["tower"] if run.farmed else None,
+                "summary": run.summary(),
+            }
+        if self.game:
+            status["match"] = self.game.state()
+        return status
+
+    def describe(self):
+        """Return one line on what the bot is doing, for the menu header."""
+        if not self.running():
+            return f"idle{f' (last session {self.outcome})' if self.outcome else ''}"
+        run = self.session
+        state = self.game.state() if self.game else None
+        text = f"match {run.count}, {run.phase}"
+        if run.farmed:
+            text += f", farming {run.farmed['tower']}"
+        if state:
+            text += f", round {state['round']}, ${state['cash']:,}"
+        if inputs.paused:
+            text += ", PAUSED"
+        if inputs.finish_requested:
+            text += ", stopping after this match"
+        return text
+
+    # -- settings -------------------------------------------------------------
+
+    def save(self):
+        """Write the config; a running session picks the change up at its next match."""
+        settings.save(self.cfg)
+
+    def set_rotation(self, text):
+        """Set the towers to farm from text such as 'druid:2-0-5 ace:2-0-5'."""
+        try:
+            self.cfg["rotation"] = towers.parse_plan(text)
+        except ValueError as problem:
+            raise ControlError(str(problem)) from None
+        self.save()
+
+    def set_targets(self, targets):
+        """Set the XP targets from {tower: xp}; an empty dict clears them."""
+        try:
+            self.cfg["xp_targets"] = {towers.normalize(name): int(xp) for name, xp in targets.items()}
+        except ValueError as problem:
+            raise ControlError(str(problem)) from None
+        self.save()
+
+    def set_limits(self, hours=None, daily_hours=None):
+        """Set the session and daily limits in hours; None leaves one as it is."""
+        for name, value in (("hours", hours), ("daily_hours", daily_hours)):
+            if value is not None:
+                if value < 0:
+                    raise ControlError("limits are 0 (none) or more")
+                self.cfg["session"][name] = float(value)
+        self.save()

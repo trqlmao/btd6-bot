@@ -76,7 +76,7 @@ def test_the_daily_limit_counts_earlier_sessions():
     settings.record_run({"result": "victory", "seconds": 3 * 3600})
     cfg = config()
     cfg["session"]["daily_hours"] = 2
-    assert "daily limit" in session.Session(cfg, XpGame({})).limit_reached(0, 0, None, 0)
+    assert "daily limit" in session.Session(cfg, XpGame({})).limit_reached(0, None, 0)
 
 
 def test_keys_and_delay_scale_come_from_the_config():
@@ -125,3 +125,20 @@ def test_a_session_does_not_start_with_auto_start_off(monkeypatch):
     with pytest.raises(RuntimeError, match="Auto start is off"):
         run.farm(runs=1)
     assert played == []
+
+
+def test_the_forecast_uses_the_xp_of_earlier_wins():
+    for xp in (40_000, 60_000):
+        settings.record_run(
+            {"strategy": "meadow-deflation-xp", "tower": "druid", "result": "victory", "seconds": 1, "xp": xp}
+        )
+    settings.record_run(
+        {"strategy": "meadow-deflation-xp", "tower": "druid", "result": "defeat", "seconds": 1, "xp": 5}
+    )
+    run = session.Session(config(xp_targets={"druid": 251_000}), XpGame({"druid": 1000, "ace": 7}))
+    assert (
+        run.forecast("druid")
+        == "druid: 1,000 XP, about +50,000 per match, target 251,000 (250,000 to go, about 5 matches)"
+    )
+    assert "unknown until one is played" in run.forecast("ace")
+    assert "cannot be read" in session.Session(config(), XpGame({})).forecast("druid")

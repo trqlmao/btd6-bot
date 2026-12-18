@@ -35,40 +35,59 @@ set_cursor = ctypes.windll.user32.SetCursorPos
 
 mood = "wander"
 delay_scale = 1.0  # multiplies every wait; raised for slow machines
+# Requests to the running bot. The keys set them, and so can the menu or an
+# MCP client from another thread; the bot notices at its next wait.
 finish_requested = False
+stop_requested = False
+paused = False
+pause_key_was_down = False
 
 
 class Stop(Exception):
     """The user asked the bot to stop."""
 
 
-def check_stop():
-    """Raise Stop if the stop key is held or the mouse is in the top-left corner."""
+def reset_requests():
+    """Forget every stop, finish and pause request, before a new session."""
+    global finish_requested, stop_requested, paused
+    finish_requested = stop_requested = paused = False
+
+
+def request_finish():
+    """Ask the bot to stop once the current match is over."""
     global finish_requested
-    if keyboard.is_pressed(STOP_KEY) or pyautogui.position() == (0, 0):
-        raise Stop
-    if not finish_requested and keyboard.is_pressed(FINISH_KEY):
+    if not finish_requested:
         finish_requested = True
         ui.info("Stopping after this match.")
-    if keyboard.is_pressed(PAUSE_KEY):
-        pause()
 
 
-def wait_key_state(key, down):
-    """Block until `key` is down (or up), still honouring the stop key."""
-    while keyboard.is_pressed(key) != down:
-        if keyboard.is_pressed(STOP_KEY):
-            raise Stop
-        time.sleep(0.03)
+def set_paused(value):
+    """Pause or resume the bot."""
+    global paused
+    if value != paused:
+        paused = value
+        (ui.alert if value else ui.ok)("PAUSED: press F8 to resume" if value else "resumed")
 
 
-def pause():
-    """Hold everything until the pause key is pressed again."""
-    wait_key_state(PAUSE_KEY, False)
-    ui.alert("PAUSED: press F8 to resume")
-    wait_key_state(PAUSE_KEY, True)
-    wait_key_state(PAUSE_KEY, False)
-    ui.ok("resumed")
+def poll_requests():
+    """Read the control keys. Raise Stop if the bot should stop now."""
+    global pause_key_was_down
+    if stop_requested or keyboard.is_pressed(STOP_KEY) or pyautogui.position() == (0, 0):
+        raise Stop
+    if keyboard.is_pressed(FINISH_KEY):
+        request_finish()
+    down = keyboard.is_pressed(PAUSE_KEY)
+    if down and not pause_key_was_down:
+        set_paused(not paused)
+    pause_key_was_down = down
+
+
+def check_stop():
+    """Raise Stop on a stop request, and hold here for as long as the bot is paused."""
+    poll_requests()
+    while paused:
+        time.sleep(0.05)
+        poll_requests()
 
 
 def sleep(seconds, exact=False):

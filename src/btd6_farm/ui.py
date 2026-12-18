@@ -7,6 +7,16 @@ import time
 os.system("")  # switches on ANSI escape handling in older Windows consoles
 
 COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+stream = None  # where log lines go; None is whatever stdout is at the time
+
+
+def log_to_stderr():
+    """Send log lines to stderr, for when stdout carries a protocol."""
+    global stream, COLOR
+    stream = sys.stderr
+    COLOR = sys.stderr.isatty() and "NO_COLOR" not in os.environ
+
+
 CODES = {"dim": 90, "red": 91, "green": 92, "yellow": 93, "magenta": 95, "cyan": 96, "bold": 1}
 
 
@@ -21,7 +31,7 @@ def log(text, style=None, mark=" "):
     """Print a timestamped line, optionally coloured and marked."""
     stamp = paint(time.strftime("%H:%M:%S"), "dim")
     styles = (style,) if style else ()
-    print(f"{stamp} {paint(mark, *styles)} {paint(text, *styles)}")
+    print(f"{stamp} {paint(mark, *styles)} {paint(text, *styles)}", file=stream or sys.stdout, flush=True)
 
 
 def info(text):

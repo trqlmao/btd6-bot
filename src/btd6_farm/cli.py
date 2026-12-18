@@ -9,12 +9,15 @@ btd6-farm screens            record screen probes
 btd6-farm strategies         list strategies; --copy NAME to get one to edit
 btd6-farm stats              what the bot has done so far
 btd6-farm config             show the settings and where they are stored
+btd6-farm mcp                serve MCP on stdin/stdout, for an agent's client to start
+btd6-farm --mcp [PORT]       menu or run, plus MCP on 127.0.0.1 (default port 8765)
 """
 
 import argparse
 import time
 
-from . import calibrate, inputs, maps, mem, screens, session, settings, strategy, towers, ui
+from . import calibrate, inputs, maps, mcp_server, screens, settings, strategy, towers, ui
+from .control import ControlError, Controller
 
 
 def hours_text(hours):
@@ -178,32 +181,24 @@ def record_screens(cfg):
 # -- commands -----------------------------------------------------------------
 
 
-def start(cfg, runs=None, hours=None, plan=None):
-    """Run a farming session and print its summary."""
-    chosen = load_plan(cfg)
-    if not chosen:
-        return
-    gaps = settings.missing(cfg, chosen)
-    if gaps:
-        ui.error("Record positions first. Missing: " + ", ".join(gaps))
-        return
+def start(controller, runs=None, hours=None, plan=None):
+    """Start a session in the background. Return True if it started."""
     try:
-        game = mem.Game()
-    except (OSError, LookupError, RuntimeError) as problem:
-        ui.error(f"Cannot read the game: {problem}")
-        return
-    if game.state() is not None:
-        ui.error("A match is loaded. Go to the BTD6 home screen first.")
-        return
-    run = session.Session(cfg, game, plan)
+        chosen = controller.start(runs, hours, plan)
+    except ControlError as problem:
+        ui.error(str(problem))
+        return False
     ui.info(f"Playing {chosen.name}. F10 stops, F9 stops after this match, F8 pauses.")
-    try:
-        run.farm(runs, hours)
-    except inputs.Stop:
-        ui.warn("Stopped by you.")
-    except RuntimeError as problem:
-        ui.error(f"Stopped: {problem}")
-    ui.info(f"Session: {run.summary()}. Bot time today: {settings.seconds_today() / 3600:.1f} h")
+    return True
+
+
+def run_to_the_end(controller, runs, hours, plan):
+    """Play a session in the foreground, for the `run` command."""
+    if start(controller, runs, hours, plan):
+        try:
+            controller.wait()
+        except KeyboardInterrupt:
+            controller.stop()
 
 
 def show_stats():
@@ -241,41 +236,86 @@ def show_strategies(copy=None):
     print(f"\n  Your own strategy files go in {strategy.user_folder()}")
 
 
-MENU = [
-    ("1", "Start (be on the BTD6 home screen)", None),
-    ("2", "Choose the towers to farm", edit_rotation),
-    ("3", "XP targets", edit_targets),
-    ("4", "Choose the strategy", edit_strategy),
-    ("5", "Record positions (be inside a match)", record_positions),
-    ("6", "Record screen probes", record_screens),
-    ("7", "Session and daily limits", edit_limits),
-    ("8", "Statistics", None),
-    ("q", "Quit", None),
+IDLE_MENU = [
+    ("1", "Start (be on the BTD6 home screen)"),
+    ("2", "Choose the towers to farm"),
+    ("3", "XP targets"),
+    ("4", "Choose the strategy"),
+    ("5", "Record positions (be inside a match)"),
+    ("6", "Record screen probes"),
+    ("7", "Session and daily limits"),
+    ("8", "Statistics"),
+    ("q", "Quit"),
 ]
+RUNNING_MENU = [
+    ("p", "Pause / resume"),
+    ("f", "Finish after this match"),
+    ("s", "Stop now"),
+    ("2", "Choose the towers to farm (from the next match)"),
+    ("3", "XP targets"),
+    ("7", "Session and daily limits"),
+    ("8", "Statistics"),
+    ("r", "Refresh"),
+    ("q", "Quit (stops the session)"),
+]
+EDITS = {
+    "2": edit_rotation,
+    "3": edit_targets,
+    "4": edit_strategy,
+    "5": record_positions,
+    "6": record_screens,
+    "7": edit_limits,
+}
 
 
-def menu(cfg):
-    """Show the menu until the user quits; every change is saved at once."""
+def menu(controller):
+    """Show the menu until the user quits; it stays usable while a session runs.
+
+    Every change is saved at once, and a running session picks it up at its
+    next match. Recording is left out while running: it uses F8 and F9,
+    which pause and end the session.
+    """
+    cfg = controller.cfg
     while True:
+        running = controller.running()
         show_status(cfg)
+        ui.rows([("Bot", ui.paint(controller.describe(), "green" if running else "dim"))])
         print()
-        choice = ui.choose([(key, label) for key, label, _ in MENU])
+        choice = ui.choose(RUNNING_MENU if running else IDLE_MENU)
         if choice == "q":
+            controller.stop()
             return
         if choice == "1":
-            start(cfg)
-            continue
-        if choice == "8":
+            start(controller)
+        elif choice == "8":
             show_stats()
-            continue
-        next(action for key, _, action in MENU if key == choice)(cfg)
-        settings.save(cfg)
-        ui.ok("Saved.")
+        elif choice in ("p", "f", "s"):
+            try:
+                {"p": lambda: controller.pause(not inputs.paused), "f": controller.finish, "s": controller.stop}[
+                    choice
+                ]()
+            except ControlError as problem:  # the session ended while the menu was showing
+                ui.warn(str(problem))
+        elif choice in EDITS:
+            EDITS[choice](cfg)
+            settings.save(cfg)
+            ui.ok("Saved.")
+
+
+def serve_mcp(controller, port):
+    """Start the local MCP server next to the menu. Return True if it is up."""
+    try:
+        url = mcp_server.serve_http(controller, port)
+    except ImportError:
+        ui.error('The MCP server needs an extra package: pip install "btd6-farm[mcp]"')
+        return False
+    ui.ok(f"MCP server: {url}")
+    return True
 
 
 def main(argv=None):
     """Entry point of the btd6-farm command."""
-    commands = ["menu", "run", "calibrate", "screens", "strategies", "stats", "config"]
+    commands = ["menu", "run", "calibrate", "screens", "strategies", "stats", "config", "mcp"]
     parser = argparse.ArgumentParser(prog="btd6-farm", description=__doc__.splitlines()[0])
     parser.add_argument("command", nargs="?", default="menu", choices=commands)
     parser.add_argument("--runs", type=int, help="run: stop after this many matches")
@@ -283,16 +323,34 @@ def main(argv=None):
     parser.add_argument("--towers", type=towers.parse_plan, help='run: towers to farm, e.g. "druid:2-0-5 ace:2-0-5"')
     parser.add_argument("--strategy", help="run, calibrate: use this strategy instead of the saved one")
     parser.add_argument("--copy", metavar="NAME", help="strategies: copy NAME into your folder to edit it")
+    parser.add_argument(
+        "--mcp", metavar="PORT", type=int, nargs="?", const=8765, help="menu, run: also serve MCP on 127.0.0.1:PORT"
+    )
+    parser.add_argument("--live", action="store_true", help="mcp: let the MCP client click and type in the game")
     args = parser.parse_args(argv)
 
     cfg = settings.load()
     towers.configure(cfg["keys"])
     if args.strategy:
         cfg["strategy"] = args.strategy
+    if args.live:
+        cfg["mcp_live_input"] = True
+    controller = Controller(cfg)
+    if args.command == "mcp":
+        try:
+            mcp_server.serve_stdio(controller)
+        except ImportError:
+            ui.error('The MCP server needs an extra package: pip install "btd6-farm[mcp]"')
+        finally:
+            controller.stop()
+        return
+    port = args.mcp or cfg["mcp_port"]
+    if port and args.command in ("menu", "run"):
+        serve_mcp(controller, port)
     if args.command == "menu":
-        menu(cfg)
+        menu(controller)
     elif args.command == "run":
-        start(cfg, args.runs, args.hours, args.towers)
+        run_to_the_end(controller, args.runs, args.hours, args.towers)
     elif args.command == "calibrate":
         record_positions(cfg)
         settings.save(cfg)
