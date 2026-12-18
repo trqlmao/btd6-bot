@@ -8,7 +8,7 @@ built raises ControlError with a message for the user.
 
 from ..core import settings
 from ..play import safety, strategy
-from ..rules import paragon, progress, records, rounds, towers
+from ..rules import maps, paragon, progress, records, rounds, towers
 from .control import ControlError
 
 ROUND_SETS = {"default": "DefaultRoundSet", "abr": "AlternateRoundSet"}
@@ -149,6 +149,109 @@ def medals(game, rows=MEDAL_ROWS):
         **{key: value for key, value in summary.items() if key != "closest"},
         "closest": [{"map": m, "earned": e, "missing": x} for m, e, x in summary["closest"][:rows]],
     }
+
+
+def medal_details(game, names=None):
+    """Return a row per map, difficulty and mode played: wins, best round and a no-save win, or raise.
+
+    `names` limits the rows to those maps, in that order. Each row is
+    {"map", "difficulty", "mode", "times", "best_round", "no_save"}; a
+    field the game does not give is None.
+    """
+    details = game.medal_details()
+    if details is None:
+        raise ControlError("Medal details cannot be read.")
+    return [
+        {"map": name, "difficulty": difficulty, "mode": mode, **info}
+        for name in (details if names is None else [n for n in names if n in details])
+        for difficulty, modes in details[name].items()
+        for mode, info in modes.items()
+    ]
+
+
+def bot_maps(cfg):
+    """Return the plain names of the map the bot would pick (the chosen strategy's), or an empty set."""
+    try:
+        wanted = strategy.load(cfg["strategy"]).map
+    except strategy.Invalid:
+        return set()
+    entry = cfg.get("maps", {}).get(wanted, {})
+    names = [wanted, entry.get("game_name") or "", *maps.MAP_IDS.get(wanted, [])]
+    return {plain(name) for name in names if name}
+
+
+def saved_games(game, cfg):
+    """Return the profile's saves, each with "overwritten" when the bot's next match replaces it, or raise.
+
+    Picking a map that has a save brings up "Overwrite save?" whatever the
+    difficulty and mode, and the bot answers OK, so any save on its map goes.
+    """
+    saves = game.saved_games()
+    if saves is None:
+        raise ControlError("Saved games cannot be read.")
+    mine = bot_maps(cfg)
+
+    def replaced(save):
+        """Tell whether the save's map is the bot's, by game id or by its snake-case name."""
+        name = save["map"] or ""
+        return bool(name) and (plain(name) in mine or plain(maps.key_for(name)) in mine)
+
+    return [{**save, "overwritten": replaced(save)} for save in saves]
+
+
+def account_progress(game):
+    """Return account progression (see the reader's progress()) with sets as sorted lists, or raise."""
+    found = game.progress()
+    if found is None:
+        raise ControlError("Account progress cannot be read.")
+    return {key: sorted(value) if isinstance(value, set | frozenset) else value for key, value in found.items()}
+
+
+def lifetime_stats(game):
+    """Return the game's lifetime counters by its own names, or raise."""
+    found = game.stats()
+    if found is None:
+        raise ControlError("Lifetime statistics cannot be read.")
+    return found
+
+
+def events(game):
+    """Return event info, read only, with the next daily reward as ISO text (or None), or raise."""
+    found = game.events()
+    if found is None:
+        raise ControlError("Events cannot be read.")
+    due = found["daily_reward"]["next"]
+    return {**found, "daily_reward": {**found["daily_reward"], "next": due.isoformat() if due else None}}
+
+
+def screen(game):
+    """Return {"menu", "in_game", "transitioning", "selection"}: where the game is, or raise.
+
+    `menu` is the menu showing, None in a match; `selection` is the map,
+    difficulty and mode picked on the menus, None when it does not read.
+    """
+    state = game.menu()
+    if state is None:
+        raise ControlError("The game's screen cannot be read; it may be between screens.")
+    return {"menu": state["name"], "in_game": state["in_game"], "transitioning": state["transitioning"],
+            "selection": game.selection()}  # fmt: skip
+
+
+def screen_name(game):
+    """Return a short name for the game's screen ("MainMenuUi", "in a match"), or None if unreadable."""
+    try:
+        found = screen(game)
+    except ControlError:
+        return None
+    return found["menu"] or ("in a match" if found["in_game"] else None)
+
+
+def match_view(game):
+    """Return {"towers", "selected", "placement"} for the loaded match, or raise when none is."""
+    placed = game.towers()
+    if placed is None:
+        raise ControlError("No match is loaded, or its towers cannot be read.")
+    return {"towers": placed, "selected": game.selected_tower(), "placement": game.placement()}
 
 
 def safety_view(game, cfg):

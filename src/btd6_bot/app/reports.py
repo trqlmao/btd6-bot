@@ -15,8 +15,13 @@ def hours_text(hours):
     return f"{hours:g} h" if hours else "no limit"
 
 
-def show_status(cfg, bot=None, running=False):
-    """Print the current settings in a panel; `bot` is a line about the session, `running` whether one runs."""
+def show_status(cfg, bot=None, running=False, game=None):
+    """Print the current settings in a panel.
+
+    `bot` is a line about the session, `running` whether one runs, and
+    `game` the attached reader: while a session runs, the screen the game
+    shows is read from it (memory only, no input).
+    """
     plan = load_plan(cfg)
     used = records.hours(records.seconds_today(settings.history()))
     rows = []
@@ -24,6 +29,9 @@ def show_status(cfg, bot=None, running=False):
     if bot:
         badge = ui.chip("RUNNING", "chip.on") if running else ui.chip("IDLE", "chip.off")
         rows.append(("Bot", bot))
+    if running and game is not None:
+        where = views.screen_name(game)
+        rows.append(("Game screen", ui.paint(where) if where else ui.paint("between screens", "dim")))
     rows.append(("Strategy", ui.paint(cfg["strategy"], "accent")))
     if plan:
         gaps = settings.missing(cfg, plan)
@@ -57,8 +65,8 @@ def show_status(cfg, bot=None, running=False):
     ui.panel("BTD6 bot", rows, subtitle=inputs.KEYS_HELP, badge=badge)
 
 
-def show_stats():
-    """Print what the bot has done today and in total."""
+def show_stats(game=None):
+    """Print what the bot has done today and in total, and the game's screen when `game` is attached."""
     entries = settings.history()
     today = records.today()
     periods = [records.totals([entry for entry in entries if entry["day"] == today]), records.totals(entries)]
@@ -90,6 +98,9 @@ def show_stats():
             for tower in periods[1]["spent"]
         ),
     ])  # fmt: skip
+    where = views.screen_name(game) if game is not None else None
+    if where:
+        ui.say(ui.paint("Game screen: ", "label") + ui.paint(where))
 
 
 def show_strategies(copy=None):

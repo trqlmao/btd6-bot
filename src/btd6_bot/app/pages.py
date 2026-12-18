@@ -15,6 +15,7 @@ PARAGON_BAR = 12  # width of the unlock progress bar
 INSTA_TIERS_SHOWN = 6  # tier sets listed per tower, best first
 INCOME_ROWS = 30  # longer round tables show their first and last third of this
 DEFAULT_MEDIUM_PRICE = 500_000  # suggested when a paragon's price cannot be read
+DATE_CHARS = 16  # "YYYY-MM-DD HH:MM" of an ISO time
 
 
 def overview(game, cfg):
@@ -110,6 +111,89 @@ def medals_page(game):
     ]  # fmt: skip
     ui.table(["Closest maps", "Medals>", "Missing"], body)
     ui.say(ui.paint(f"Counted over the {summary['maps']} maps you have opened; co-op medals are not counted.", "dim"))
+    closest = [name for name, _, _ in summary["closest"][: views.MEDAL_ROWS]]
+    try:
+        rows = views.medal_details(game, closest)
+    except ControlError as problem:  # the totals above still stand
+        ui.say(ui.paint(str(problem), "warn"))
+        return
+    ui.say()
+    ui.table(["Map", "Difficulty", "Mode", "Wins>", "Best round>", "No-save win"], [
+        [escape(progress.shown(row["map"])), escape(row["difficulty"]), escape(progress.shown(row["mode"])),
+         unknown(row["times"]), unknown(row["best_round"]),
+         "?" if row["no_save"] is None else ui.paint("yes", "good") if row["no_save"] else "no"]
+        for row in rows
+    ])  # fmt: skip
+
+
+def unknown(value):
+    """Return a number as text with thousands separators, or "?" for one the game did not give."""
+    return "?" if value is None else f"{value:,}"
+
+
+def saves_page(game, cfg):
+    """Print the saved games, marking the ones the bot's next match would overwrite."""
+    saves = views.saved_games(game, cfg)
+    ui.heading(f"Saved games: {len(saves)}")
+    if not saves:
+        ui.say(ui.paint("No saved games.", "dim"))
+        return
+    body = [
+        [escape(progress.shown(save["map"] or "?")), escape(save["difficulty"] or "?"),
+         escape(progress.shown(save["mode"] or "?")), unknown(save["round"]),
+         ui.paint("won, in freeplay", "good") if save["won"] else "",
+         ui.paint("bot overwrites", "warn") if save["overwritten"] else ""]
+        for save in saves
+    ]  # fmt: skip
+    ui.table(["Map", "Difficulty", "Mode", "Round>", "", ""], body)
+    ui.say(ui.paint("Starting any match on a map with a save replaces that save, whatever its difficulty and mode.",
+                    "dim"))  # fmt: skip
+
+
+def progress_page(game):
+    """Print veteran rank, knowledge points, trophies, towers being unlocked and paragons bought."""
+    found = views.account_progress(game)
+    ui.heading("Progress")
+    trophies = unknown(found["trophies"])
+    if found["lifetime_trophies"] is not None:
+        trophies += ui.paint(f"  {found['lifetime_trophies']:,} earned in all", "dim")
+    paragons = found["paragons_purchased"]
+    ui.rows([
+        ("Veteran rank", ui.paint(unknown(found["veteran_rank"]))
+         + ui.paint(f"  {unknown(found['veteran_xp'])} XP", "dim")),
+        ("Knowledge points", ui.paint(unknown(found["knowledge_points"]))),
+        ("Trophies", ui.paint(trophies)),
+        ("Paragons owned", ui.paint("?" if paragons is None else
+                                    ", ".join(shown_tower(p) for p in paragons) or "none")),
+    ])  # fmt: skip
+    if found["unlock_progress"]:
+        ui.say()
+        body = [[escape(progress.shown(tower)), f"{xp:,}"] for tower, xp in sorted(found["unlock_progress"].items())]
+        ui.table(["Being unlocked", "XP>"], body)
+
+
+def stats_page(game):
+    """Print the game's own lifetime counters."""
+    found = views.lifetime_stats(game)
+    ui.heading("Lifetime statistics")
+    # The game's camelCase names read as words once spaced ("bloonsPopped" -> "Bloons Popped").
+    ui.table(["Counter", "Count>"], [[escape(progress.shown(name[:1].upper() + name[1:])), unknown(value)]
+                                      for name, value in found.items()])  # fmt: skip
+
+
+def events_page(game):
+    """Print collection event amounts and when the next daily reward is due; read only."""
+    found = views.events(game)
+    ui.heading("Events")
+    due = found["daily_reward"]["next"]
+    ui.rows([("Next daily reward", ui.paint(due.replace("T", " ")[:DATE_CHARS] + " UTC" if due else "unknown")),
+             ("Daily reward day", ui.paint(unknown(found["daily_reward"]["index"])))])  # fmt: skip
+    if found["collection"]:
+        ui.say()
+        body = [[escape(progress.shown(event)), unknown(info["collected"]), unknown(info["rewarded_for"])]
+                for event, info in found["collection"].items()]  # fmt: skip
+        ui.table(["Collection event", "Collected>", "Rewarded for>"], body)
+    ui.say(ui.paint("Shown only; the bot never plays or claims events.", "dim"))
 
 
 def achievements_page(game):
@@ -211,6 +295,10 @@ PAGES = [
     ("i", "Insta monkeys"),
     ("p", "Powers"),
     ("k", "Monkey knowledge"),
+    ("g", "Saved games"),
+    ("v", "Progress"),
+    ("t", "Lifetime statistics"),
+    ("e", "Events"),
     ("s", "Account safety"),
     "Tools",
     ("r", "Paragons", "unlock progress"),
@@ -243,6 +331,10 @@ def account_menu(controller):
             "i": lambda: instas_page(game, controller.cfg),
             "p": lambda: powers_page(game),
             "k": lambda: knowledge_page(game),
+            "g": lambda: saves_page(game, controller.cfg),
+            "v": lambda: progress_page(game),
+            "t": lambda: stats_page(game),
+            "e": lambda: events_page(game),
             "r": lambda: paragons_page(game),
             "c": lambda: calculator_page(game),
             "n": lambda: income_page(game),
@@ -386,7 +478,9 @@ def show_everything(controller):
         ui.warn(str(problem))
         return
     overview(game, controller.cfg)
-    for page in (heroes_page, medals_page, achievements_page, powers_page, knowledge_page):
+    pages = (heroes_page, medals_page, achievements_page, powers_page, knowledge_page, progress_page, stats_page,
+             events_page, lambda game: saves_page(game, controller.cfg))  # fmt: skip
+    for page in pages:
         try:
             page(game)
         except ControlError as problem:
