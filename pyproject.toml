@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "btd6-farm"
 version = "0.1.0"
 description = "Tower XP farming bot for Bloons TD 6 (Windows)."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["keyboard>=0.13.5", "pyautogui>=0.9.54"]
 

@@ -89,6 +89,5 @@ participating, you agree to abide by it.
 
 ## License
 
-No license has been chosen yet. Until one is, contributions are accepted on
-the understanding that they will be released under the license the project
-adopts.
+By contributing, you agree that your contributions are licensed under the
+project's [LICENSE](LICENSE).

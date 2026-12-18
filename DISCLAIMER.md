@@ -37,7 +37,7 @@ with this project, and maintain this purely as community tooling.
 
 This software is provided **AS IS, WITHOUT WARRANTY OF ANY KIND**, express or
 implied, including merchantability, fitness for a particular purpose, and
-non-infringement.
+non-infringement. The [LICENSE](LICENSE) governs.
 
 ## User responsibility
 

@@ -144,4 +144,4 @@ See [SECURITY.md](SECURITY.md) — please report vulnerabilities privately.
 
 ## License
 
-No license has been chosen yet, so all rights are reserved for now.
+MIT — see [LICENSE](LICENSE).
