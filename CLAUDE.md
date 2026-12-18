@@ -24,9 +24,12 @@ app     cli.py (args) -> menu.py -> editors / reports / pages
         control.Controller: runs a session on a worker thread
 play    session.Session(cfg, game).farm()   rotation, goals, safety.Guard
           per match:
-          ├─ navigator.Navigator   home -> map -> difficulty -> mode -> home
-          └─ runner.Runner         runs strategy.Strategy.steps in the match
-               └─ actions.Actions  place / upgrade / sell, checked by cash
+          ├─ navigator.Navigator   home -> map -> difficulty -> mode -> home,
+          │                        each click a step checked by game.menu()
+          └─ runner.Runner         runs strategy.Strategy.steps in the match,
+               │                   ends on the VictoryUI / DefeatUI screen
+               └─ actions.Actions  place / upgrade / sell, checked by the
+                                   tower list and panel, cash as fallback
 human   inputs.py: the one entry point for input. state.py (stop, pause,
         do not disturb), motion.py (cursor, clicks, keys), alerts.py,
         habits.py (idle cursor)
@@ -37,11 +40,17 @@ game    reader.Game: what the game knows (.state(), prices, profile...),
           from the type-definition table, fields by name
         window.py (position, focus), screens.py (probes)
 core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py
-rules   pure: towers, maps, knowledge, paragon, rounds, progress, records
+rules   pure: towers, maps, camera, knowledge, paragon, rounds, progress,
+        records
 ```
 
-`reader.Game.state()` returns `{cash, health, round, won, lost, popup}`, or
-None when no match is loaded.
+`reader.Game.state()` returns `{cash, health, lives, round, won, lost,
+popup, round_running, started, between_rounds, paused, end_round}`, or None
+when no match is loaded. Other reads used to steer: `menu()` (the open
+screen's name, transitioning, load lock, in_game), `selection()`,
+`map_page()`, `popups()`, `end_summary()`, `saved_games()`, `towers()`,
+`selected_tower()` and `placement()`. Each returns None when it cannot
+read, and every caller has a fallback for None.
 
 Positions are never pixels. A point is `{"fx", "fy"}`, fractions of the game
 window's client area, optionally with `"spread"` (click scatter as a share of
@@ -50,17 +59,14 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 
 ## The patterns that matter
 
-- **Cash is the only feedback on a purchase.** `Actions.place` and
-  `Actions.upgrade` read cash before and after; no change means the action
-  did not happen (invalid spot, locked upgrade, or too little cash).
-
-  ```python
-  before = self.cash()
-  inputs.press(towers.key(kind))
-  inputs.click(target, CLICK_DELAY, spread=0)
-  if self.cash_after(before) != before:
-      ...  # placed
-  ```
+- **Memory confirms a purchase; cash is the fallback.** `Actions.place`
+  hovers the held tower and skips a spot `placement().valid` marks blocked,
+  then counts a placement when a new id shows in `towers()`. `upgrade`
+  presses only a path the panel (`selected_tower()`) marks buyable, after
+  checking the panel shows the clicked tower, and confirms by the tier
+  rising. When those reads return None, cash before and after decides.
+  Call optional readers through `actions.read_game`, so a fake game
+  without one still works.
 
 - **Prices plan, cash decides.** `game.prices()` gives the match's price
   list with upgrade names; monkey knowledge is not in it. `Actions.prices`
@@ -92,13 +98,26 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   on the same PC. `inputs.idle` only moves the cursor when the game is
   focused and do not disturb is off, and stops mid-path (`HandsOff`) when
   either changes. `Runner.watch` does not move it at all.
-- **Only click on screens you can account for.** A match being loaded comes
-  from memory; menus and popups come from probes in `screens.py`, which may
-  not be recorded. `screens.seen` returns True, False or None (unknown), and
-  every caller has a fallback for None. When lost, `Navigator` keeps a
-  screenshot and asks the user through `inputs.summon`.
-- **A loaded match is verified before it is played.** Menu clicks are blind,
-  and one swallowed click once loaded Impoppable on another map.
+- **Only click on screens you can account for.** Menus and popups come
+  from memory: `Navigator.step` clicks, then polls `look()` (menu,
+  selection, map page, popups) until the expected screen settles. A click
+  that changed nothing is retried once; any other screen or an unknown
+  popup gets a screenshot and `inputs.summon`. `Navigator.recover` finds
+  the way home from known screens (Escape, or the Home button on pause,
+  victory and defeat). Only when `menu()` is None does the navigator fall
+  back to timed clicks and the probes in `screens.py`, whose `seen`
+  returns True, False or None (unknown).
+- **Saves are the user's.** Picking a map with a save shows "Overwrite
+  save?". A save of the very difficulty and mode the bot plays is
+  replaced; any other goes to the user unless `overwrite_saves` is set.
+  Never accept or cancel that prompt silently.
+- **A match ends on its end screen.** `gameWon` stays set through
+  freeplay, so `Runner.ended` waits for `menu()` to name VictoryUI or
+  DefeatUI and keeps `end_summary()`. The flags decide only when the menu
+  reader is missing or stays unreadable past `ENDING_GRACE`. The pause
+  menu is not a stall.
+- **A loaded match is verified before it is played.** One swallowed menu
+  click once loaded Impoppable on another map.
   `Navigator.load` compares `game.match_info()` with the strategy and
   `enter_match` refuses to run steps on anything else.
 - **One driver at a time.** `control.driving()` holds a named mutex while a
