@@ -33,7 +33,7 @@ The tests do not need the game: the buying logic runs against a fake one.
    describing the problem and your proposed approach.
 2. **Fork** and create a branch: `feat/short-description` or `fix/short-description`.
 3. **Write or update tests** for any behavior change. A new feature or bug fix
-   lands with its test in the same PR. `tests/test_bot.py` shows how to test
+   lands with its test in the same PR. `tests/test_runner.py` shows how to test
    bot behavior without the game.
 4. **Format + lint** with `ruff format .` and `ruff check .`. CI rejects
    misformatted code.
@@ -42,6 +42,19 @@ The tests do not need the game: the buying logic runs against a fake one.
    (see below).
 7. **PR description**: explain *why*, not just *what*. Link the issue (`Fixes #123`).
 8. **One concern per PR** when reasonable.
+
+### Checking in the game
+
+The tests cannot press a real button. After a change to input, navigation or
+a step, play one match with the bundled strategy and confirm:
+
+- the match loads from the home screen, also with a leftover save;
+- every tower lands on its spot and the cash ends near zero;
+- the round starts on fast-forward and the bot tabs out;
+- the bot returns to the home screen after the win and starts the next match;
+- F9 ends the session after the match, F8 pauses, F10 stops at once.
+
+Say in the PR which of these you checked.
 
 ## Commit messages
 

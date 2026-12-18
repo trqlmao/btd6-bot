@@ -20,3 +20,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and idle cursor behaviour.
 - Tab-in alert instead of taking window focus; input is only ever sent while
   the game is focused.
+- Strategy files: a match is described in TOML (map, difficulty, mode, steps)
+  and validated before anything is clicked. Steps: place, upgrade, buy,
+  spend, free, start, wait, target, ability, sell, shuffle.
+- Any single-player map, difficulty and mode can be reached; unknown maps are
+  added by category, page and slot.
+- Positions are recorded per map. Earlier configs are migrated to Monkey
+  Meadow without recording again.
+- Optional screen probes for the home screen, level-up popups, the
+  save-overwrite prompt and collection event rewards, read from the window
+  even when it is covered.
+- Tower XP read from the profile: XP targets take a tower out of the rotation,
+  and the session summary shows the XP gained.
+- Auto start is checked before a session, and fast-forward is only toggled
+  when it is off.
+- F9 stops after the current match, F8 pauses; `delay_scale` slows every wait.
+- `keys` setting for key bindings that differ from the game's defaults.
+- `stats`, `screens` and `strategies` commands; cash spent per tower type and
+  level-ups are recorded per match.
+- A screenshot is kept whenever the bot gives up on a screen, and the user is
+  asked to take over instead of the bot clicking blind.
+
+### Changed
+
+- The memory scan at the first start after a game launch takes under a minute
+  instead of about two.
+- `bot.py` and `layout.py` are replaced by `session`, `navigator`, `runner`,
+  `actions`, `strategy`, `maps` and `screens`.

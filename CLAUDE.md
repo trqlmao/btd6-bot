@@ -6,8 +6,9 @@ every file, also load [llms.txt](llms.txt).
 
 ## What this is
 
-A Windows-only Python bot that farms tower XP in Bloons TD 6 by looping one
-map and mode (Monkey Meadow, Easy, Deflation). It drives the real mouse and
+A Windows-only Python bot that replays a strategy in Bloons TD 6 single-player
+matches, built for farming tower XP. A strategy is a TOML file: a map, a
+difficulty, a mode and the steps to take. The bot drives the real mouse and
 keyboard through Win32, and reads match state from the game's memory without
 writing to it. Entry point: `btd6_farm.cli:main` (the `btd6-farm` command, or
 `python -m btd6_farm`).
@@ -17,49 +18,64 @@ writing to it. Entry point: `btd6_farm.cli:main` (the `btd6-farm` command, or
 ```
 cli.py ── menu / commands ──> settings.py  (config.json in %APPDATA%\btd6-farm)
    │
-   └─> bot.Bot(cfg, game).farm(plan)
-          per match:  enter_match -> set_up_towers -> start_round
-                      -> wait_for_end -> go_home
-          │
-          ├─ inputs.py   every click / key press; refuses to act unless
-          │              BTD6 is focused, and calls the user instead
-          ├─ layout.py   where menu buttons are (fractions of the window)
-          ├─ window.py   window rect, focus, point scatter
-          └─ mem.Game    .state() -> {cash, health, round, won, lost, popup}
-                         or None when no match is loaded
+   └─> session.Session(cfg, game).farm()      what to farm, limits, record
+          per match:
+          ├─ navigator.Navigator   home -> map -> difficulty -> mode -> home
+          │     ├─ maps.py         where menu buttons are (window fractions)
+          │     └─ screens.py      probes: is this screen showing?
+          └─ runner.Runner         runs strategy.Strategy.steps in the match
+                └─ actions.Actions place / upgrade / sell, checked by cash
+
+   inputs.py   every click and key press; refuses to act unless BTD6 is
+               focused, and calls the user instead
+   mem.Game    .state() -> {cash, health, round, won, lost, popup}, or None
+               when no match is loaded; tower_xp, auto_start, fast_forward
 ```
 
 Positions are never pixels. A point is `{"fx", "fy"}`, fractions of the game
 window's client area, optionally with `"spread"` (click scatter as a share of
-window height). `window.to_screen` converts at the moment of use.
+window height). `window.to_screen` converts at the moment of use. Recorded
+positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 
 ## The patterns that matter
 
-- **Cash is the only feedback on a purchase.** `Bot.place` and `Bot.upgrade`
-  read cash before and after; no change means the action did not happen
-  (invalid spot, locked upgrade, or too little cash).
+- **Cash is the only feedback on a purchase.** `Actions.place` and
+  `Actions.upgrade` read cash before and after; no change means the action
+  did not happen (invalid spot, locked upgrade, or too little cash).
 
   ```python
   before = self.cash()
-  inputs.press(towers.key(tower))
+  inputs.press(towers.key(kind))
   inputs.click(target, CLICK_DELAY, spread=0)
   if self.cash_after(before) != before:
       ...  # placed
   ```
 
+- **A step is a method.** `Runner.step_<name>` runs the step called `<name>`.
+  A new step needs that method, an entry in `strategy.STEPS` (required and
+  optional keys), and a test in `tests/test_runner.py`.
+- **Strategies are data.** `strategy.parse` refuses anything it cannot play,
+  with a reason, before a click is made. Never evaluate strategy content.
+- **Limits live in the session**, not in strategies, so a strategy file
+  cannot switch them off.
 - **All input goes through `inputs`.** `click`, `press` and `tap` call
   `call_user` first, which blocks until BTD6 is focused. Never call
-  `pyautogui` or `keyboard` directly from `bot.py`.
+  `pyautogui` or `keyboard` directly from match code.
 - **Never take focus, never move the mouse while unfocused.** The user works
-  on the same PC. `inputs.idle` only moves the cursor when the game is focused,
-  and `Bot.wait_for_end` does not move it at all.
-- **Memory offsets are resolved by name.** `mem.Game._resolve` walks live
-  objects and looks fields up in the IL2CPP runtime (`Process.fields`). Do not
-  hardcode a field offset; add the field name to the walk.
+  on the same PC. `inputs.idle` only moves the cursor when the game is
+  focused, and `Runner.watch` does not move it at all.
+- **Only click on screens you can account for.** A match being loaded comes
+  from memory; menus and popups come from probes in `screens.py`, which may
+  not be recorded. `screens.seen` returns True, False or None (unknown), and
+  every caller has a fallback for None. When lost, `Navigator` keeps a
+  screenshot and asks the user through `inputs.summon`.
+- **Memory offsets are resolved by name.** `mem.Game._resolve` and
+  `Process.follow` look fields up in the IL2CPP runtime. Do not hardcode a
+  field offset; add the field name to the walk.
 - **`game.state() is None` means "not in a match".** It is how the bot knows a
   match has loaded and that it is back on the home screen.
-- **Tunable numbers are module constants** at the top of `bot.py`, `inputs.py`
-  and `layout.py`. User choices belong in `settings.DEFAULTS`, not constants.
+- **Tunable numbers are module constants** at the top of the module that uses
+  them. User choices belong in `settings.DEFAULTS`, not constants.
 
 ## Pitfalls to avoid
 
@@ -68,13 +84,18 @@ window height). `window.to_screen` converts at the moment of use.
 - Don't add a fixed sleep where a `game.state()` check can tell you the same.
 - Don't make clicks exact by default. Button clicks scatter by the button's
   `spread`; only tower placement retries fall back to the exact spot.
-- Don't import Win32-only modules (`window`, `inputs`, `mem`) in code that
-  must run elsewhere. The whole package is Windows-only and CI runs on
-  `windows-latest`.
-- Don't test against the real game. `tests/test_bot.py` shows the pattern: a
-  `FakeGame` that reacts to patched `inputs.press` / `inputs.click`.
-- Don't put user data in the repo. Config, history and the memory cache live
-  under `settings.home()`.
+- Don't put `spend` in a shuffle with steps that cost money; it empties the
+  wallet. `strategy.check_step` refuses that, keep the rule.
+- Don't ship recorded probes. The game's look changes with updates and
+  events; probes are recorded per machine and are always optional.
+- Don't add a route into multiplayer or competitive menus.
+- Don't import Win32-only modules (`window`, `inputs`, `mem`, `screens`) in
+  code that must run elsewhere. The whole package is Windows-only and CI runs
+  on `windows-latest`.
+- Don't test against the real game. `tests/conftest.py` has a `FakeGame` that
+  reacts to patched `inputs.press` / `inputs.click`; whole matches run on it.
+- Don't put user data in the repo. Config, history, strategies of the user,
+  screenshots and the memory cache live under `settings.home()`.
 
 ## Conventions
 
