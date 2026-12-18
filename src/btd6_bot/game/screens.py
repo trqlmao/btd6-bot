@@ -74,18 +74,24 @@ class BitmapInfoHeader(ctypes.Structure):
 
 
 def grab():
-    """Return a picture of the game window, or None if it cannot be read."""
-    hwnd = window.handle()
-    if user32.IsIconic(hwnd):
-        return None
-    _, _, width, height = window.rect()
-    if width <= 0 or height <= 0:
+    """Return a picture of the game window, or None if it cannot be read (gone, minimised, capture failed)."""
+    try:
+        hwnd = window.handle()
+        if user32.IsIconic(hwnd):
+            return None
+        _, _, width, height = window.rect()
+    except RuntimeError:
         return None
     screen = user32.GetDC(hwnd)
-    memory = gdi32.CreateCompatibleDC(screen)
-    bitmap = gdi32.CreateCompatibleBitmap(screen, width, height)
-    previous = gdi32.SelectObject(memory, bitmap)
+    if not screen:
+        return None
+    memory = bitmap = previous = None
     try:
+        memory = gdi32.CreateCompatibleDC(screen)
+        bitmap = gdi32.CreateCompatibleBitmap(screen, width, height) if memory else None
+        if not bitmap:
+            return None
+        previous = gdi32.SelectObject(memory, bitmap)
         if not user32.PrintWindow(hwnd, memory, PW_CLIENT_FULL):
             return None
         header = BitmapInfoHeader(ctypes.sizeof(BitmapInfoHeader), width, -height, 1, 32, 0, 0, 0, 0, 0, 0)
@@ -93,10 +99,13 @@ def grab():
         if not gdi32.GetDIBits(memory, bitmap, 0, height, pixels, ctypes.byref(header), 0):
             return None
         return Image.frombuffer("RGBA", (width, height), pixels, "raw", "BGRA", 0, 1).convert("RGB")
-    finally:
-        gdi32.SelectObject(memory, previous)
-        gdi32.DeleteObject(bitmap)
-        gdi32.DeleteDC(memory)
+    finally:  # release in reverse order of creation, whatever was created
+        if previous:
+            gdi32.SelectObject(memory, previous)
+        if bitmap:
+            gdi32.DeleteObject(bitmap)
+        if memory:
+            gdi32.DeleteDC(memory)
         user32.ReleaseDC(hwnd, screen)
 
 

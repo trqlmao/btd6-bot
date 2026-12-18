@@ -40,7 +40,7 @@ DEFAULTS = {
     # e.g. {"total": 200, "druid": 10}. Every goal must be reached.
     "insta_goals": {},
     # Per map: where it is in the menu, and the positions recorded on it.
-    "maps": {"monkey_meadow": {**maps.KNOWN["monkey_meadow"], "spots": {}, "lists": {}}},
+    "maps": {"monkey_meadow": {**maps.KNOWN["monkey_meadow"], "spots": {}, "lists": {}}},  # see new_map_entry
     # Recorded screen probes, by screen name.
     "probes": {},
     # Key bindings that differ from BTD6's defaults, e.g. {"mermonkey": "o"}.
@@ -65,6 +65,7 @@ DEFAULTS = {
 }
 
 
+config_lock = threading.RLock()  # held while copying or adding to the shared config
 OLD_FOLDER = "btd6-farm"  # the project's earlier name; its folder is copied over once
 
 
@@ -179,8 +180,15 @@ def load():
 
 
 def save(cfg):
-    """Write the config to disk."""
-    write_json(config_path(), cfg, indent=2)
+    """Write the config to disk.
+
+    The menu, an MCP client and the session share one config dict, each on
+    its own thread; the copy is taken under `config_lock` so the write never
+    sees a dict another thread is growing.
+    """
+    with config_lock:
+        snapshot = copy.deepcopy(cfg)
+    write_json(config_path(), snapshot, indent=2)
 
 
 def game_maps():
@@ -188,12 +196,18 @@ def game_maps():
     return maps.from_game((read_json(game_data_path()) or {}).get("maps") or [])
 
 
+def new_map_entry(location):
+    """Return a fresh config block for a map at menu `location`, with nothing recorded yet."""
+    return {**location, "spots": {}, "lists": {}}
+
+
 def map_entry(cfg, name):
     """Return the config block of map `name`, creating it for a map the bot or the game knows."""
     if name not in cfg["maps"]:
         location = maps.KNOWN.get(name) or game_maps().get(name)
         if location:
-            cfg["maps"][name] = {**location, "spots": {}, "lists": {}}
+            with config_lock:
+                cfg["maps"].setdefault(name, new_map_entry(location))
     return cfg["maps"].get(name)
 
 

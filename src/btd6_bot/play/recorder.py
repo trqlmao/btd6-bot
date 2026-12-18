@@ -12,7 +12,7 @@ costs:
   action records the round it happened in, so the strategy waits for it.
 
 Cash is the only proof that something happened, the same rule the bot
-plays by. When the match ends (or F10 is held), the recording becomes a
+plays by. When the match ends or is left (or F10 is held), the recording becomes a
 strategy file in the user's folder, and each tower's position becomes a
 named spot on the map.
 
@@ -20,21 +20,20 @@ The pure part (`Recording`) takes events and turns them into steps, so it
 can be tested without the game.
 """
 
-import ctypes
 import math
 import time
 from collections import deque
 
 from ..core import settings, ui
 from ..game import window
-from ..play import strategy
 from ..rules import maps, towers
+from . import strategy
 
 POLL = 0.03  # seconds between looks at the mouse, keys and cash
 CONFIRM = 1.5  # seconds an action has to show up in cash
 SELECT_RADIUS = 0.035  # how near a click must be to a tower to select it (share of window height)
+HOTKEY_WINDOW = 10  # seconds a tower hotkey waits for its placement click
 STOP_KEY = "f10"
-VK_LBUTTON = 0x01
 
 
 class Recording:
@@ -145,19 +144,6 @@ def mode_name(game_mode):
     return next((name for name, game in maps.MEDAL_IDS.items() if maps.plain(game) == maps.plain(game_mode)), None)
 
 
-def left_button_down():
-    """Return whether the left mouse button is held."""
-    return bool(ctypes.windll.user32.GetAsyncKeyState(VK_LBUTTON) & 0x8000)
-
-
-def cursor_point():
-    """Return the cursor as a window point, or None outside the game window."""
-    point = ctypes.wintypes.POINT()
-    ctypes.windll.user32.GetCursorPos(ctypes.byref(point))
-    found = window.to_fraction(point.x, point.y)
-    return found if 0 <= found["fx"] <= 1 and 0 <= found["fy"] <= 1 else None
-
-
 def record(game, cfg, key):
     """Watch a match the user plays and save it as strategy `key`. Return the saved path.
 
@@ -180,7 +166,7 @@ def record(game, cfg, key):
     hook = keyboard.on_press(lambda event: events.append((event.name or "").lower()))
     recording = Recording()
     pending = None  # (kind, details, cash before, deadline)
-    held_tower = None
+    held_tower = None  # (tower name, deadline) after its hotkey, until the placement click
     was_down = False
     ui.info(f"Recording {info['map']} {info['difficulty']} {info['mode']}. Play the match; hold F10 to stop early.")
     try:
@@ -192,7 +178,7 @@ def record(game, cfg, key):
             while events:
                 pressed = events.popleft()
                 if pressed in tower_keys:
-                    held_tower = (tower_keys[pressed], time.perf_counter() + 10)
+                    held_tower = (tower_keys[pressed], time.perf_counter() + HOTKEY_WINDOW)
                 elif pressed in upgrade_keys and recording.selected:
                     pending = ("upgrade", upgrade_keys[pressed], cash, time.perf_counter() + CONFIRM)
                 elif pressed == towers.key("sell") and recording.selected:
@@ -201,9 +187,9 @@ def record(game, cfg, key):
                     recording.start()
                 elif pressed == "esc":
                     held_tower = None
-            down = left_button_down()
+            down = window.left_button_down()
             if down and not was_down and window.is_focused():
-                point = cursor_point()
+                point = window.cursor_point()
                 if point and held_tower and time.perf_counter() < held_tower[1]:
                     pending = ("place", (held_tower[0], point), cash, time.perf_counter() + CONFIRM)
                     held_tower = None
@@ -234,8 +220,8 @@ def record(game, cfg, key):
     data = recording.strategy_data(key.replace("-", " ").title(), map_name, info["difficulty"].lower(), mode)
     path = strategy.save_user(key, to_toml(data))
     entry = settings.map_entry(cfg, map_name)
-    if entry is None:
-        entry = cfg["maps"][map_name] = {"spots": {}, "lists": {}}
+    if entry is None:  # a map with no known menu location: positions are kept, the location is recorded later
+        entry = cfg["maps"][map_name] = settings.new_map_entry({})
     for name, tower in recording.towers.items():
         entry["spots"][name] = tower["point"]
     settings.save(cfg)

@@ -211,7 +211,7 @@ def add_map(cfg, name):
     if maps.location_problem(location):
         ui.error(maps.location_problem(location))
         return False
-    cfg["maps"][name] = {**location, "spots": {}, "lists": {}}
+    cfg["maps"][name] = settings.new_map_entry(location)
     return True
 
 
