@@ -8,6 +8,7 @@ from btd6_bot import cli, settings
 def test_xp_targets_are_parsed():
     assert cli.parse_targets("druid:1500000 ace:900_000") == {"druid": 1500000, "ace": 900000}
     assert cli.parse_targets("-") == {}
+    assert cli.parse_targets("druid:paragon ace:Paragon") == {"druid": "paragon", "ace": "paragon"}
     assert cli.targets_problem("druid") and cli.targets_problem("banana:5")
     assert cli.targets_problem("druid:5") is None
 

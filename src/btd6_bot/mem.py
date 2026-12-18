@@ -588,6 +588,76 @@ class Game:
         except (TypeError, KeyError, struct.error):
             return None
 
+    def is_flagged(self):
+        """Return whether the game marks this account as flagged, or None if unreadable.
+
+        A flagged account plays in a separate pool and is shut out of
+        competitive events; the home screen shows two leaves on the
+        settings button. The bot refuses to play on one.
+        """
+        process = self.process
+        try:
+            game = process.u64(self._static("Game", "instance") or 0)
+            player = process.follow(game, "_playerService", "<Player>k__BackingField")
+            return process.unpack(player + process.object_fields(player)["<IsFlagged>k__BackingField"], "<?")
+        except (TypeError, KeyError, struct.error):
+            return None
+
+    # GameModel.paragonDegreeDataModel field -> paragon.DEFAULT_RULES key, and its type.
+    PARAGON_RULES = {
+        "maxPowerFromPops": ("max_pops", "<i"),
+        "maxPowerFromMoneySpent": ("max_money", "<i"),
+        "maxPowerFromTier5Count": ("max_tier5", "<i"),
+        "popsOverX": ("pops_per_power", "<f"),
+        "moneySpentOverX": ("money_divisor", "<f"),
+        "tier5TowersMultByX": ("tier5_power", "<f"),
+        "cashEarnedContributionModifier": ("cash_earned_factor", "<f"),
+        "paidContributionPenalty": ("paid_penalty", "<f"),
+    }
+
+    def paragon_rules(self):
+        """Return the game's paragon degree rules in paragon.DEFAULT_RULES form, or None."""
+        process = self.process
+        try:
+            game = process.u64(self._static("Game", "instance") or 0)
+            model = process.follow(game, "model", "paragonDegreeDataModel")
+            fields = process.object_fields(model)
+            rules = {
+                key: process.unpack(model + fields[name], kind) for name, (key, kind) in self.PARAGON_RULES.items()
+            }
+            table = process.u64(model + fields["powerDegreeRequirements"])
+            count = process.i32(table + 0x18)
+            rules["degrees"] = list(array.array("i", process.read(table + ARRAY_ITEMS, 4 * count)))
+            return rules if count == 100 else None
+        except (TypeError, KeyError, ValueError, struct.error):
+            return None
+
+    def paragons(self):
+        """Return {game tower id: {"cost", "xp", "owned"}} for every paragon, or None.
+
+        `cost` is the Medium price, `xp` the tower XP that unlocks it, and
+        `owned` whether this account has unlocked it.
+        """
+        process = self.process
+        try:
+            game = process.u64(self._static("Game", "instance") or 0)
+            model = process.follow(game, "model")
+            upgrades = self._pointers(process.u64(model + process.object_fields(model)["upgrades"]))
+            fields = process.object_fields(upgrades[0])
+            owned = self._hashset(process.follow(self.profile(), "paragonUpgradesPurchased"))
+            found = {}
+            for upgrade in upgrades:
+                name = process.string(process.u64(upgrade + fields["_name"])) or ""
+                if name.endswith(" Paragon"):
+                    found[name.removesuffix(" Paragon")] = {
+                        "cost": process.i32(upgrade + fields["cost"]),
+                        "xp": process.i32(upgrade + fields["xpCost"]),
+                        "owned": name in owned,
+                    }
+            return found
+        except (TypeError, KeyError, IndexError, struct.error):
+            return None
+
     # Fields of each knowledge effect, by the class that holds them: (key, field, type).
     EFFECTS = {
         "SimTowerDiscountModModel": (

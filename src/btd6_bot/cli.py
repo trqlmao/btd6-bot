@@ -53,7 +53,9 @@ def show_status(cfg, bot=None):
             )
         )
         if plan.farms:
-            targets = "  ".join(f"{tower} {xp:,}" for tower, xp in cfg["xp_targets"].items())
+            targets = "  ".join(
+                f"{tower} {xp:,}" if isinstance(xp, int) else f"{tower} {xp}" for tower, xp in cfg["xp_targets"].items()
+            )
             rows.append(("Farming", ui.paint(towers.format_plan(cfg["rotation"])) + ui.paint("  one per match", "dim")))
             rows.append(("XP targets", ui.paint(targets) if targets else ui.paint("none", "dim")))
         goal = cfg.get("money_goal", 0)
@@ -101,14 +103,17 @@ def edit_rotation(cfg):
 
 
 def parse_targets(text):
-    """Parse 'druid:1500000 ace:900000' into {tower: xp}; '-' is none."""
+    """Parse 'druid:1500000 ace:paragon' into {tower: xp or "paragon"}; '-' is none."""
     targets = {}
     for entry in text.replace(",", " ").split():
         if entry == "-":
             continue
         name, _, amount = entry.partition(":")
+        if amount.lower() == "paragon":
+            targets[towers.normalize(name)] = "paragon"
+            continue
         if not amount.replace("_", "").isdigit():
-            raise ValueError(f"{entry}: write tower:xp, e.g. druid:1500000")
+            raise ValueError(f"{entry}: write tower:xp or tower:paragon, e.g. druid:1500000")
         targets[towers.normalize(name)] = int(amount)
     return targets
 
@@ -144,6 +149,7 @@ def edit_targets(cfg):
     """Change the tower XP at which a tower stops being farmed."""
     ui.heading("XP targets")
     ui.say("A tower leaves the rotation once it has this much XP, as tower:xp.")
+    ui.say("tower:paragon means the XP that unlocks its paragon, read from the game.")
     ui.say("The session ends when every tower is done. '-' for none.")
     current = " ".join(f"{tower}:{xp}" for tower, xp in cfg["xp_targets"].items()) or "-"
     cfg["xp_targets"] = parse_targets(ask_line("XP targets", current, targets_problem))
