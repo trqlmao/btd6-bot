@@ -75,11 +75,69 @@ def test_leftover_cash_buys_a_cheaper_upgrade_on_another_path(make_game):
     assert game.cash == 50
 
 
+def listed(top, middle, bottom):
+    return {"tower": 400, "paths": [[top] * 5, [middle] * 5, [bottom] * 5]}
+
+
+def test_with_prices_only_upgrades_within_reach_are_pressed(make_game):
+    game = make_game(400 + 250)
+    game.costs = {",": 600, ".": 100, "/": 600}
+    game.listed = listed(600, 100, 600)
+    Actions(game, SAFE).spend("druid", "2-0-5", [spot(0), spot(1)])
+    assert game.upgrades == [".", "."]
+    assert "," not in game.keys and "/" not in game.keys
+    assert game.cash == 50
+
+
+def test_with_prices_leftover_cash_reaches_every_tower(make_game):
+    """Six towers, and the cash that remains fits the first one placed as well."""
+    game = make_game(6 * 400 + 6 * 100)
+    game.costs = {",": 5000, ".": 100, "/": 5000}
+    game.listed = listed(5000, 100, 5000)
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(i) for i in range(6)])
+    assert game.upgrades == ["."] * 6 and game.cash == 0
+
+
+def test_a_discount_the_price_list_does_not_know_is_still_used(make_game):
+    game = make_game(400 + 90)
+    game.costs = {",": 5000, ".": 90, "/": 5000}
+    game.listed = listed(5000, 100, 5000)
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
+    assert game.upgrades == ["."] and game.cash == 0
+
+
+def test_an_upgrade_refused_with_the_cash_there_is_not_tried_again(make_game):
+    game = make_game(2 * 400 + 1000)
+    game.locked = {"."}
+    game.listed = listed(5000, 100, 5000)
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0), spot(1)])
+    assert game.keys.count(".") == 1 and game.upgrades == []
+
+
+def test_a_wrong_price_list_cannot_stall_the_buying(make_game):
+    game = make_game(400 + 150)
+    game.costs = {".": 400}
+    game.listed = listed(5000, 100, 5000)
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
+    assert game.upgrades == [] and game.keys.count(".") == 1
+
+
+def test_upgrades_stay_within_what_the_game_allows(make_game):
+    game = make_game(400)
+    game.listed = listed(10, 10, 10)
+    actions = Actions(game, SAFE)
+    assert actions.options("druid", [2, 0, 5]) == {}
+    assert actions.options("druid", [1, 0, 5]) == {0: 10}
+    assert set(actions.options("druid", [2, 0, 0])) == {0, 1, 2}
+    assert set(actions.options("druid", [3, 2, 0])) == {0}
+    assert actions.options("druid", [5, 2, 0]) == {}
+
+
 def test_leftover_cash_is_only_offered_to_the_last_towers(make_game, monkeypatch):
     game = make_game(6 * 400)
     offered = []
     actions = Actions(game, SAFE)
-    monkeypatch.setattr(actions, "upgrade_at", lambda kind, target, wanted: offered.append(wanted))
+    monkeypatch.setattr(actions, "upgrade_at", lambda kind, target, wanted, tiers=None: offered.append(wanted))
     actions.spend("druid", "0-0-0", [spot(i) for i in range(6)])
     assert offered.count([5, 5, 5]) == 3
 

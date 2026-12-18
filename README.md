@@ -118,7 +118,7 @@ do = "start"
 | `place` | `tower` | Put a declared tower on its spot |
 | `upgrade` | `tower`, `to` | Raise it to a target such as `0-3-2`; only the difference is bought |
 | `buy` | `tower` | Place, then upgrade to the tower's own `upgrades` |
-| `spend` | `type`, `spots`, `upgrades` | Buy copies on a spot list until the cash runs out, then put what is left into any upgrade it still pays for |
+| `spend` | `type`, `spots`, `upgrades` | Buy copies on a spot list until the cash runs out, then put what is left into any upgrade it still pays for, on any tower and path |
 | `free` | `type`, `spots`, `chance` | Place a tower that costs nothing, on some matches |
 | `start` | | Start the round on fast-forward |
 | `wait` | `round`, `cash`, `seconds` or `until = "end"` | Wait inside the match |
@@ -154,6 +154,16 @@ another window covers it, but not while it is minimised. On a screen it
 cannot place, the bot keeps a screenshot in `%APPDATA%\btd6-farm\screenshots`
 and asks you to take the game back to the home screen.
 
+## Prices
+
+The bot reads each tower's and upgrade's price from the game's memory when a
+match loads. Like every other value it finds them by field name, so they
+follow game updates and balance changes without a price list in this repo.
+They decide what is worth pressing. Whether a purchase happened is still
+decided by the cash, and the list leaves out your own discounts, so the bot
+tries a purchase from 85% of the listed price. If prices cannot be read, it
+buys by trial, as before.
+
 ## Checking the match
 
 The menus are clicked without being seen, so a popup that swallows one click
@@ -178,7 +188,7 @@ btd6-farm mcp              # MCP on stdin/stdout, started by the agent's client
 
 | Tools | What they do |
 |-------|--------------|
-| `status`, `game_state`, `tower_xp`, `screenshot` | Read only; never send input |
+| `status`, `game_state`, `tower_xp`, `prices`, `screenshot` | Read only; never send input |
 | `start_session`, `pause_session`, `resume_session`, `finish_after_match`, `stop_session` | Run the farming loop |
 | `set_rotation`, `set_xp_targets`, `set_limits`, `list_strategies`, `read_strategy`, `write_strategy`, `use_strategy` | Change what is played |
 | `call_user` | Beep and flash until you tab into the game |

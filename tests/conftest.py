@@ -28,6 +28,7 @@ class FakeGame:
         self.upgrades = []  # upgrade keys that went through
         self.locked = set()  # upgrade keys that never go through
         self.costs = {}  # upgrade key -> price, where it differs from UPGRADE_COST
+        self.listed = None  # price table the game reports: {"tower": .., "paths": ..}
         self.keys = []  # every key pressed
         self.clicks = []  # every point clicked
         self.round, self.won, self.lost, self.popup = 1, False, False, False
@@ -39,6 +40,9 @@ class FakeGame:
             self.won = self.end_after <= 0
         fields = ("cash", "round", "won", "lost", "popup")
         return {name: getattr(self, name) for name in fields}
+
+    def prices(self, tower_id):
+        return self.listed
 
     def press(self, key):
         self.keys.append(key)

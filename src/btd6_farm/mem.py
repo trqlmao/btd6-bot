@@ -418,6 +418,78 @@ class Game:
         }
         return info if all(info.values()) else None
 
+    def prices(self, tower_id):
+        """Return what `tower_id` and its upgrades cost in the loaded match, or None.
+
+        The answer is {"tower": cost, "paths": [top, middle, bottom]}, each
+        path a list of five tier prices, with None where a tier was not
+        found. The prices are the match's own, so the difficulty is already
+        in them. Anything that does not read cleanly gives None: callers
+        must be able to buy without a price table.
+        """
+        try:
+            process = self.process
+            model = process.follow(process.u64(self.instance_address), "bridge", "simulation", "model")
+            return self._price_table(model).get(tower_id) if model else None
+        except (OSError, KeyError, IndexError, TypeError, ValueError, struct.error):
+            return None
+
+    def _pointers(self, array):
+        """Return the object pointers held by a managed array."""
+        count = self.process.i32(array + 0x18)
+        if not count or not 0 < count < 20000:
+            return []
+        return list(struct.unpack(f"<{count}Q", self.process.read(array + 0x20, count * 8)))
+
+    def _price_table(self, model):
+        """Read every tower's prices from a game model, once per model.
+
+        Fields are found by name. A tower lists the towers it can become
+        (`MonkeyAce` -> `MonkeyAce-100` by `Rapid Fire`), and each upgrade
+        carries its cost, so a path's prices come from walking that chain.
+        """
+        process = self.process
+        if model == getattr(self, "_priced_model", None):
+            return self._prices
+        fields = process.object_fields(model)
+        tower_models = self._pointers(process.u64(model + fields["towers"]))
+        upgrade_models = self._pointers(process.u64(model + fields["upgrades"]))
+        tower = process.object_fields(tower_models[0])
+        upgrade = process.object_fields(upgrade_models[0])
+
+        def name(address, offset):
+            return process.string(process.u64(address + offset))
+
+        upgrade_cost = {name(u, upgrade["_name"]): process.i32(u + upgrade["cost"]) for u in upgrade_models}
+        by_name = {name(t, tower["_name"]): t for t in tower_models}
+        step = None  # field offsets of an UpgradePathModel
+        table = {}
+        for base, address in by_name.items():
+            if not base or "-" in base:
+                continue
+            paths = [[None] * 5 for _ in range(3)]
+            for path in range(3):
+                source = address
+                for tier in range(1, 6):
+                    tiers = [0, 0, 0]
+                    tiers[path] = tier
+                    target = f"{base}-{tiers[0]}{tiers[1]}{tiers[2]}"
+                    bought = None
+                    for option in self._pointers(process.u64(source + tower["upgrades"]) or 0):
+                        step = step or process.object_fields(option)
+                        if name(option, step["tower"]) == target:
+                            bought = name(option, step["upgrade"])
+                            break
+                    if bought is None or target not in by_name:
+                        break
+                    paths[path][tier - 1] = upgrade_cost.get(bought)
+                    source = by_name[target]
+            if any(paths[path][0] is not None for path in range(3)):
+                cost = process.unpack(address + tower["cost"], "<f")
+                table[base] = {"tower": round(cost[0] if isinstance(cost, tuple) else cost), "paths": paths}
+        self._priced_model, self._prices = model, table
+        return table
+
     def _resolve(self, instance):
         """Walk a live match once, recording the offset of every field used."""
         process = self.process

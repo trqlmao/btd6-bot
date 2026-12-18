@@ -52,6 +52,10 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
       ...  # placed
   ```
 
+- **Prices plan, cash decides.** `game.prices()` gives the match's price
+  list, without the player's discounts. `Actions` uses it to skip presses
+  that cannot go through and to find leftover upgrades, and must keep
+  working when it returns None.
 - **A step is a method.** `Runner.step_<name>` runs the step called `<name>`.
   A new step needs that method, an entry in `strategy.STEPS` (required and
   optional keys), and a test in `tests/test_runner.py`.

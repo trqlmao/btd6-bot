@@ -3,6 +3,10 @@
 Cash is the only feedback on a purchase. Every action that costs money reads
 cash before and after; no change means it did not happen (invalid spot,
 locked upgrade, or too little cash).
+
+Prices read from the game's memory only plan: they say what is worth
+pressing. They are never trusted over the cash, and every action works
+without them.
 """
 
 import random
@@ -17,6 +21,9 @@ SETTLE_SECONDS = 0.4  # how long the game may take to apply a purchase
 BATCH_SIZES = [1, 1, 1, 2, 3]  # towers placed by `spend` before upgrading them
 LEFTOVER_TOWERS = 3  # how many of the last towers `spend` offers its leftover cash to
 ANY_UPGRADE = [5, 5, 5]  # as far as the cash and the game allow, on every path
+# The game's price list leaves out the player's own discounts, so a purchase is
+# tried when the cash covers this share of the listed price.
+PRICE_MARGIN = 0.85
 CLICK_DELAY = 0.5
 
 
@@ -33,6 +40,9 @@ class Actions:
         self.game = game
         self.safe = safe
         self.spent = Counter()  # cash spent per tower type this match
+        self.tables = {}  # tower type -> the game's price table, or None
+        self.paid = {}  # (type, path, tier) -> what that upgrade really cost
+        self.locked = set()  # (type, path, tier) the game refused with the cash there
 
     # -- cash -----------------------------------------------------------------
 
@@ -90,37 +100,111 @@ class Actions:
             self.drop_held_tower()
         return None, 0
 
-    def upgrade(self, kind, wanted):
+    def upgrade(self, kind, wanted, tiers=None):
         """Buy upgrades for the selected tower. Return how many went through per path.
 
         `wanted` is the number of upgrades to buy on each path. Paths are
         interleaved at random: any order towards a legal target is itself
         legal, so the order cannot block a later upgrade. A press that costs
         nothing means that path is locked or too expensive, and it is dropped.
+
+        `tiers` is what the tower already has on each path, and is updated.
+        With it, a tier the game prices out of reach is skipped unpressed.
         """
         remaining = {path: count for path, count in enumerate(wanted) if count > 0}
         bought = [0, 0, 0]
         while remaining:
             path = random.choices(list(remaining), weights=list(remaining.values()))[0]
             before = self.cash()
+            tier = tiers[path] if tiers else None
+            cost = self.upgrade_price(kind, path, tier) if tiers else None
+            if tiers and (tier >= 5 or (kind, path, tier) in self.locked or (cost and before < cost * PRICE_MARGIN)):
+                del remaining[path]
+                continue
             inputs.press(towers.UPGRADE_KEYS[path])
             after = self.cash_after(before)
             if after == before:
+                if cost and before >= cost:
+                    self.locked.add((kind, path, tier))  # the cash was there: not unlocked yet, or not allowed
                 del remaining[path]
                 continue
             self.spent[kind] += before - after
             bought[path] += 1
+            if tiers:
+                self.paid[kind, path, tier] = before - after
+                tiers[path] += 1
             remaining[path] -= 1
             if not remaining[path]:
                 del remaining[path]
         return bought
 
-    def upgrade_at(self, kind, target, wanted):
+    def upgrade_at(self, kind, target, wanted, tiers=None):
         """Select the tower at `target`, upgrade it, and deselect."""
         self.select(target)
-        bought = self.upgrade(kind, wanted)
+        bought = self.upgrade(kind, wanted, tiers)
         self.deselect()
         return bought
+
+    # -- prices ---------------------------------------------------------------
+
+    def prices(self, kind):
+        """Return the game's price table for a tower type, or None if it cannot be read."""
+        if kind not in self.tables:
+            read = getattr(self.game, "prices", None)
+            self.tables[kind] = read(towers.GAME_IDS.get(kind, kind)) if read else None
+        return self.tables[kind]
+
+    def upgrade_price(self, kind, path, tier):
+        """Return what the next upgrade on `path` costs for a tower at `tier`, or None.
+
+        A price already paid in this match wins over the game's table, which
+        leaves out the player's own discounts.
+        """
+        if (kind, path, tier) in self.paid:
+            return self.paid[kind, path, tier]
+        table = self.prices(kind)
+        return table["paths"][path][tier] if table and tier < 5 else None
+
+    def options(self, kind, tiers):
+        """Return {path: price} of the upgrades a tower at `tiers` may buy with the cash at hand.
+
+        The game allows upgrades on two paths, and beyond tier 2 on one.
+        """
+        cash = self.cash()
+        found = {}
+        for path in range(3):
+            after = list(tiers)
+            after[path] += 1
+            legal = after[path] <= 5 and sum(t > 0 for t in after) <= 2 and sum(t > 2 for t in after) <= 1
+            cost = self.upgrade_price(kind, path, tiers[path]) if legal else None
+            if cost and cash >= cost * PRICE_MARGIN and (kind, path, tiers[path]) not in self.locked:
+                found[path] = cost
+        return found
+
+    def spend_leftover(self, kind, standing):
+        """Put what is left into any upgrade it still pays for, on any path.
+
+        A cheap tier on another path earns the same XP per cash as an
+        expensive one. With prices, every tower is considered and only
+        upgrades within reach are pressed, dearest first. Without them, the
+        last few towers are offered every path and the cash decides.
+        """
+        if not self.prices(kind):
+            for target, _ in reversed(standing[-LEFTOVER_TOWERS:]):
+                self.upgrade_at(kind, target, ANY_UPGRADE)
+            return
+        for target, tiers in reversed(standing):
+            if not self.options(kind, tiers):
+                continue
+            self.select(target)
+            while choices := self.options(kind, tiers):
+                # Each pass buys the upgrade, or learns that it is locked or dearer than listed.
+                path = max(choices, key=choices.get)
+                wanted = [0, 0, 0]
+                wanted[path] = 1
+                if not any(self.upgrade(kind, wanted, tiers)) and (kind, path, tiers[path]) not in self.locked:
+                    self.paid[kind, path, tiers[path]] = self.cash() + 1  # out of reach for this match
+            self.deselect()
 
     def spend(self, kind, upgrades, queue):
         """Spend the remaining cash on towers of type `kind`, taking spots from `queue`.
@@ -128,33 +212,30 @@ class Actions:
         Towers go down in small batches of random size, and each batch is
         then upgraded in random order. Buying stops when a placement fails
         with less cash left than the tower costs; unused spots stay queued.
-
-        What is left then goes into any upgrade it still pays for, also off
-        the asked paths: a cheap tier on another path earns the same XP per
-        cash as an expensive one. Prices are not known, so this is found by
-        trying, on the last towers only, since earlier ones are complete.
+        The rest goes to `spend_leftover`.
         """
-        price = None
+        table = self.prices(kind)
+        price = None  # what a tower really cost; the table's price is only a first guess
         broke = False
-        standing = []
+        standing = []  # (where, tiers) of every tower placed here
         while queue and not broke:
             placed = []
             for _ in range(min(random.choice(BATCH_SIZES), len(queue))):
-                target, cost = self.place(kind, queue[0], price)
+                guess = price or (table and table["tower"] * PRICE_MARGIN)
+                target, cost = self.place(kind, queue[0], guess)
                 price = price or cost
                 if target:
                     queue.pop(0)
-                    placed.append(target)
-                elif price and self.cash() < price:
+                    placed.append((target, [0, 0, 0]))
+                elif guess and self.cash() < guess:
                     broke = True
                     break
                 else:
                     queue.pop(0)  # a spot nothing fits on
-            for target in random.sample(placed, len(placed)):
-                self.upgrade_at(kind, target, parse_upgrades(upgrades))
+            for target, tiers in random.sample(placed, len(placed)):
+                self.upgrade_at(kind, target, parse_upgrades(upgrades), tiers)
             standing += placed
-        for target in reversed(standing[-LEFTOVER_TOWERS:]):
-            self.upgrade_at(kind, target, ANY_UPGRADE)
+        self.spend_leftover(kind, standing)
 
     def place_free(self, kind, spot):
         """Put down a tower that costs nothing, such as a free glue gunner.

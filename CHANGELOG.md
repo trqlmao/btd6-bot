@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mode before any step runs.
 - `spend` puts leftover cash into any upgrade it still pays for, also off the
   asked paths.
+- Tower and upgrade prices are read from the game's memory and used to plan
+  purchases; the MCP server has a `prices` tool.
 
 ### Changed
 

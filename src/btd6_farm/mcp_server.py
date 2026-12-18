@@ -229,6 +229,15 @@ def build(controller):
         return Image(data=data.getvalue(), format="png")
 
     @tool
+    def prices(tower: str) -> dict:
+        """Return what a tower and each of its upgrades cost in the loaded match, before the player's discounts."""
+        game = controller.attach()
+        table = game.prices(towers.GAME_IDS.get(towers.normalize(tower), tower))
+        if not table:
+            raise ControlError("No prices: a match must be loaded, and the tower name known.")
+        return table
+
+    @tool
     def game_state() -> dict:
         """Return cash, lives (health), round, won, lost and popup for the loaded match."""
         state = controller.attach().state()
