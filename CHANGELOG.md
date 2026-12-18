@@ -41,8 +41,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A screenshot is kept whenever the bot gives up on a screen, and the user is
   asked to take over instead of the bot clicking blind.
 
+- The menu stays usable while a session runs: pause, finish, stop, and change
+  the rotation, XP targets and limits for the next match.
+- XP forecast at the start of a session: XP now, the average a match has
+  yielded, and matches left to the target. XP gained is recorded per match.
+- Local MCP server (`btd6-farm mcp`, `--mcp PORT`) with reading, session and
+  live tools. Live input is off unless the user switches it on.
+- The loaded match is checked against the strategy by map, difficulty and
+  mode before any step runs.
+
 ### Changed
 
+- A session needs the `home` screen probe.
+- The save-overwrite prompt is only confirmed when its probe sees it; the
+  timed click that stood in for the probe is gone.
 - The memory scan at the first start after a game launch takes under a minute
   instead of about two.
 - `bot.py` and `layout.py` are replaced by `session`, `navigator`, `runner`,

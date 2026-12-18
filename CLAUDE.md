@@ -18,7 +18,8 @@ writing to it. Entry point: `btd6_farm.cli:main` (the `btd6-farm` command, or
 ```
 cli.py ── menu / commands ──> settings.py  (config.json in %APPDATA%\btd6-farm)
    │
-   └─> session.Session(cfg, game).farm()      what to farm, limits, record
+   └─> control.Controller ── worker thread    also driven by mcp_server.py
+        └─> session.Session(cfg, game).farm()  what to farm, limits, record
           per match:
           ├─ navigator.Navigator   home -> map -> difficulty -> mode -> home
           │     ├─ maps.py         where menu buttons are (window fractions)
@@ -69,6 +70,15 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   not be recorded. `screens.seen` returns True, False or None (unknown), and
   every caller has a fallback for None. When lost, `Navigator` keeps a
   screenshot and asks the user through `inputs.summon`.
+- **A loaded match is verified before it is played.** Menu clicks are blind,
+  and one swallowed click once loaded Impoppable on another map.
+  `Navigator.load` compares `game.match_info()` with the strategy and
+  `enter_match` refuses to run steps on anything else.
+- **One driver at a time.** `control.driving()` holds a named mutex while a
+  session or an MCP live tool uses the mouse, across processes.
+- **The session runs on a worker thread.** The menu and MCP steer it through
+  `Controller` and the request flags in `inputs`; it reads the config again
+  before every match.
 - **Memory offsets are resolved by name.** `mem.Game._resolve` and
   `Process.follow` look fields up in the IL2CPP runtime. Do not hardcode a
   field offset; add the field name to the walk.
@@ -86,6 +96,12 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   `spread`; only tower placement retries fall back to the exact spot.
 - Don't put `spend` in a shuffle with steps that cost money; it empties the
   wallet. `strategy.check_step` refuses that, keep the rule.
+- Don't add a blind click to recover from an unexpected screen. Ask the user
+  through `inputs.summon`, or end the session.
+- Don't let an MCP tool send input unless it is registered with `live_tool`,
+  which checks the user's opt-in, the driver lock and focus.
+- Don't run input-sending tools against the real game to test them. The game
+  may be focused with a match in progress.
 - Don't ship recorded probes. The game's look changes with updates and
   events; probes are recorded per machine and are always optional.
 - Don't add a route into multiplayer or competitive menus.

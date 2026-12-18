@@ -18,6 +18,8 @@ The repository is private for now, so these links need access to resolve.
 ## Core source
 
 - [cli.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/cli.py): Entry point; interactive menu and the run, calibrate, screens, strategies, stats and config commands.
+- [control.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/control.py): Controller: session on a worker thread, status, live settings, the one-driver lock.
+- [mcp_server.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mcp_server.py): Local MCP server; reading, session and opt-in live tools.
 - [session.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/session.py): Rotation, XP targets, session and daily limits, breaks, the match loop and its summary.
 - [navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/navigator.py): Home screen to a match and back; overwrite prompt; asks the user on unknown screens.
 - [runner.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/runner.py): Runs a strategy's steps in a match; one step_<name> method per step; waits and popups.

@@ -58,7 +58,14 @@ First use, from the menu:
 2. Choose **Record positions** and follow the prompts: hover a spot in the
    game, press F8. Press F9 to end a list of spots.
 3. Leave the match, go to the BTD6 home screen.
-4. Choose **Start**.
+4. Choose **Record screen probes**, then `home`, and point at the Play button
+   and one other fixed button. A session will not start without this probe.
+5. Choose **Start**.
+
+The menu stays usable while a session runs: pause, finish after the match,
+stop, and change the rotation, XP targets and limits, which apply from the
+next match. At the start of a session the bot prints each tower's XP, what a
+match has been yielding, and how many matches are left to its target.
 
 | Key | Effect |
 |-----|--------|
@@ -136,16 +143,54 @@ screen from a few pixels you point at:
 
 | Probe | What the bot does with it |
 |-------|---------------------------|
-| `home` | Confirms it really is on the home screen before clicking Play |
+| `home` | Required. Confirms it really is on the home screen before clicking Play |
 | `level_up` | Sees a level-up popup at once instead of after a 60 second stall |
 | `overwrite` | Confirms the save-overwrite prompt when it shows, instead of by timing |
 | `collection` | Tells you a collection event reward is waiting, and waits for you |
 
-All are optional and none ships with the bot, because the game's look changes
-with updates and events. Probes are read from the game window even when
+The others are optional. None ships with the bot, because the game's look
+changes with updates and events. Probes are read from the game window even when
 another window covers it, but not while it is minimised. On a screen it
 cannot place, the bot keeps a screenshot in `%APPDATA%\btd6-farm\screenshots`
 and asks you to take the game back to the home screen.
+
+## Checking the match
+
+The menus are clicked without being seen, so a popup that swallows one click
+shifts every later click onto a wrong button. The bot therefore trusts
+nothing until the match has loaded: it reads the map, difficulty and mode
+from memory and only then plays. On a wrong match it keeps a screenshot,
+asks you to leave it, and tries once more; a second failure ends the session.
+
+If the game knows a map by another name than yours, the message shows that
+name; put it in the map's config block as `"game_name"`.
+
+## MCP server
+
+An agent can watch and steer the bot through a local
+[MCP](https://modelcontextprotocol.io) server that runs inside the bot.
+
+```powershell
+pip install -e ".[mcp]"
+btd6-farm --mcp            # menu plus MCP on http://127.0.0.1:8765/mcp
+btd6-farm mcp              # MCP on stdin/stdout, started by the agent's client
+```
+
+| Tools | What they do |
+|-------|--------------|
+| `status`, `game_state`, `tower_xp`, `screenshot` | Read only; never send input |
+| `start_session`, `pause_session`, `resume_session`, `finish_after_match`, `stop_session` | Run the farming loop |
+| `set_rotation`, `set_xp_targets`, `set_limits`, `list_strategies`, `read_strategy`, `write_strategy`, `use_strategy` | Change what is played |
+| `call_user` | Beep and flash until you tab into the game |
+| `place_tower`, `upgrade_tower`, `sell_tower`, `click`, `press_key` | Act in the game directly |
+
+The last group is **off by default**. An agent that clicks while you play by
+hand ruins your match, so you switch it on yourself with `--live` or
+`"mcp_live_input": true`. Even then those tools only press game keys, only
+click inside the game window, only while it is focused, and never while a
+session is driving, in this terminal or another. The server listens on
+127.0.0.1 only and has no password: any program on this PC can reach it
+while it runs.
 
 ## Configuration
 
@@ -164,6 +209,8 @@ somewhere else.
 | `keys` | Key bindings that differ from BTD6's defaults, e.g. `{"mermonkey": "o"}`. |
 | `session` | `hours` per session and `daily_hours` per day. 0 means no limit. |
 | `delay_scale` | Multiplies every wait. Raise it on a slow machine. |
+| `mcp_port` | Serve MCP on this port whenever the menu or `run` starts. 0 is off. |
+| `mcp_live_input` | Let an MCP client click and type in the game. Off by default. |
 
 Towers are written `name:top-mid-bottom`, for example `druid:2-0-5`. The names
 are in `towers.py`; a single character is taken as a raw hotkey. `keys` also
@@ -188,6 +235,8 @@ btd6-farm stats
 ```
 src/btd6_farm/
   cli.py        menu and commands
+  control.py    runs the session on a worker thread; one driver at a time
+  mcp_server.py local MCP server for agents
   session.py    rotation, XP targets, limits, breaks, the match loop
   navigator.py  home screen to match and back
   runner.py     runs a strategy's steps inside a match
