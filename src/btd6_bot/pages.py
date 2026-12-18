@@ -8,7 +8,7 @@ import time
 
 from rich.markup import escape
 
-from . import knowledge, paragon, progress, safety, settings, towers, ui
+from . import knowledge, paragon, progress, rounds, safety, settings, towers, ui
 from .control import ControlError
 
 MEDAL_ROWS = 12  # maps listed as closest to every medal
@@ -215,6 +215,8 @@ PAGES = [
     ("k", "Monkey knowledge"),
     ("r", "Paragons"),
     ("c", "Paragon degree calculator"),
+    ("n", "Round income"),
+    ("l", "Hero levels"),
     ("s", "Account safety"),
     ("b", "Back"),
 ]
@@ -244,6 +246,8 @@ def account_menu(controller):
             "k": lambda: knowledge_page(game),
             "r": lambda: paragons_page(game),
             "c": lambda: calculator_page(game),
+            "n": lambda: income_page(game),
+            "l": lambda: hero_levels_page(game),
             "s": lambda: safety_page(game, controller.cfg),
         }[choice]()
         ui.back()
@@ -319,6 +323,66 @@ def calculator_page(game):
         need = paragon.plan(rules, cost, wanted, tier5s=tier5s, pops=pops)
         ui.say(f"Degree {wanted} needs {need['needed']:,} power: about ${need['cash']:,} more in towers of the type"
                + (f" and {need['totems']} totems." if need["totems"] else "."))  # fmt: skip
+
+
+ROUND_SETS = {"default": "DefaultRoundSet", "abr": "AlternateRoundSet"}
+
+
+def income_page(game):
+    """Ask for a round range and print the cash each round pays, from the game's own rounds."""
+    ui.heading("Round income")
+    sets, incomes, cash = game.round_sets(), game.income_sets(), game.bloon_cash()
+    if not (sets and incomes and cash):
+        ui.warn("Round data cannot be read.")
+        return
+    which = ui.ask("Rounds: default or abr", "default", lambda a: None if a.lower() in ROUND_SETS else "default or abr")
+    first = max(1, int(ui.ask_number("From round", 1)))
+    last = int(ui.ask_number("To round", 40))
+    half = ui.ask("Half cash? y/n", "n").lower().startswith("y")
+    income = incomes.get("DefaultIncomeSet") or next(iter(incomes.values()))
+    rows = rounds.income_table(sets[ROUND_SETS[which.lower()]], cash, income, first, last, 0.5 if half else 1.0)
+    shown = rows if len(rows) <= 30 else rows[:10] + rows[-10:]
+    body = [
+        [str(r["round"]), f"${r['pops']:,}", f"${r['bonus']:,}", f"${r['total']:,}", f"${r['running']:,}"]
+        for r in shown
+    ]
+    ui.table(["Round", "Pops>", "Round bonus>", "Total>", "Since round " + str(first) + ">"], body)
+    if len(rows) > len(shown):
+        ui.say(ui.paint(f"{len(rows) - len(shown)} rounds in the middle not shown.", "dim"))
+    ui.say(
+        ui.paint("Pops count every layer at $1 with the game's income steps; modes like Deflation pay nothing.", "dim")
+    )
+
+
+def hero_levels_page(game):
+    """Ask for a hero and a match, and print the round each level is reached."""
+    ui.heading("Hero levels")
+    levels = game.hero_levels()
+    if not levels:
+        ui.warn("Hero levels cannot be read.")
+        return
+    names = {progress.shown(hero).lower().replace(" ", ""): hero for hero in levels}
+    picked = ui.ask("Hero", "quincy", lambda a: None if a.lower().replace(" ", "") in names else
+                    "one of: " + ", ".join(sorted(progress.shown(h) for h in levels)))  # fmt: skip
+    hero = names[picked.lower().replace(" ", "")]
+
+    def category_problem(answer):
+        return None if answer.lower() in rounds.MAP_XP else "beginner, intermediate, advanced or expert"
+
+    category = ui.ask("Map: beginner, intermediate, advanced or expert", "beginner", category_problem).lower()
+    difficulty = ui.ask("Difficulty", "hard", lambda a: None if a.lower() in rounds.LAST_ROUND else
+                        "easy, medium, hard or impoppable").lower()  # fmt: skip
+    placed = max(1, int(ui.ask_number("Placed in round", 1)))
+    bonus = ui.ask_number("XP bonus from knowledge, % (e.g. 10)", 0) / 100
+    last = rounds.LAST_ROUND[difficulty]
+    timeline = rounds.hero_progress(levels[hero], placed, max(last, 100), last, category, bonus)
+    reached = rounds.level_rounds(timeline)
+    body = [[str(level), str(number) + (ui.paint("  freeplay", "dim") if number > last else "")]
+            for level, number in sorted(reached.items()) if level > 1]  # fmt: skip
+    ui.table(["Level", "Reached at the end of round"], body)
+    top = max(reached)
+    if top < 20:
+        ui.say(ui.paint(f"Level {top + 1} and up are not reached by round 100.", "dim"))
 
 
 def safety_page(game, cfg):

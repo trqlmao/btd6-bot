@@ -24,7 +24,7 @@ import io
 import threading
 import winsound
 
-from . import inputs, knowledge, paragon, progress, safety, screens, settings, strategy, towers, ui, window
+from . import inputs, knowledge, paragon, progress, rounds, safety, screens, settings, strategy, towers, ui, window
 from .actions import Actions
 from .control import ControlError, driving
 
@@ -304,6 +304,30 @@ def build(controller):
         cost = paragon.price(info["cost"], difficulty)
         parts = paragon.power(rules, cost, extra_tier5s, cash_spent, 0, pops, cash_earned, totems)
         return {"price": cost, "power": parts, "degree": paragon.degree(rules, parts["total"])}
+
+    @tool
+    def round_income(first: int = 1, last: int = 40, alternate: bool = False, half_cash: bool = False) -> list:
+        """Return the cash each round pays (pops, end-of-round bonus, running total), from the game's rounds."""
+        game = controller.attach()
+        sets, incomes, cash = game.round_sets(), game.income_sets(), game.bloon_cash()
+        if not (sets and incomes and cash):
+            raise ControlError("Round data cannot be read.")
+        round_set = sets["AlternateRoundSet" if alternate else "DefaultRoundSet"]
+        income = incomes.get("DefaultIncomeSet") or next(iter(incomes.values()))
+        return rounds.income_table(round_set, cash, income, first, last, 0.5 if half_cash else 1.0)
+
+    @tool
+    def hero_levels(
+        hero: str, map_category: str = "beginner", difficulty: str = "hard", placed: int = 1, xp_bonus: float = 0.0
+    ) -> dict:
+        """Return the round each level of a hero is reached; xp_bonus is knowledge, e.g. 0.1 for +10%."""
+        levels = controller.attach().hero_levels() or {}
+        found = next((name for name in levels if name.lower() == hero.lower().replace(" ", "")), None)
+        if found is None or map_category not in rounds.MAP_XP or difficulty not in rounds.LAST_ROUND:
+            raise ControlError("Unknown hero, map category or difficulty.")
+        last = rounds.LAST_ROUND[difficulty]
+        timeline = rounds.hero_progress(levels[found], placed, max(last, 100), last, map_category, xp_bonus)
+        return {"hero": found, "xp_per_level": levels[found], "level_reached_at_round": rounds.level_rounds(timeline)}
 
     @tool
     def safety_status() -> dict:
