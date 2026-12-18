@@ -50,6 +50,16 @@ def gain(before, after):
     return after - before if before is not None and after is not None else None
 
 
+def end_details(summary):
+    """Return the history fields taken from an end screen's summary: last round and freeplay."""
+    if not summary:
+        return {}
+    details = {"freeplay": summary.get("freeplay")}
+    if summary.get("final_round") is not None:
+        details["final_round"] = summary["final_round"] + 1  # the summary counts from 0, the game shows from 1
+    return details
+
+
 class Session:
     """Plays matches of one strategy until a limit or target is reached."""
 
@@ -241,30 +251,50 @@ class Session:
         self.phase = "entering the match"
         inputs.call_user("starting a match")
         inputs.pick_mood()
-        self.navigator.reach_home()
+        self.recover_screen()
         self.navigator.enter_match(plan.map, place, plan.difficulty, plan.mode)
         self.phase = "playing"
         actions = Actions(self.game, place["spots"]["safe"])
-        runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, self.cfg.get("probes"))
+        recover = getattr(self.navigator, "recover", None)
+        probes = self.cfg.get("probes")
+        runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, probes, recover)
         result = runner.run()
         try:
             if result not in records.ABORTED:
                 self.phase = "returning home"
                 self.navigator.go_home(result)
+                self.recover_screen()
         finally:  # a match that ended counts, even when the user stops the bot on the way home
-            self.finish_match(record, result, actions.spent, runner.level_ups)
+            summary = getattr(runner, "summary", None)
+            self.finish_match(record, result, actions.spent, runner.level_ups, summary)
         return result
 
-    def finish_match(self, record, result, spent, level_ups):
+    def recover_screen(self):
+        """Bring the game to the home screen before and after a match.
+
+        The navigator's recovery clicks its way home from screens it knows
+        and only asks the user about the rest. A navigator without it waits
+        for the home screen and asks the user to deal with anything else.
+        """
+        recover = getattr(self.navigator, "recover", None)
+        if recover is not None:
+            recover()
+        else:
+            self.navigator.reach_home()
+
+    def finish_match(self, record, result, spent, level_ups, summary=None):
         """Write a match that has ended to the history, report what it earned, and update the session.
 
         Besides the history line this counts the result, the play time
         towards the next rest and the session's fatigue, the cash spent and
-        the level-ups.
+        the level-ups. `summary` is the end screen's reading: its monkey
+        money is what the match paid out, and wins over the balance change.
         """
         xp_after = self.tower_xp(record.tower) if record.tower else None
         money_after = self.monkey_money()
         xp, money = gain(record.xp_before, xp_after), gain(record.money_before, money_after)
+        if summary and summary.get("monkey_money") is not None:
+            money = summary["monkey_money"]
         seconds = record.seconds()
         settings.record_run({
             "strategy": record.strategy,
@@ -275,11 +305,13 @@ class Session:
             "level_ups": level_ups,
             "xp": xp,
             "monkey_money": money,
+            **end_details(summary),
         })  # fmt: skip
         if xp:
             ui.detail(f"{record.tower} +{xp:,} XP")
         if money:
-            ui.detail(f"+{money:,} monkey money (now {money_after:,})")
+            now = f" (now {money_after:,})" if money_after is not None else ""
+            ui.detail(f"+{money:,} monkey money{now}")
         self.results[result] += 1
         self.seconds_played += seconds
         self.guard.add_play(seconds)
