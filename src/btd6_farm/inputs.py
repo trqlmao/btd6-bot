@@ -5,7 +5,7 @@ If it is not, the user is called (beep + taskbar flash) and the bot waits;
 it never takes focus itself and never types or clicks into another window.
 
 Stop: hold F10, or put the mouse in the top-left screen corner. Hold F9 to
-stop once the current match is over.
+stop once the current match is over. F8 pauses and resumes.
 """
 
 import ctypes
@@ -21,6 +21,7 @@ from . import ui, window
 
 STOP_KEY = "f10"
 FINISH_KEY = "f9"  # stop after the current match
+PAUSE_KEY = "f8"  # pause, and resume
 FRAME = 0.004  # seconds between cursor updates
 CLICK_SPREAD = 0.004  # default click scatter, as a share of window height
 OVERSHOOT_CHANCE = 0.2
@@ -49,6 +50,25 @@ def check_stop():
     if not finish_requested and keyboard.is_pressed(FINISH_KEY):
         finish_requested = True
         ui.info("Stopping after this match.")
+    if keyboard.is_pressed(PAUSE_KEY):
+        pause()
+
+
+def wait_key_state(key, down):
+    """Block until `key` is down (or up), still honouring the stop key."""
+    while keyboard.is_pressed(key) != down:
+        if keyboard.is_pressed(STOP_KEY):
+            raise Stop
+        time.sleep(0.03)
+
+
+def pause():
+    """Hold everything until the pause key is pressed again."""
+    wait_key_state(PAUSE_KEY, False)
+    ui.alert("PAUSED: press F8 to resume")
+    wait_key_state(PAUSE_KEY, True)
+    wait_key_state(PAUSE_KEY, False)
+    ui.ok("resumed")
 
 
 def sleep(seconds, exact=False):
@@ -81,6 +101,24 @@ def call_user(reason):
         while time.perf_counter() < deadline and not window.is_focused():
             sleep(0.1, exact=True)
     sleep(0.6, exact=True)  # let the user's hand leave the mouse
+
+
+def summon(reason, done):
+    """Beep and flash until the user has sorted out something the bot cannot.
+
+    Unlike call_user this does not end when the game gets focus: it ends
+    when `done()` says the problem is gone.
+    """
+    ui.alert(f"NEEDS YOU: {reason}")
+    while not done():
+        if not window.is_focused():
+            winsound.Beep(880, 180)
+            winsound.Beep(1175, 250)
+            window.flash()
+        deadline = time.perf_counter() + 8
+        while time.perf_counter() < deadline and not done():
+            sleep(0.25, exact=True)
+    ui.ok("thanks, carrying on")
 
 
 def snapshot(folder, name):

@@ -1,0 +1,45 @@
+# Tower XP on Monkey Meadow, Easy, Deflation.
+#
+# Two support towers win the match. Everything they do not need is spent on
+# the tower being farmed ($farm, one per match from the rotation), because
+# XP is shared out by the cash spent on each tower type.
+
+name = "Meadow deflation XP"
+map = "monkey_meadow"
+difficulty = "easy"
+mode = "deflation"
+
+[towers.wizard]
+type = "wizard"
+spot = "wizard"
+upgrades = "0-3-2"
+
+[towers.ninja]
+type = "ninja"
+spot = "ninja"
+upgrades = "3-0-1"
+
+# The support towers come first, in a random order, so that the cash they
+# need is never spent on something else.
+[[steps]]
+do = "shuffle"
+steps = [
+    { do = "buy", tower = "wizard" },
+    { do = "buy", tower = "ninja" },
+]
+
+# Then everything that is left goes into the farmed tower. A free glue
+# gunner joins on half of the matches, before or after; it earns no XP share.
+[[steps]]
+do = "shuffle"
+steps = [
+    { do = "spend", type = "$farm", spots = "farm" },
+    { do = "free", type = "glue", spots = "farm", chance = 0.5 },
+]
+
+[[steps]]
+do = "start"
+
+[[steps]]
+do = "wait"
+until = "end"

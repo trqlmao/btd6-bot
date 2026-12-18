@@ -1,0 +1,127 @@
+"""Session rules: rotation, XP targets, limits and the record kept."""
+
+import pytest
+from conftest import SAFE, spot
+
+from btd6_farm import inputs, runner, session, settings
+
+ROTATION = [{"tower": "druid", "upgrades": "0-0-0"}, {"tower": "ace", "upgrades": "0-0-0"}]
+
+
+def config(**changes):
+    cfg = settings.load()
+    cfg["rotation"] = [dict(entry) for entry in ROTATION]
+    cfg["session"] = {"hours": 0, "daily_hours": 0}
+    cfg["maps"]["monkey_meadow"]["spots"] = {"wizard": spot(7), "ninja": spot(8), "safe": SAFE}
+    cfg["maps"]["monkey_meadow"]["lists"] = {"farm": [spot(i) for i in range(6)]}
+    return {**cfg, **changes}
+
+
+class XpGame:
+    """Only what the session asks a game for outside a match."""
+
+    def __init__(self, xp):
+        self.xp = xp
+
+    def tower_xp(self, tower):
+        return self.xp.get(tower)
+
+
+def play_fake_matches(run, monkeypatch):
+    played = []
+    monkeypatch.setattr(run, "run_once", lambda farmed: played.append(farmed["tower"]) or "victory")
+    monkeypatch.setattr(run, "take_break", lambda: None)
+    return played
+
+
+def test_the_rotation_takes_turns(monkeypatch):
+    run = session.Session(config(), XpGame({}))
+    played = play_fake_matches(run, monkeypatch)
+    run.farm(runs=5)
+    assert played == ["druid", "ace", "druid", "ace", "druid"]
+
+
+def test_a_tower_at_its_target_leaves_the_rotation(monkeypatch):
+    game = XpGame({"druid": 50, "ace": 10})
+    run = session.Session(config(xp_targets={"druid": 100, "ace": 100}), game)
+    played = play_fake_matches(run, monkeypatch)
+    game.xp["druid"] = 100
+    run.farm(runs=3)
+    assert played == ["ace", "ace", "ace"]
+
+
+def test_the_session_ends_when_every_target_is_reached(monkeypatch):
+    run = session.Session(config(xp_targets={"druid": 100, "ace": 100}), XpGame({"druid": 100, "ace": 250}))
+    played = play_fake_matches(run, monkeypatch)
+    run.farm()
+    assert played == []
+
+
+def test_targets_are_ignored_when_xp_cannot_be_read(monkeypatch):
+    run = session.Session(config(xp_targets={"druid": 100}), XpGame({}))
+    played = play_fake_matches(run, monkeypatch)
+    run.farm(runs=2)
+    assert played == ["druid", "ace"]
+
+
+def test_the_finish_key_ends_the_session_before_the_next_match(monkeypatch):
+    run = session.Session(config(), XpGame({}))
+    played = play_fake_matches(run, monkeypatch)
+    inputs.finish_requested = True
+    run.farm()
+    assert played == []
+
+
+def test_the_daily_limit_counts_earlier_sessions():
+    settings.record_run({"result": "victory", "seconds": 3 * 3600})
+    cfg = config()
+    cfg["session"]["daily_hours"] = 2
+    assert "daily limit" in session.Session(cfg, XpGame({})).limit_reached(0, 0, None, 0)
+
+
+def test_keys_and_delay_scale_come_from_the_config():
+    session.Session(config(keys={"druid": "p"}, delay_scale=1.5), XpGame({}))
+    assert session.towers.key("druid") == "p"
+    assert inputs.delay_scale == 1.5
+
+
+def test_a_whole_match_is_played_and_recorded(make_game, monkeypatch):
+    game = make_game(6000)
+    game.end_after = 200
+    monkeypatch.setattr(runner.keyboard, "send", lambda keys: None)
+    monkeypatch.setattr(runner.window, "is_focused", lambda: False)
+    run = session.Session(config(), game)
+    monkeypatch.setattr(run.navigator, "reach_home", lambda: None)
+    monkeypatch.setattr(run.navigator, "enter_match", lambda *args: None)
+    monkeypatch.setattr(run.navigator, "go_home", lambda result: None)
+    assert run.run_once(ROTATION[0]) == "victory"
+    keys = [key for key, _ in game.placed]
+    assert keys.count("a") == 1 and keys.count("d") == 1 and keys.count("g") >= 1
+    entry = settings.history()[-1]
+    assert entry["strategy"] == "meadow-deflation-xp"
+    assert entry["tower"] == "druid"
+    assert entry["spent"]["druid"] >= 400
+    assert "druid $" in run.summary()
+
+
+def test_the_summary_reports_xp_gained():
+    game = XpGame({"druid": 1000, "ace": 500})
+    run = session.Session(config(), game)
+    game.xp["druid"] = 4500
+    assert "druid +3,500 (now 4,500)" in run.summary()
+    assert "ace" not in run.summary()
+
+
+def test_an_unknown_strategy_is_refused():
+    with pytest.raises(session.strategy.Invalid):
+        session.Session(config(strategy="nope"), XpGame({}))
+
+
+def test_a_session_does_not_start_with_auto_start_off(monkeypatch):
+    game = XpGame({})
+    game.auto_start = lambda: False
+    run = session.Session(config(), game)
+    played = play_fake_matches(run, monkeypatch)
+    with pytest.raises(RuntimeError, match="Auto start is off"):
+        run.farm(runs=1)
+    assert played == []

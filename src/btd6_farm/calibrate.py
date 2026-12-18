@@ -1,14 +1,16 @@
-"""Record map positions by hovering the mouse and pressing a key.
+"""Record map positions and screen probes by hovering and pressing a key.
 
-Run these inside a match on the map being farmed. Hover the mouse over the
-asked spot in BTD6 and press F8 to capture it; F9 ends a list. Positions are
-stored relative to the BTD6 window, so the window can be moved or resized.
+Hover the mouse over the asked spot in BTD6 and press F8 to capture it; F9
+ends a list. Positions are stored relative to the BTD6 window, so the window
+can be moved or resized afterwards.
 """
+
+import time
 
 import keyboard
 import pyautogui
 
-from . import ui, window
+from . import screens, settings, ui, window
 
 CAPTURE_KEY = "f8"
 DONE_KEY = "f9"
@@ -46,32 +48,36 @@ def capture_list(prompt):
     return points
 
 
-def support_spots(cfg):
-    """Record where each support tower goes."""
-    ui.heading("Support tower spots")
-    for tower in cfg["support"]:
-        tower["spot"] = capture(f"Hover the spot for the {tower['upgrades']} {tower['tower']}")
-
-
-def farm_spots(cfg):
-    """Record the spots the farmed tower may be placed on."""
-    ui.heading("Farm tower spots")
-    print("  Spots are used in random order. Leave room between them so any")
-    print("  tower size fits. 6-10 spots is enough.")
-    cfg["farm_spots"] = capture_list("Hover each farm spot")
-
-
-def safe_spot(cfg):
-    """Record an empty spot, clicked to deselect towers and dismiss popups."""
+def positions(cfg, plan):
+    """Record every position strategy `plan` needs on its map."""
+    window.handle()  # fail early if the game is not running
+    entry = settings.map_entry(cfg, plan.map)
+    print(f"  Be inside a match on {plan.map}. Menus need no recording.")
+    ui.heading("Tower spots")
+    for name in plan.spots:
+        entry["spots"][name] = capture(f"Hover the spot called '{name}'")
+    for name in plan.lists:
+        ui.heading(f"Spot list '{name}'")
+        print("  Spots are used in random order. Leave room between them so any")
+        print("  tower size fits. 6-10 spots is enough.")
+        entry["lists"][name] = capture_list(f"Hover each '{name}' spot")
     ui.heading("Safe spot")
     print("  Pick empty map with room around it: no tower, no button, not the track edge.")
-    cfg["safe"] = capture("Hover the safe spot")
+    entry["spots"]["safe"] = capture("Hover the safe spot")
 
 
-def everything(cfg):
-    """Record every position the bot needs."""
-    window.handle()  # fail early if the game is not running
-    print("  Be inside a match on the map you farm. Menus need no calibration.")
-    support_spots(cfg)
-    farm_spots(cfg)
-    safe_spot(cfg)
+def probe(cfg, name):
+    """Record the probe for screen `name` from two or more hovered points."""
+    window.handle()
+    ui.heading(f"Screen: {name}")
+    print(f"  Bring up {screens.KNOWN[name]}.")
+    print("  Capture 2 to 4 points that look different from every other screen.")
+    points = capture_list("Hover each point")
+    print("  Now move the mouse off the game's buttons. Reading the screen in 3 seconds...")
+    time.sleep(3)  # a button under the mouse may be drawn highlighted
+    image = screens.grab()
+    if image is None:
+        ui.error("Could not read the game window. Is it minimised?")
+        return False
+    cfg["probes"][name] = screens.sample(image, points)
+    return True

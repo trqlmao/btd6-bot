@@ -3,35 +3,41 @@ r"""User settings and run history, kept outside the repository.
 Everything lives in one folder: %APPDATA%\btd6-farm by default, or the path
 in the BTD6_FARM_HOME environment variable.
 
-    config.json     what to buy, where, and the session limits
+    config.json     strategy, rotation, positions per map, probes, limits
     history.jsonl   one line per finished match
-    mem_cache.json  where the game's InGame class is, per game launch
+    mem_cache.json  where the game's classes are, per game launch
+    strategies\     the user's own strategy files
+    screenshots\    pictures kept when the bot gave up on a screen
 """
 
 import copy
 import json
 import os
 import time
+from collections import Counter
 from pathlib import Path
 
-from . import towers
+from . import maps, towers
 
+VERSION = 2
 DEFAULTS = {
-    # Towers bought every match, each at its own recorded spot.
-    "support": [
-        {"tower": "wizard", "upgrades": "0-3-2", "spot": None},
-        {"tower": "ninja", "upgrades": "3-0-1", "spot": None},
-    ],
+    "version": VERSION,
+    # Which strategy file to play.
+    "strategy": "meadow-deflation-xp",
     # The towers being farmed. One is used per match, in turn.
     "rotation": [
         {"tower": "druid", "upgrades": "2-0-5"},
         {"tower": "engineer", "upgrades": "2-0-5"},
         {"tower": "ace", "upgrades": "2-0-5"},
     ],
-    # Free towers put down on some matches; chance is 0..1.
-    "extras": [{"tower": "glue", "chance": 0.5}],
-    "farm_spots": [],
-    "safe": None,
+    # Tower XP at which a tower leaves the rotation, e.g. {"druid": 1500000}.
+    "xp_targets": {},
+    # Per map: where it is in the menu, and the positions recorded on it.
+    "maps": {"monkey_meadow": {**maps.KNOWN["monkey_meadow"], "spots": {}, "lists": {}}},
+    # Recorded screen probes, by screen name.
+    "probes": {},
+    # Key bindings that differ from BTD6's defaults, e.g. {"mermonkey": "o"}.
+    "keys": {},
     # Hours; 0 means no limit.
     "session": {"hours": 2.0, "daily_hours": 6.0},
     # Multiplies every wait. Raise it if the game is slower than the bot.
@@ -62,8 +68,8 @@ def cache_path():
     return home() / "mem_cache.json"
 
 
-def migrate(stored):
-    """Convert the first config layout (hotkeys, one farm block) to the current one."""
+def migrate_first(stored):
+    """Convert the first config layout (hotkeys, one farm block) to the second."""
     if "towers" not in stored or "farm" not in stored:
         return stored
     rotation = [entry.split(":") for entry in stored["farm"]["towers"].split()]
@@ -82,6 +88,27 @@ def migrate(stored):
     }
 
 
+def migrate(stored):
+    """Bring any earlier config layout up to the current one.
+
+    Until version 2 there was one set of positions and no map. They were
+    recorded on Monkey Meadow, so that is where they go.
+    """
+    stored = migrate_first(stored)
+    if stored.get("version") == VERSION:
+        return stored
+    spots = {tower["tower"]: tower["spot"] for tower in stored.get("support", []) if tower.get("spot")}
+    if stored.get("safe"):
+        spots["safe"] = stored["safe"]
+    lists = {"farm": stored["farm_spots"]} if stored.get("farm_spots") else {}
+    kept = {name: stored[name] for name in ("rotation", "session", "delay_scale") if name in stored}
+    return {
+        **kept,
+        "version": VERSION,
+        "maps": {"monkey_meadow": {**maps.KNOWN["monkey_meadow"], "spots": spots, "lists": lists}},
+    }
+
+
 def load():
     """Return the saved config, with defaults for anything not saved yet."""
     cfg = copy.deepcopy(DEFAULTS)
@@ -95,27 +122,57 @@ def save(cfg):
     config_path().write_text(json.dumps(cfg, indent=2))
 
 
-def missing(cfg):
-    """Return what still has to be recorded before the bot can run."""
-    gaps = [f"spot for {tower['tower']}" for tower in cfg["support"] if not tower.get("spot")]
-    if not cfg["farm_spots"]:
-        gaps.append("farm spots")
-    if not cfg["safe"]:
-        gaps.append("safe spot")
+def map_entry(cfg, name):
+    """Return the config block of map `name`, creating it for a known map."""
+    if name not in cfg["maps"] and name in maps.KNOWN:
+        cfg["maps"][name] = {**maps.KNOWN[name], "spots": {}, "lists": {}}
+    return cfg["maps"].get(name)
+
+
+def missing(cfg, plan):
+    """Return what still has to be recorded before strategy `plan` can run."""
+    entry = map_entry(cfg, plan.map)
+    if entry is None:
+        return [f"menu location of map '{plan.map}'"]
+    gaps = [f"spot '{name}'" for name in [*plan.spots, "safe"] if not entry["spots"].get(name)]
+    gaps += [f"spot list '{name}'" for name in plan.lists if not entry["lists"].get(name)]
     return gaps
 
 
-def record_run(tower, result, seconds):
-    """Append one finished match to the history."""
-    entry = {"day": time.strftime("%Y-%m-%d"), "tower": tower, "result": result, "seconds": round(seconds)}
+# -- history ------------------------------------------------------------------
+
+
+def record_run(run):
+    """Append one finished match to the history; `run` needs result and seconds."""
     with history_path().open("a") as history:
-        history.write(json.dumps(entry) + "\n")
+        history.write(json.dumps({"day": time.strftime("%Y-%m-%d"), **run}) + "\n")
+
+
+def history():
+    """Return every recorded match, oldest first."""
+    if not history_path().exists():
+        return []
+    return [json.loads(line) for line in history_path().read_text().splitlines() if line.strip()]
 
 
 def seconds_today():
     """Return how long the bot has spent in matches today."""
-    if not history_path().exists():
-        return 0
     today = time.strftime("%Y-%m-%d")
-    entries = (json.loads(line) for line in history_path().read_text().splitlines() if line.strip())
-    return sum(entry["seconds"] for entry in entries if entry["day"] == today)
+    return sum(entry["seconds"] for entry in history() if entry["day"] == today)
+
+
+def totals(entries):
+    """Summarise matches: counts, time, level-ups and cash spent per tower type."""
+    results = Counter(entry["result"] for entry in entries)
+    spent = Counter()
+    for entry in entries:
+        spent.update(entry.get("spent", {}))
+    seconds = sum(entry["seconds"] for entry in entries)
+    return {
+        "matches": len(entries),
+        "results": dict(results),
+        "seconds": seconds,
+        "average": seconds / len(entries) if entries else 0,
+        "level_ups": sum(entry.get("level_ups", 0) for entry in entries),
+        "spent": dict(spent.most_common()),
+    }

@@ -1,0 +1,42 @@
+"""Command line parsing and the commands that need no game."""
+
+import pytest
+
+from btd6_farm import cli, settings
+
+
+def test_xp_targets_are_parsed():
+    assert cli.parse_targets("druid:1500000 ace:900_000") == {"druid": 1500000, "ace": 900000}
+    assert cli.parse_targets("-") == {}
+    assert cli.targets_problem("druid") and cli.targets_problem("banana:5")
+    assert cli.targets_problem("druid:5") is None
+
+
+def test_status_stats_and_strategies_print_without_a_game(capsys):
+    settings.record_run({"result": "victory", "seconds": 600, "spent": {"druid": 12000}, "level_ups": 2})
+    for command in ("config", "stats", "strategies"):
+        cli.main([command])
+    shown = capsys.readouterr().out
+    assert "meadow-deflation-xp" in shown
+    assert "missing" in shown
+    assert "druid $12,000" in shown
+
+
+def test_copying_a_strategy_gives_a_file_to_edit(capsys):
+    cli.main(["strategies", "--copy", "meadow-deflation-xp"])
+    assert (settings.home() / "strategies" / "meadow-deflation-xp.toml").exists()
+
+
+def test_run_refuses_to_start_without_positions(capsys):
+    cli.main(["run"])
+    assert "Record positions first" in capsys.readouterr().out
+
+
+def test_an_unknown_strategy_is_reported_not_raised(capsys):
+    cli.main(["run", "--strategy", "nope"])
+    assert "no strategy 'nope'" in capsys.readouterr().out
+
+
+def test_unknown_commands_are_rejected():
+    with pytest.raises(SystemExit):
+        cli.main(["dance"])
