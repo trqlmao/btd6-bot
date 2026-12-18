@@ -49,6 +49,7 @@ pause_key_was_down = False
 quiet = False  # do not disturb: set by QUIET_KEY, the menu or an MCP client
 quiet_key_was_down = False
 screenshots = False  # keep pictures of failures; set from the config
+placed_at = None  # where the bot last put the cursor; anything else means a hand moved it
 
 
 class Stop(Exception):
@@ -134,7 +135,13 @@ def sleep(seconds, exact=False):
 
 
 def wait_for_still_mouse():
-    """Return once the mouse has not moved for STILL_SECONDS, so the bot never fights the user's hand."""
+    """Return once the mouse has not moved for STILL_SECONDS, so the bot never fights the user's hand.
+
+    Returns at once while the cursor is still where the bot left it, so the
+    check costs nothing between the bot's own actions.
+    """
+    if placed_at is not None and tuple(pyautogui.position()) == placed_at:
+        return
     last, since = pyautogui.position(), time.perf_counter()
     while time.perf_counter() - since < STILL_SECONDS:
         sleep(0.05, exact=True)
@@ -220,6 +227,13 @@ def tremor():
     return shake
 
 
+def put_cursor(x, y):
+    """Move the cursor, remembering where the bot put it."""
+    global placed_at
+    placed_at = (round(x), round(y))
+    set_cursor(*placed_at)
+
+
 def glide(position_at, duration):
     """Drive the cursor along position_at(0..1) by wall-clock time, with a slight hand shake.
 
@@ -237,10 +251,10 @@ def glide(position_at, duration):
         x, y = position_at(t)
         dx, dy = shake(elapsed)
         fade = min(t, 1 - t) * 2  # no shake at either end, so the cursor lands where it should
-        set_cursor(round(x + dx * fade), round(y + dy * fade))
+        put_cursor(x + dx * fade, y + dy * fade)
         time.sleep(FRAME)
     x, y = position_at(1)
-    set_cursor(round(x), round(y))
+    put_cursor(x, y)
 
 
 def move(x, y, overshoot=False):
@@ -254,7 +268,7 @@ def move(x, y, overshoot=False):
         start_x, start_y = pyautogui.position()
     distance = math.hypot(x - start_x, y - start_y)
     if distance < 2:
-        set_cursor(round(x), round(y))
+        put_cursor(x, y)
         return
     # Two control points pushed sideways off the straight line.
     normal_x, normal_y = -(y - start_y) / distance, (x - start_x) / distance

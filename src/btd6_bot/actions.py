@@ -43,6 +43,7 @@ class Actions:
         self.tables = {}  # tower type -> the game's price table, or None
         self.paid = {}  # (type, path, tier) -> what that upgrade really cost
         self.locked = set()  # (type, path, tier) the game refused, or the player has not unlocked
+        self.refused = {}  # (type, path, tier) -> presses that bought nothing with the cash there
         self.charges = {}  # knowledge name -> limited discounts used this match
         self._effects = None
 
@@ -138,7 +139,12 @@ class Actions:
             after = self.cash_after(before)
             if after == before:
                 if cost and before >= cost:
-                    self.locked.add((kind, path, tier))  # the cash was there: not unlocked yet, or not allowed
+                    # The cash was there: not unlocked yet, not allowed, or the press
+                    # went astray. Only a second refusal marks it locked.
+                    key = (kind, path, tier)
+                    self.refused[key] = self.refused.get(key, 0) + 1
+                    if self.refused[key] >= 2:
+                        self.locked.add(key)
                 del remaining[path]
                 continue
             self.spent[kind] += before - after
@@ -246,7 +252,8 @@ class Actions:
                 wanted = [0, 0, 0]
                 wanted[path] = 1
                 if not any(self.upgrade(kind, wanted, tiers)) and (kind, path, tiers[path]) not in self.locked:
-                    self.paid[kind, path, tiers[path]] = self.cash() + 1  # out of reach for this match
+                    # Out of reach at this cash, margin included, so it is not offered again.
+                    self.paid[kind, path, tiers[path]] = int(self.cash() / PRICE_MARGIN) + 1
             self.deselect()
 
     def spend(self, kind, upgrades, queue):
