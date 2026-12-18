@@ -68,6 +68,9 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   before every match: account flag, daily, weekly and match caps, quiet
   hours. Add new account-safety rules there, with a default in
   `safety.DEFAULTS`.
+- **Keys and maps come from the game.** `Session.load_keys` uses the
+  profile's bindings and `key_problem` refuses unbound ones;
+  `settings.map_entry` falls back to `maps.from_game` for any map.
 - **Game rules come from the game.** Paragon caps and the degree table are
   read from `paragonDegreeDataModel`; `paragon.DEFAULT_RULES` is only the
   fallback. Prefer reading a number over hardcoding it.

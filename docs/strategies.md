@@ -15,6 +15,31 @@ btd6-bot run --strategy my-strategy
 Your own files live in `%APPDATA%\btd6-bot\strategies` and win over a
 bundled file with the same name. Pick the active one with menu **4 Strategy**.
 
+## Recording one
+
+Menu **r** records a match you play yourself. Open the match first, before
+its first round, then start the recorder and play as usual with hotkeys:
+
+- a tower hotkey and a click, confirmed by cash going down, is a placement;
+- clicking a placed tower selects it, and an upgrade key that costs cash
+  upgrades it;
+- the sell key sells the selected tower, and the first start key starts
+  the match;
+- after the start, each action waits for the round it happened in.
+
+When the match ends (or you hold F10), the strategy is saved to your folder
+and each tower's position becomes a named spot on the map. The recorder never
+sends input. Abilities, targeting and obstacle removal are not recorded; add
+them by hand.
+
+## Medal runs
+
+Menu **m** plays your strategies for medals your profile does not have yet:
+each match picks the next strategy whose map, difficulty and mode is missing
+a medal, once per session. Strategies that farm (`$farm`) are left out, and
+so are strategies whose positions are not recorded. The session ends when no
+missing medal has a strategy left.
+
 Loading a strategy only reads data, so a file from someone else cannot run
 code. A strategy with a mistake is refused with the reason before anything is
 clicked.
@@ -78,16 +103,20 @@ are in `src/btd6_bot/towers.py`.
 | `ability` | `key` | Press an ability key |
 | `sell` | `tower` | Sell a tower |
 | `shuffle` | `steps` | Run the listed steps in a random order |
+| `remove` | `spot`, `confirm`, `cash` | Wait for `cash`, click the obstacle at `spot`, then the removal button at `confirm` |
 
 Every purchase is confirmed by the cash dropping. `spend` may not sit inside a
 `shuffle` with other steps that cost money, because it empties the wallet.
 
 ## New maps
 
-A map the bot does not know is added the first time you record positions for
-it. You give its category, page and slot in the map menu. If the game names
-the map differently, the wrong-match message shows the game's name; put it in
-the map's config block as `"game_name"`.
+The bot reads the game's map list, which gives every map's category in menu
+order, and works out each map's tab, page and slot from it. Name a map in a
+strategy by the game's id in snake case: `InTheLoop` is `in_the_loop`,
+`EndOfTheRoad` is `end_of_the_road` (Monkey Meadow stays `monkey_meadow`).
+This is a best guess at the menu; the loaded match is checked by name before
+anything is played, and a wrong guess can be fixed in the map's config block
+(`category`, `page`, `slot`).
 
 ## What is tested
 

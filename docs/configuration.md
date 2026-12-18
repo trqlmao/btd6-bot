@@ -16,7 +16,7 @@ user data somewhere else.
 | `insta_goals` | Insta monkey counts at which the session ends, e.g. `{"total": 200, "druid": 10}`. |
 | `maps` | Per map: its place in the map menu, and the `spots` and `lists` recorded on it. |
 | `probes` | Recorded screen probes. |
-| `keys` | Key bindings that differ from BTD6's defaults, e.g. `{"mermonkey": "o"}`. |
+| `keys` | Fallback key bindings, used only where the game's own cannot be read. |
 | `session` | `hours` per session and `daily_hours` per day. 0 means no limit. |
 | `delay_scale` | Multiplies every wait. Raise it on a slow machine. |
 | `mcp_port` | Serve MCP on this port whenever the menu or `run` starts. 0 is off. |
@@ -27,9 +27,11 @@ user data somewhere else.
 Towers are written `name:top-mid-bottom`, for example `druid:2-0-5`. The names
 are in `src/btd6_bot/towers.py`; a single character is taken as a raw hotkey.
 
-`keys` also takes the actions `upgrade_top`, `upgrade_middle`,
-`upgrade_bottom`, `sell`, `target` and `start`. Mermonkey and Desperado have
-no default hotkey in the game; bind one there and here.
+The bot reads your key bindings from the game, so a rebound key just works.
+A session refuses to start when a key its strategy needs is unbound or needs
+a modifier (Mermonkey has no default binding); bind it in the game's
+settings. `keys` in config.json only fills in when the game's bindings cannot
+be read.
 
 The bot reads which upgrades your account has unlocked and never presses the
 others. Set paths you own, or cash meant for them goes elsewhere.

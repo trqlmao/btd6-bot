@@ -35,6 +35,27 @@ and nothing is injected.
 | Account flag | The player | Refusing to play on a flagged account |
 | Paragon prices, unlock XP, unlocked paragons | The game model and the profile | `paragon` XP targets, the Paragons page |
 | Paragon degree rules and power table | The game model | The degree calculator |
+| Key bindings | The player profile | Pressing your keys, refusing unbound ones |
+| Map list, in menu order | GameData's map set | Finding any map in the menu |
+| Round sets, income steps | Heap scan, cached per game launch | The round income calculator |
+| Bloon children | The game model | Cash per bloon |
+| Hero XP per level | Hero upgrade chains in the game model | The hero level calculator |
+
+## Watchdogs
+
+- A match whose round stays put through three popup recoveries is stuck:
+  the session stops with a screenshot.
+- Two defeats in a row mean the strategy is not winning: the session stops.
+- A match that never ends stops the session after 30 minutes.
+
+## Calculators
+
+Round income counts $1 per layer popped (a bloon is worth 1 plus its
+children), scaled by the game's income steps, plus $100 and the round number
+at the end of each round. Hero levels add each round's XP (20r+20 to round
+20, then 40 per round to 50, then 90 per round), multiplied by the map's
+category (beginner 1.0 to expert 1.3) and any knowledge bonus, with freeplay
+at 30% and from round 101 at 10%. The level costs are the game's own.
 
 ## Paragon degrees
 

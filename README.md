@@ -72,6 +72,14 @@ choose **Start**. [Getting started](docs/getting-started.md) walks through it.
   with their rewards, insta monkeys and powers.
 - **Paragons.** Unlock progress per tower, XP targets of `tower:paragon`,
   and a degree calculator that takes its rules from the game.
+- **Strategy recorder.** Play a match yourself; the bot writes it down as a
+  strategy, confirmed by your cash, without sending any input.
+- **Medal runs.** Plays your strategies for the medals your profile is
+  missing, on any map: map locations come from the game's map list.
+- **Calculators.** Round income and hero levels from the game's own rounds,
+  income steps and level costs.
+- **Watchdogs.** Uses your key bindings from the game and refuses to start
+  on an unbound one; stops on a stuck match or repeated defeats.
 - **Account safety.** Never plays on a flagged account; session, daily and
   weekly caps, optional quiet hours, rests, and a pace that varies by
   session.
@@ -114,6 +122,8 @@ src/btd6_bot/
   pages.py      the account pages of the menu
   paragon.py    paragon degree rules and unlock progress
   safety.py     account flag check, caps, quiet hours, rests, tempo
+  rounds.py     round income and hero levels
+  recorder.py   records a strategy while you play
   mem.py        read-only game memory reader (IL2CPP classes by name)
   settings.py   config and run history in %APPDATA%\btd6-bot
   towers.py     tower names, key bindings, upgrade notation

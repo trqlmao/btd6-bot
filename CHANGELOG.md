@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Key bindings are read from the game; a session refuses to start when a
+  key it needs is unbound or needs a modifier.
+- Watchdogs: a stuck match or two defeats in a row stop the session with a
+  screenshot.
+- Round income and hero level calculators from the game's own rounds,
+  income steps, bloon values and level costs (account view, MCP tools
+  `round_income` and `hero_levels`).
+- Every map's menu location is worked out from the game's map list.
+- Medal run (menu m): plays the user's strategies for missing medals.
+- Strategy recorder (menu r): records a match the user plays.
+- `remove` step for obstacles.
+- Hand shake on cursor paths, occasional re-aiming before clicks, and
+  fidget, panel-reading and parking idle habits.
+
+### Fixed
+
+- Paragons unlocked later (sniper, ice, spike factory) showed as locked.
+
 - Paragons: unlock XP, prices and unlocked paragons are read from the game.
   The account view lists them with the XP still missing, XP targets accept
   `tower:paragon`, and a degree calculator takes its rules and power table

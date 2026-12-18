@@ -40,6 +40,8 @@ The repository is private for now, so these links need access to resolve.
 - [pages.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/pages.py): Account pages of the menu: overview, heroes, medals, achievements, instas, powers, knowledge, paragons, calculator, safety.
 - [paragon.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/paragon.py): Pure paragon degree rules, price by difficulty and unlock progress.
 - [safety.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/safety.py): Account safety guard: flag check, caps, quiet hours, rests, tempo.
+- [rounds.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rounds.py): Pure round income and hero level calculations.
+- [recorder.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/recorder.py): Records a strategy while the user plays, confirmed by cash.
 - [knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/knowledge.py): Pure functions applying monkey knowledge to tower and upgrade prices.
 - [window.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/window.py): Game window rect, focus, point conversion and scatter.
 - [settings.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/settings.py): Config defaults, load/save/migrate, positions per map, run history and totals.
@@ -56,6 +58,8 @@ The repository is private for now, so these links need access to resolve.
 - [test_progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_progress.py): Heroes to buy, money goals and medal counting.
 - [test_paragon.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_paragon.py): Paragon power caps, degree table and plans.
 - [test_safety.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_safety.py): Safety caps, quiet hours, rests and tempo.
+- [test_rounds.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_rounds.py): Round income and hero XP.
+- [test_recorder.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_recorder.py): Turning a played match into a strategy.
 - [test_knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_knowledge.py): Knowledge discounts, limited charges and descriptions.
 - [test_session.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_session.py): Rotation, XP targets, limits, and one whole recorded match.
 
