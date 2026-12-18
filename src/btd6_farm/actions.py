@@ -13,7 +13,7 @@ import random
 import time
 from collections import Counter
 
-from . import inputs, towers, window
+from . import inputs, knowledge, towers, window
 
 PLACE_SPREAD = 0.012  # tower placement scatter, as a share of window height
 SAFE_SPREAD = 0.02  # same, for the empty spot clicked to deselect
@@ -42,7 +42,9 @@ class Actions:
         self.spent = Counter()  # cash spent per tower type this match
         self.tables = {}  # tower type -> the game's price table, or None
         self.paid = {}  # (type, path, tier) -> what that upgrade really cost
-        self.locked = set()  # (type, path, tier) the game refused with the cash there
+        self.locked = set()  # (type, path, tier) the game refused, or the player has not unlocked
+        self.charges = {}  # knowledge name -> limited discounts used this match
+        self._effects = None
 
     # -- cash -----------------------------------------------------------------
 
@@ -96,6 +98,7 @@ class Actions:
             after = self.cash_after(before)
             if after != before:
                 self.spent[kind] += before - after
+                knowledge.spend_charges(self.effects(), towers.GAME_IDS.get(kind, kind), self.charges)
                 return target, before - after
             self.drop_held_tower()
         return None, 0
@@ -147,18 +150,48 @@ class Actions:
 
     # -- prices ---------------------------------------------------------------
 
+    def effects(self):
+        """Return the player's active knowledge effects, read once per match."""
+        if self._effects is None:
+            read = getattr(self.game, "knowledge", None)
+            self._effects = knowledge.active(read() if read else None)
+        return self._effects
+
     def prices(self, kind):
-        """Return the game's price table for a tower type, or None if it cannot be read."""
+        """Return the price table for a tower type with knowledge applied, or None.
+
+        Upgrade prices lose the player's knowledge discounts. A tier the
+        player has not unlocked is marked locked, so it is never pressed.
+        """
         if kind not in self.tables:
             read = getattr(self.game, "prices", None)
-            self.tables[kind] = read(towers.GAME_IDS.get(kind, kind)) if read else None
+            table = read(towers.GAME_IDS.get(kind, kind)) if read else None
+            if table and table.get("names"):
+                unlocked = getattr(self.game, "unlocked_upgrades", lambda: None)()
+                paths = [list(path) for path in table["paths"]]
+                for path in range(3):
+                    for tier, name in enumerate(table["names"][path]):
+                        if name is None or paths[path][tier] is None:
+                            continue
+                        paths[path][tier] = knowledge.upgrade_price(paths[path][tier], name, self.effects())
+                        if unlocked and name not in unlocked:
+                            self.locked.add((kind, path, tier))
+                table = {**table, "paths": paths}
+            self.tables[kind] = table
         return self.tables[kind]
+
+    def tower_price(self, kind):
+        """Return what the next tower of type `kind` costs after knowledge, or None."""
+        table = self.prices(kind)
+        if not table:
+            return None
+        return knowledge.tower_price(table["tower"], towers.GAME_IDS.get(kind, kind), self.effects(), self.charges)
 
     def upgrade_price(self, kind, path, tier):
         """Return what the next upgrade on `path` costs for a tower at `tier`, or None.
 
         A price already paid in this match wins over the game's table, which
-        leaves out the player's own discounts.
+        can miss a discount the bot does not know about.
         """
         if (kind, path, tier) in self.paid:
             return self.paid[kind, path, tier]
@@ -214,16 +247,17 @@ class Actions:
         with less cash left than the tower costs; unused spots stay queued.
         The rest goes to `spend_leftover`.
         """
-        table = self.prices(kind)
         price = None  # what a tower really cost; the table's price is only a first guess
         broke = False
         standing = []  # (where, tiers) of every tower placed here
         while queue and not broke:
             placed = []
             for _ in range(min(random.choice(BATCH_SIZES), len(queue))):
-                guess = price or (table and table["tower"] * PRICE_MARGIN)
+                listed = self.tower_price(kind)
+                guess = price or (listed and listed * PRICE_MARGIN)
                 target, cost = self.place(kind, queue[0], guess)
-                price = price or cost
+                if listed is None or listed == self.tower_price(kind):
+                    price = price or cost  # a one-off discount is not the usual price
                 if target:
                     queue.pop(0)
                     placed.append((target, [0, 0, 0]))

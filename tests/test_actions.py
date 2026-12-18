@@ -148,3 +148,41 @@ def test_sell_and_retarget_use_the_bound_keys(make_game):
     actions.sell(spot(0))
     actions.retarget(spot(1), 3)
     assert game.keys == ["backspace", "tab", "tab", "tab"]
+
+
+def named(top, middle, bottom):
+    """A price table with upgrade names: path letter and tier, like "M1"."""
+    table = listed(top, middle, bottom)
+    table["names"] = [[f"{letter}{tier}" for tier in range(1, 6)] for letter in "TMB"]
+    return table
+
+
+def test_knowledge_discounts_make_an_upgrade_affordable(make_game):
+    game = make_game(400 + 90)
+    game.costs = {",": 5000, ".": 90, "/": 5000}
+    game.listed = named(5000, 200, 5000)
+    game.knowledge_info = {
+        "enabled": True,
+        "effects": [{"knowledge": "Cheap", "kind": "UpgradeCost", "upgrade": "M1", "amount": 110, "percent": 0.0}],
+    }
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
+    assert game.upgrades == ["."] and game.cash == 0
+
+
+def test_knowledge_switched_off_is_not_applied(make_game):
+    game = make_game(400)
+    game.listed = named(5000, 200, 5000)
+    game.knowledge_info = {
+        "enabled": False,
+        "effects": [{"knowledge": "Cheap", "kind": "UpgradeCost", "upgrade": "M1", "amount": 110, "percent": 0.0}],
+    }
+    assert Actions(game, SAFE).upgrade_price("druid", 1, 0) == 200
+
+
+def test_upgrades_the_player_has_not_unlocked_are_never_pressed(make_game):
+    game = make_game(400 + 1000)
+    game.listed = named(100, 100, 100)
+    game.unlocked = {"T1", "T2", "B1"}
+    Actions(game, SAFE).spend("druid", "5-0-0", [spot(0)])
+    assert "." not in game.keys
+    assert game.upgrades.count(",") == 2

@@ -405,6 +405,122 @@ class Game:
         address = self._static("TimeManager", "<FastForwardActive>k__BackingField")
         return self.process.unpack(address, "<?") if address else None
 
+    def _hashset(self, obj):
+        """Return the strings in a managed HashSet<string>."""
+        process = self.process
+        fields = process.object_fields(obj)
+        slots = process.u64(obj + fields["_slots"])
+        found = set()
+        for index in range(min(process.i32(obj + fields["_lastIndex"]) or 0, 20000)):
+            value = process.u64(slots + ARRAY_ITEMS + index * 16 + 8)  # hash, next, value
+            text = process.string(value) if value else None
+            if text:
+                found.add(text)
+        return found
+
+    def _konfuze(self, obj, name):
+        """Return the value of the KonFuze field `name` of `obj`."""
+        process = self.process
+        value = process.follow(obj, name)
+        return process.f64(value + process.object_fields(value)["honey"])
+
+    def account(self):
+        """Return {monkey_money, rank, xp} from the profile, or None if unreadable."""
+        try:
+            profile = self.profile()
+            return {
+                "monkey_money": int(self._konfuze(profile, "monkeyMoney")),
+                "rank": int(self._konfuze(profile, "rank")),
+                "xp": int(self._konfuze(profile, "xp")),
+            }
+        except (TypeError, KeyError, struct.error):
+            return None
+
+    def unlocked_upgrades(self):
+        """Return the names of the upgrades the player has unlocked, or None."""
+        try:
+            return self._hashset(self.process.follow(self.profile(), "acquiredUpgrades")) or None
+        except (TypeError, KeyError, struct.error):
+            return None
+
+    # Fields of each knowledge effect, by the class that holds them: (key, field, type).
+    EFFECTS = {
+        "SimTowerDiscountModModel": (
+            "TowerDiscount",
+            [
+                ("towers", "tower", "list"),
+                ("heroes", "useAllHeroes", "<?"),
+                ("multiplier", "multiplier", "<f"),
+                ("subtraction", "subtraction", "<f"),
+                ("charges", "charges", "<i"),
+            ],
+        ),
+        "UpgradeCostModModel": (
+            "UpgradeCost",
+            [
+                ("upgrade", "upgradeName", "str"),
+                ("amount", "amountReduced", "<i"),
+                ("percent", "percentageReduced", "<f"),
+            ],
+        ),
+        "FreeTowerModModel": ("FreeTower", [("tower", "baseTowerID", "str"), ("charges", "charges", "<i")]),
+        "StartingCashModModel": ("StartingCash", [("addition", "addition", "<f"), ("multiplier", "multiplier", "<f")]),
+        "TowerXpModModel": ("TowerXp", [("multiplier", "multiplier", "<f")]),
+        "MonkeyMoneyModModel": ("MonkeyMoney", [("multiplier", "multiplier", "<f")]),
+    }
+
+    def knowledge(self):
+        """Return the player's monkey knowledge, or None if unreadable.
+
+        The answer is {"enabled", "owned", "disabled", "effects"}: effects
+        are dicts as knowledge.py describes, for owned and enabled
+        knowledge only. Effects of other kinds are listed by kind alone.
+        Read once per game launch; knowledge does not change mid-session.
+        """
+        if getattr(self, "_knowledge", None):
+            return self._knowledge
+        process = self.process
+        try:
+            profile = self.profile()
+            fields = process.object_fields(profile)
+            owned = self._hashset(process.u64(profile + fields["acquiredKnowledge"]))
+            disabled = self._hashset(process.u64(profile + fields["disabledKnowledge"]))
+            switched_off = process.unpack(profile + fields["knowledgeDisabled"], "<?")
+            model = process.follow(process.u64(self._static("Game", "instance") or 0), "model")
+            effects = []
+            for item in self._pointers(process.follow(model, "allKnowledge")):
+                name = process.string(process.follow(item, "_name"))
+                if name not in owned or name in disabled:
+                    continue
+                for mutator in self._pointers(process.follow(item, "mod", "mutatorMods") or 0):
+                    effects.append(self._effect(name, mutator))
+        except (TypeError, KeyError, struct.error):
+            return None
+        self._knowledge = {
+            "enabled": not switched_off,
+            "owned": sorted(owned),
+            "disabled": sorted(disabled),
+            "effects": effects,
+        }
+        return self._knowledge
+
+    def _effect(self, name, mutator):
+        """Read one knowledge effect into a plain dict."""
+        process = self.process
+        klass = process.class_name(mutator)
+        kind, wanted = self.EFFECTS.get(klass, (klass.removesuffix("ModModel"), []))
+        effect = {"knowledge": name, "kind": kind}
+        fields = process.object_fields(mutator)
+        for key, field, kind_of in wanted:
+            address = mutator + fields[field]
+            if kind_of in ("str", "list"):
+                text = process.string(process.u64(address)) or ""
+                effect[key] = [t for t in text.split(",") if t] if kind_of == "list" else text
+            else:
+                value = process.unpack(address, kind_of)
+                effect[key] = value[0] if isinstance(value, tuple) else value
+        return effect
+
     # -- inside a match -------------------------------------------------------
 
     def match_info(self):
@@ -421,10 +537,11 @@ class Game:
     def prices(self, tower_id):
         """Return what `tower_id` and its upgrades cost in the loaded match, or None.
 
-        The answer is {"tower": cost, "paths": [top, middle, bottom]}, each
-        path a list of five tier prices, with None where a tier was not
-        found. The prices are the match's own, so the difficulty is already
-        in them. Anything that does not read cleanly gives None: callers
+        The answer is {"tower": cost, "paths": [top, middle, bottom],
+        "names": [top, middle, bottom]}, each path a list of five tier
+        prices (or upgrade names), with None where a tier was not found.
+        The prices are the match's own, so the difficulty is already in
+        them; monkey knowledge is not (see knowledge.py). Anything that does not read cleanly gives None: callers
         must be able to buy without a price table.
         """
         try:
@@ -468,6 +585,7 @@ class Game:
             if not base or "-" in base:
                 continue
             paths = [[None] * 5 for _ in range(3)]
+            names = [[None] * 5 for _ in range(3)]
             for path in range(3):
                 source = address
                 for tier in range(1, 6):
@@ -483,10 +601,15 @@ class Game:
                     if bought is None or target not in by_name:
                         break
                     paths[path][tier - 1] = upgrade_cost.get(bought)
+                    names[path][tier - 1] = bought
                     source = by_name[target]
             if any(paths[path][0] is not None for path in range(3)):
                 cost = process.unpack(address + tower["cost"], "<f")
-                table[base] = {"tower": round(cost[0] if isinstance(cost, tuple) else cost), "paths": paths}
+                table[base] = {
+                    "tower": round(cost[0] if isinstance(cost, tuple) else cost),
+                    "paths": paths,
+                    "names": names,
+                }
         self._priced_model, self._prices = model, table
         return table
 
