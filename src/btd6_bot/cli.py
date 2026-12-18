@@ -231,14 +231,15 @@ def record_screens(cfg):
 # -- commands -----------------------------------------------------------------
 
 
-def start(controller, runs=None, hours=None, plan=None):
+def start(controller, runs=None, hours=None, plan=None, medals=False):
     """Start a session in the background. Return True if it started."""
     try:
-        chosen = controller.start(runs, hours, plan)
+        chosen = controller.start(runs, hours, plan, medals=medals)
     except ControlError as problem:
         ui.error(str(problem))
         return False
-    ui.ok(f"Playing {chosen.name}. F10 stops, F9 stops after this match, F8 pauses.")
+    what = "strategies for missing medals" if medals else chosen.name
+    ui.ok(f"Playing {what}. F10 stops, F9 stops after this match, F8 pauses.")
     return True
 
 
@@ -306,6 +307,7 @@ def show_strategies(copy=None):
 IDLE_MENU = [
     "Play",
     ("1", "Start (be on the BTD6 home screen)"),
+    ("m", "Medal run: your strategies for medals you are missing"),
     "Set up",
     ("2", "Towers to farm"),
     ("3", "Goals: XP, monkey money, insta monkeys"),
@@ -364,9 +366,9 @@ def menu(controller):
         if choice == "q":
             controller.stop()
             return
-        if choice == "1":
+        if choice in ("1", "m"):
             ui.clear()
-            if not start(controller):
+            if not start(controller, medals=choice == "m"):
                 ui.back()  # keep the reason on screen
         elif choice in ("8", "9"):
             ui.clear()

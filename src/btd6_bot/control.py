@@ -69,8 +69,11 @@ class Controller:
 
     # -- the session ----------------------------------------------------------
 
-    def start(self, runs=None, hours=None, plan=None):
-        """Start a session on a worker thread. Raise ControlError if it cannot start."""
+    def start(self, runs=None, hours=None, plan=None, medals=False):
+        """Start a session on a worker thread. Raise ControlError if it cannot start.
+
+        With `medals`, the session plays strategies for missing medals.
+        """
         with self.lock:
             if self.running():
                 raise ControlError("A session is already running.")
@@ -87,7 +90,7 @@ class Controller:
             game = self.attach()
             if game.state() is not None:
                 raise ControlError("A match is loaded. Go to the BTD6 home screen first.")
-            self.session = session.Session(self.cfg, game, plan)
+            self.session = session.Session(self.cfg, game, plan, medals=medals)
             self.outcome = None
             self.thread = threading.Thread(target=self.play, args=(runs, hours), name="session", daemon=True)
             self.thread.start()

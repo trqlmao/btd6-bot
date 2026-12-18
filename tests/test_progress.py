@@ -95,3 +95,15 @@ def test_rewards_are_made_readable():
     loot = "MonkeyMoney:1000#Power:SuperMonkeyStorm ,5#InstaMonkey:SuperMonkey,302#KnowledgePoints:1"
     assert progress.parse_loot(loot) == ["1,000 MM", "5 Super Monkey Storm", "Super Monkey 3-0-2 insta",
                                          "1 knowledge point"]  # fmt: skip
+
+
+def test_the_medal_queue_keeps_strategies_for_missing_medals():
+    medals = {"Tutorial": {"Easy": {"Standard": 1, "Deflation": 0}}, "Logs": {"Hard": {"Clicks": 0}}}
+    plays = [
+        ("meadow-easy", "monkey_meadow", "easy", "standard"),
+        ("meadow-defl", "monkey_meadow", "easy", "deflation"),
+        ("meadow-defl-2", "monkey_meadow", "easy", "deflation"),
+        ("logs-chimps", "logs", "hard", "chimps"),
+        ("unknown-map", "nowhere", "easy", "standard"),
+    ]
+    assert progress.medal_queue(medals, plays) == ["meadow-defl", "logs-chimps", "unknown-map"]

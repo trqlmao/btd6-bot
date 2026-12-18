@@ -12,7 +12,7 @@ not counted.
 
 import re
 
-from . import towers
+from . import maps, towers
 
 # Single-player modes that give a medal, by the game's own names. CHIMPS is "Clicks".
 MEDAL_MODES = {
@@ -96,6 +96,26 @@ def map_medals(record):
             else:
                 missing.append(f"{difficulty} {shown(mode)}")
     return earned, missing
+
+
+def medal_queue(medals, plays):
+    """Return the strategy keys whose medal the profile does not have yet, in the order given.
+
+    `plays` is [(strategy key, map name, difficulty, mode)] in the bot's
+    names; `medals` is the profile's record in the game's names. One
+    strategy per missing medal: the first listed wins.
+    """
+    queue, taken = [], set()
+    by_key = {maps.key_for(game_id): record for game_id, record in medals.items()}
+    for key, map_name, difficulty, mode in plays:
+        medal = (map_name, difficulty, mode)
+        if medal in taken or mode not in maps.MEDAL_IDS:
+            continue
+        done = by_key.get(map_name, {}).get(difficulty.title(), {}).get(maps.MEDAL_IDS[mode], 0)
+        if not done:
+            queue.append(key)
+            taken.add(medal)
+    return queue
 
 
 def medal_summary(medals):

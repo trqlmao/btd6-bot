@@ -25,8 +25,12 @@ LONG_BREAK = (0.04, 60, 240)
 class Session:
     """Plays matches of one strategy until a limit or target is reached."""
 
-    def __init__(self, cfg, game, plan=None):
-        """Take the loaded config and a mem.Game; `plan` replaces the saved rotation."""
+    def __init__(self, cfg, game, plan=None, medals=False):
+        """Take the loaded config and a mem.Game; `plan` replaces the saved rotation.
+
+        With `medals`, each match plays the next strategy whose medal the
+        profile is missing, instead of the configured strategy.
+        """
         self.cfg = cfg
         self.game = game
         self.strategy = strategy.load(cfg["strategy"])
@@ -45,6 +49,9 @@ class Session:
         self.money_at_start = self.monkey_money()
         self.unusable_keys = self.load_keys()
         self.guard = safety.Guard(cfg, game)
+        self.medals = medals
+        if hasattr(game, "map_list"):
+            game.map_list()  # menu locations for maps the bot was not told about
         self.seconds_played = 0.0
         self.pace()
         inputs.reset_requests()
@@ -236,6 +243,33 @@ class Session:
 
     # -- limits ---------------------------------------------------------------
 
+    def medal_plays(self):
+        """Return (key, map, difficulty, mode) of every strategy that can be played now."""
+        plays = []
+        for key in strategy.available():
+            try:
+                found = strategy.load(key)
+            except strategy.Invalid:
+                continue
+            if not found.farms and not settings.missing(self.cfg, found):
+                plays.append((key, found.map, found.difficulty, found.mode))
+        return plays
+
+    def next_medal(self):
+        """Return the strategy for the next missing medal, or None when there is none left."""
+        records = self.game.medals() if hasattr(self.game, "medals") else None
+        if records is None:
+            ui.warn("Medals cannot be read, so the medal queue cannot be built.")
+            return None
+        queue = progress.medal_queue(records, self.medal_plays())
+        tried = getattr(self, "medals_tried", set())
+        queue = [key for key in queue if key not in tried]  # one try per medal and session
+        if not queue:
+            return None
+        tried.add(queue[0])
+        self.medals_tried = tried
+        return strategy.load(queue[0])
+
     def take_break(self):
         """Rest after a stretch of play, else sometimes pause briefly or for a few minutes."""
         rest = self.guard.rest_due()
@@ -297,6 +331,12 @@ class Session:
                 if reason:
                     ui.info(f"Stopping: {reason}.")
                     return
+                if self.medals:
+                    following = self.next_medal()
+                    if following is None:
+                        ui.info("Stopping: every missing medal with a strategy is done.")
+                        return
+                    self.strategy = following
                 self.farmed = None
                 if self.strategy.farms:
                     self.farmed = self.next_farmed()

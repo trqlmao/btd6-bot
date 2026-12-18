@@ -134,15 +134,16 @@ def build(controller):
         return controller.status()
 
     @tool
-    def start_session(runs: int = 0, hours: float | None = None, rotation: str = "") -> str:
+    def start_session(runs: int = 0, hours: float | None = None, rotation: str = "", medals: bool = False) -> str:
         """Start the farming loop. BTD6 must be on its home screen.
 
         runs: stop after this many matches, 0 for no match limit.
         hours: session limit for this run; omit to use the saved limit.
         rotation: towers to farm this session, e.g. "druid:2-0-5 ace:2-0-5"; empty uses the saved rotation.
+        medals: play the user's strategies for medals the profile is missing, one match each.
         """
         plan = towers.parse_plan(rotation) if rotation else None
-        chosen = controller.start(runs or None, hours, plan)
+        chosen = controller.start(runs or None, hours, plan, medals=medals)
         return f"Started {chosen.name}. The user may be asked to tab into the game."
 
     @tool
