@@ -443,6 +443,78 @@ class Game:
         except (TypeError, KeyError, struct.error):
             return None
 
+    def _dictionary(self, obj):
+        """Return [(key, value pointer)] of a managed Dictionary<string, object>."""
+        process = self.process
+        fields = process.object_fields(obj) if obj else {}
+        if "_entries" not in fields:
+            return []  # a null or empty dictionary
+        entries = process.u64(obj + fields["_entries"])
+        found = []
+        for index in range(min(process.i32(obj + fields["_count"]) or 0, 5000)):
+            entry = entries + ARRAY_ITEMS + index * 24  # hash, next, key, value
+            key = process.string(process.u64(entry + 8))
+            if key:
+                found.append((key, process.u64(entry + 16)))
+        return found
+
+    def heroes(self):
+        """Return {"owned", "prices", "selected"} for heroes, or None if unreadable.
+
+        `owned` is a set of hero ids, `prices` maps every hero id to its
+        monkey money price, and `selected` is the primary hero's id.
+        """
+        process = self.process
+        try:
+            profile = self.profile()
+            owned = self._hashset(process.follow(profile, "unlockedHeroes"))
+            model = process.follow(process.u64(self._static("Game", "instance") or 0), "model")
+            prices = {}
+            for hero in self._pointers(process.follow(model, "heroSet")):
+                fields = process.object_fields(hero)
+                name = process.string(process.u64(hero + fields["towerId"]))
+                if name:
+                    prices[name] = process.i32(hero + fields["monkeyMoneyCost"])
+            selected = process.string(process.follow(profile, "primaryHero"))
+        except (TypeError, KeyError, struct.error):
+            return None
+        return {"owned": owned, "prices": prices, "selected": selected} if prices else None
+
+    def medals(self):
+        """Return {map: {difficulty: {mode: times completed}}} from the profile, or None.
+
+        Only maps the player has opened are in the profile.
+        """
+        process = self.process
+        try:
+            maps = process.follow(self.profile(), "mapInfo", "maps")
+            result = {}
+            times = None  # MapModeInfo.timesCompleted, the same offset for every mode
+            for name, info in self._dictionary(maps):
+                record = result.setdefault(name, {})
+                for difficulty, detail in self._dictionary(process.follow(info, "difficult")):
+                    modes = record.setdefault(difficulty, {})
+                    for mode, mode_info in self._dictionary(process.follow(detail, "modes")):
+                        if not mode_info:
+                            continue
+                        times = times or process.object_fields(mode_info)["timesCompleted"]
+                        modes[mode] = process.i32(mode_info + times) or 0
+            return result or None
+        except (TypeError, KeyError, struct.error):
+            return None
+
+    def game_settings(self):
+        """Return the in-game settings the bot cares about, as booleans, or None."""
+        process = self.process
+        names = {"auto_start": "autoPlay", "double_cash": "doubleCash", "drop_and_lock": "dropAndLock",
+                 "hints": "gameHints"}  # fmt: skip
+        try:
+            options = process.follow(self.profile(), "inGameSettings")
+            fields = process.object_fields(options)
+            return {key: process.unpack(options + fields[field], "<?") for key, field in names.items()}
+        except (TypeError, KeyError, struct.error):
+            return None
+
     # Fields of each knowledge effect, by the class that holds them: (key, field, type).
     EFFECTS = {
         "SimTowerDiscountModModel": (

@@ -142,3 +142,38 @@ def test_the_forecast_uses_the_xp_of_earlier_wins():
     )
     assert "unknown until one is played" in run.forecast("ace")
     assert "cannot be read" in session.Session(config(), XpGame({})).forecast("druid")
+
+
+class MoneyGame(XpGame):
+    """A profile with monkey money and heroes to buy."""
+
+    def __init__(self, money):
+        super().__init__({})
+        self.money = money
+
+    def account(self):
+        return {"monkey_money": self.money, "rank": 1, "xp": 0}
+
+    def heroes(self):
+        return {"owned": {"Quincy"}, "prices": {"Quincy": 0, "Adora": 5000}, "selected": "Quincy"}
+
+
+def test_the_session_ends_once_the_heroes_are_affordable(monkeypatch):
+    game = MoneyGame(4800)
+    run = session.Session(config(money_goal="heroes"), game)
+    played = []
+
+    def match(farmed):
+        played.append(farmed["tower"])
+        game.money += 150
+        return "victory"
+
+    monkeypatch.setattr(run, "run_once", match)
+    monkeypatch.setattr(run, "take_break", lambda: None)
+    run.farm()
+    assert len(played) == 2
+    assert "goal 5,000 (200 to go" in run.money_forecast()
+
+
+def test_no_money_goal_never_ends_the_session():
+    assert session.Session(config(), MoneyGame(10**9)).limit_reached(0, None, 0) is None

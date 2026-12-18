@@ -12,7 +12,7 @@ import random
 import time
 from collections import Counter
 
-from . import inputs, settings, strategy, towers, ui
+from . import inputs, progress, settings, strategy, towers, ui
 from .actions import Actions
 from .navigator import Navigator
 from .runner import Runner
@@ -61,6 +61,27 @@ class Session:
         """Return the player's monkey money, or None if it cannot be read."""
         account = self.game.account() if hasattr(self.game, "account") else None
         return account["monkey_money"] if account else None
+
+    def money_goal(self):
+        """Return the monkey money balance to reach, or None for no goal."""
+        setting = self.cfg.get("money_goal", 0)
+        heroes = self.game.heroes() if setting == "heroes" and hasattr(self.game, "heroes") else None
+        return progress.money_goal(setting, heroes)
+
+    def money_forecast(self):
+        """Describe the monkey money balance, the gain per match, and the goal."""
+        have = self.money_at_start
+        if have is None:
+            return None
+        per_match = settings.expected_money(self.strategy.key)
+        text = f"{have:,} monkey money"
+        text += f", about +{per_match:,.0f} per match" if per_match else ""
+        goal = self.money_goal()
+        if goal:
+            left = progress.matches_left(have, goal, per_match)
+            text += f", goal {goal:,} ({max(goal - have, 0):,} to go"
+            text += f", about {left:,} matches)" if left else ")"
+        return text
 
     def reached_target(self, tower):
         """Return True once `tower` has the XP the user asked for."""
@@ -174,6 +195,10 @@ class Session:
             return f"daily limit of {daily:g} h reached"
         if inputs.finish_requested:
             return "asked to finish after the match"
+        goal = self.money_goal()
+        money = self.monkey_money() if goal else None
+        if goal and money is not None and money >= goal:
+            return f"monkey money goal of {goal:,} reached"
         return None
 
     def farm(self, runs=None, hours=None):
@@ -186,10 +211,8 @@ class Session:
             raise RuntimeError("Auto start is off. Turn it on in a match's escape menu, or rounds will not follow on.")
         for entry in self.rotation:
             ui.detail(self.forecast(entry["tower"]))
-        per_match = settings.expected_money(self.strategy.key)
-        if self.money_at_start is not None:
-            money = f"{self.money_at_start:,} monkey money"
-            ui.detail(money + (f", about +{per_match:,.0f} per match" if per_match else ""))
+        if self.money_forecast():
+            ui.detail(self.money_forecast())
         started = time.perf_counter()
         try:
             while True:

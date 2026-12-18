@@ -24,7 +24,7 @@ import io
 import threading
 import winsound
 
-from . import inputs, knowledge, screens, settings, strategy, towers, ui, window
+from . import inputs, knowledge, progress, screens, settings, strategy, towers, ui, window
 from .actions import Actions
 from .control import ControlError, driving
 
@@ -181,12 +181,23 @@ def build(controller):
 
     @tool
     def account() -> dict:
-        """Return monkey money, rank, and the player's monkey knowledge with what each effect does."""
+        """Return monkey money, rank, game settings, heroes owned and missing, medals, and monkey knowledge."""
         game = controller.attach()
         info = game.knowledge() or {}
         effects = [{**effect, "does": knowledge.describe(effect)} for effect in knowledge.active(info)]
+        heroes = game.heroes()
+        medals = progress.medal_summary(game.medals())
         return {
             "account": game.account(),
+            "game_settings": game.game_settings(),
+            "selected_hero": heroes and heroes["selected"],
+            "heroes_owned": sorted(heroes["owned"]) if heroes else [],
+            "heroes_missing": dict(progress.missing_heroes(heroes)),
+            "monkey_money_for_missing_heroes": progress.heroes_cost(heroes),
+            "medals": {
+                **{k: v for k, v in medals.items() if k != "closest"},
+                "closest": [{"map": m, "earned": e, "missing": x} for m, e, x in medals["closest"][:10]],
+            },
             "knowledge_enabled": info.get("enabled"),
             "knowledge_owned": info.get("owned", []),
             "knowledge_disabled": info.get("disabled", []),

@@ -32,6 +32,9 @@ DEFAULTS = {
     ],
     # Tower XP at which a tower leaves the rotation, e.g. {"druid": 1500000}.
     "xp_targets": {},
+    # Monkey money balance at which the session ends: 0 for none, a number,
+    # or "heroes" for the price of every hero not owned yet.
+    "money_goal": 0,
     # Per map: where it is in the menu, and the positions recorded on it.
     "maps": {"monkey_meadow": {**maps.KNOWN["monkey_meadow"], "spots": {}, "lists": {}}},
     # Recorded screen probes, by screen name.

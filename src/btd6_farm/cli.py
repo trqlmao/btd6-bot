@@ -18,7 +18,7 @@ import time
 
 from rich.markup import escape
 
-from . import calibrate, inputs, knowledge, maps, mcp_server, screens, settings, strategy, towers, ui
+from . import calibrate, inputs, knowledge, maps, mcp_server, progress, screens, settings, strategy, towers, ui
 from .control import ControlError, Controller
 
 
@@ -56,6 +56,9 @@ def show_status(cfg, bot=None):
             targets = "  ".join(f"{tower} {xp:,}" for tower, xp in cfg["xp_targets"].items())
             rows.append(("Farming", ui.paint(towers.format_plan(cfg["rotation"])) + ui.paint("  one per match", "dim")))
             rows.append(("XP targets", ui.paint(targets) if targets else ui.paint("none", "dim")))
+        goal = cfg.get("money_goal", 0)
+        shown_goal = "price of every hero not owned" if goal == "heroes" else f"{goal:,}" if goal else ""
+        rows.append(("Money goal", ui.paint(shown_goal) if shown_goal else ui.paint("none", "dim")))
         rows.append(
             ("Positions", ui.paint("missing: " + ", ".join(gaps), "warn") if gaps else ui.paint("recorded", "good"))
         )
@@ -117,6 +120,15 @@ def targets_problem(text):
     return None
 
 
+def goal_problem(text):
+    """Return what is wrong with a typed monkey money goal, or None."""
+    try:
+        progress.parse_goal(text)
+    except ValueError as problem:
+        return str(problem)
+    return None
+
+
 def edit_targets(cfg):
     """Change the tower XP at which a tower stops being farmed."""
     ui.heading("XP targets")
@@ -124,6 +136,10 @@ def edit_targets(cfg):
     ui.say("The session ends when every tower is done. '-' for none.")
     current = " ".join(f"{tower}:{xp}" for tower, xp in cfg["xp_targets"].items()) or "-"
     cfg["xp_targets"] = parse_targets(ask_line("XP targets", current, targets_problem))
+    ui.say()
+    ui.say("The session also ends at a monkey money balance: a number, 'heroes' for the")
+    ui.say("price of every hero you do not own yet, or 0 for none.")
+    cfg["money_goal"] = progress.parse_goal(ask_line("Monkey money goal", str(cfg.get("money_goal", 0)), goal_problem))
 
 
 def edit_strategy(cfg):
@@ -220,6 +236,9 @@ def show_stats():
     def line(label, show):
         return [label, *(escape(show(totals)) for totals in periods)]
 
+    def hourly(totals, key):
+        return f"{totals[key] * 3600 / totals['seconds']:,.0f}" if totals["seconds"] else "-"
+
     def results(totals):
         return ", ".join(f"{count} {result}" for result, count in totals["results"].items()) or "none"
 
@@ -230,12 +249,17 @@ def show_stats():
         line("Per match", lambda t: f"{t['average'] / 60:.1f} min"),
         line("Tower XP gained", lambda t: f"{t['xp']:,}"),
         line("Monkey money gained", lambda t: f"{t['monkey_money']:,}"),
+        line("Monkey money per hour", lambda t: hourly(t, "monkey_money")),
+        line("Tower XP per hour", lambda t: hourly(t, "xp")),
         line("Level-ups seen", lambda t: str(t["level_ups"])),
         *(
             line(f"Cash on {tower}", lambda t, tower=tower: f"${t['spent'].get(tower, 0):,}")
             for tower in periods[1]["spent"]
         ),
     ])  # fmt: skip
+
+
+MEDAL_ROWS = 8  # maps listed as closest to every medal
 
 
 def show_account(controller):
@@ -256,6 +280,14 @@ def show_account(controller):
         per_match = settings.expected_money(controller.cfg["strategy"])
         if per_match:
             rows.append(("Per match", ui.paint(f"about +{per_match:,.0f}", "good")))
+    options = game.game_settings()
+    if options:
+        names = {"auto_start": "auto start", "double_cash": "double cash", "drop_and_lock": "drop and lock",
+                 "hints": "hints"}  # fmt: skip
+        rows.append(("Game settings", "  ".join(
+            ui.paint(f"{label} {'on' if options[key] else 'off'}", "good" if options[key] else "dim")
+            for key, label in names.items()
+        )))  # fmt: skip
     if info:
         state = ui.paint("on", "good") if info["enabled"] else ui.paint("switched off in the game", "warn")
         rows.append(("Knowledge", ui.paint(f"{len(info['owned'])} owned, ") + state))
@@ -263,6 +295,8 @@ def show_account(controller):
             rows.append(("Disabled", ui.paint(", ".join(info["disabled"]), "warn")))
     ui.console.print()
     ui.panel("Account", rows or [("Profile", ui.paint("cannot be read", "warn"))])
+    show_heroes(game, account)
+    show_medals(game)
     if not info:
         return
     effects = knowledge.active(info)
@@ -281,6 +315,51 @@ def show_account(controller):
             body.append([label, escape(effect["knowledge"]), escape(knowledge.describe(effect))])
     if body:
         ui.table(["", "Knowledge", "Effect"], body, title="What the bot accounts for")
+
+
+def show_heroes(game, account):
+    """Print the heroes not owned yet, their prices, and what is left to save."""
+    heroes = game.heroes()
+    if not heroes:
+        ui.warn("Heroes cannot be read.")
+        return
+    missing = progress.missing_heroes(heroes)
+    selected = progress.shown(heroes["selected"] or "?")
+    owned = len(heroes["owned"] & heroes["prices"].keys())  # the profile also keeps heroes no longer sold
+    title = f"Heroes: {owned} of {len(heroes['prices'])} owned, {selected} selected"
+    if not missing:
+        ui.heading(title)
+        ui.say(ui.paint("Every hero is owned.", "good"))
+        return
+    balance = account["monkey_money"] if account else None
+    body, running = [], 0
+    for hero, price in missing:
+        running += price
+        reach = ui.paint("affordable", "good") if balance is not None and balance >= running else ""
+        body.append([escape(progress.shown(hero)), f"{price:,}", f"{running:,}", reach])
+    ui.table(["Hero to buy", "Price>", "Running total>", ""], body, title=title)
+    if balance is not None:
+        ui.say(
+            ui.paint(f"{max(progress.heroes_cost(heroes) - balance, 0):,} monkey money to go for all of them.", "dim")
+        )
+
+
+def show_medals(game):
+    """Print single-player medal totals and the maps closest to every medal."""
+    summary = progress.medal_summary(game.medals())
+    if not summary["maps"]:
+        ui.warn("Medals cannot be read.")
+        return
+    title = (
+        f"Medals: {summary['earned']:,} of {summary['possible']:,} on {summary['maps']} maps you have opened, "
+        f"{summary['complete']} complete"
+    )
+    body = [
+        [escape(progress.shown(name)), f"{earned}/{progress.MEDALS_PER_MAP}", escape(", ".join(missing))]
+        for name, earned, missing in summary["closest"][:MEDAL_ROWS]
+    ]
+    ui.table(["Closest maps", "Medals>", "Missing"], body, title=title)
+    ui.say(ui.paint("Single-player medals only; co-op medals are not counted.", "dim"))
 
 
 def show_strategies(copy=None):
@@ -308,7 +387,7 @@ IDLE_MENU = [
     ("1", "Start (be on the BTD6 home screen)"),
     "Set up",
     ("2", "Towers to farm"),
-    ("3", "XP targets"),
+    ("3", "XP and monkey money goals"),
     ("4", "Strategy"),
     ("7", "Session and daily limits"),
     "Record",
@@ -316,7 +395,7 @@ IDLE_MENU = [
     ("6", "Screen probes"),
     "Look",
     ("8", "Statistics"),
-    ("9", "Account and monkey knowledge"),
+    ("9", "Account: money, heroes, medals, knowledge"),
     ("q", "Quit"),
 ]
 RUNNING_MENU = [
@@ -327,11 +406,11 @@ RUNNING_MENU = [
     ("r", "Refresh"),
     "Change from the next match",
     ("2", "Towers to farm"),
-    ("3", "XP targets"),
+    ("3", "XP and monkey money goals"),
     ("7", "Session and daily limits"),
     "Look",
     ("8", "Statistics"),
-    ("9", "Account and monkey knowledge"),
+    ("9", "Account: money, heroes, medals, knowledge"),
     ("q", "Quit (stops the session)"),
 ]
 EDITS = {
