@@ -38,7 +38,7 @@ The repository is private for now, so these links need access to resolve.
 ### Playing matches (play)
 
 - [play/actions.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/actions.py): What the bot can do inside a match: place, upgrade, sell, retarget.
-- [play/navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/navigator.py): Move between the home screen and a match.
+- [play/navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/navigator.py): Move between the home screen and a match, one verified click at a time.
 - [play/recorder.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/recorder.py): Record a strategy while the user plays a match.
 - [play/runner.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/runner.py): Play one match by running a strategy's steps.
 - [play/safety.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/safety.py): Account safety: when the bot may play, for how long, and when it must stop.
@@ -60,15 +60,16 @@ The repository is private for now, so these links need access to resolve.
 - [game/reader/__init__.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/__init__.py): `Game`: what the bot reads from BTD6, composed of the mixins below.
 - [game/reader/base.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/base.py): GameBase: the process, class lookup by name, the game_data.json cache and the roots.
 - [game/reader/data.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/data.py): Static game data: maps, round and income sets, bloon cash, heroes, paragons, prices.
-- [game/reader/account.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/account.py): The player's account: profile, tower XP, heroes, medals, powers, knowledge, keys.
-- [game/reader/menus.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/menus.py): Menu screens (readers to come).
-- [game/reader/match.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/match.py): The loaded match: state, match info, fast-forward.
+- [game/reader/account.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/account.py): Readers of the player's account: profile, tower XP, heroes, medals, knowledge, keys, saves, progress, statistics and events.
+- [game/reader/menus.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/menus.py): Readers of the game's menus: which screen is open, what is picked, popups and end screens.
+- [game/reader/match.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/match.py): Readers of the loaded match: its state, towers, selection, placement and abilities.
 - [game/screens.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/screens.py): Recognise game screens from a few recorded pixels.
 - [game/window.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/window.py): Locate the BTD6 window so positions survive moving or resizing it.
 
 ### Game rules, pure (rules)
 
 - [rules/knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/knowledge.py): Monkey knowledge: what the player owns and what it does to prices.
+- [rules/camera.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/camera.py): The match camera: world units of the simulation against window fractions.
 - [rules/maps.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/maps.py): Where BTD6's menu buttons are, and how to reach a map through the menus.
 - [rules/paragon.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/paragon.py): Paragon degree calculator and account paragon progress.
 - [rules/progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/progress.py): Account progress: heroes still to buy, medals, and the monkey money goal.
@@ -105,6 +106,13 @@ The repository is private for now, so these links need access to resolve.
 - [test_settings.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_settings.py): Config defaults, migration of older layouts, and the run history.
 - [test_towers.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_towers.py): Tower names, upgrade notation, game ids and key bindings.
 - [test_views.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_views.py): The shared views behind the menu pages and the MCP tools.
+- [test_camera.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_camera.py): rules.camera: world units against window fractions.
+- [test_layers.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_layers.py): The package layers: each subpackage imports only the ones below it.
+- [test_process.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_process.py): Process collection readers and the type-table class index, on fake memory.
+- [test_reader.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader.py): reader.Game's cache keys: game_data.json by build, prices by match.
+- [test_reader_account.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader_account.py): Account reader decoding and caching: dates, inline floats, saves, medals, knowledge.
+- [test_reader_match.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader_match.py): The match reader on a fake heap: state, towers, selection, placement, abilities.
+- [test_reader_menus.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader_menus.py): Menu readers on fake memory: menu stack, selection, map page, popups and end screens.
 
 ## Optional
 
