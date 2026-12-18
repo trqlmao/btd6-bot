@@ -7,7 +7,9 @@ tables for numbers. Text passed in is never read as rich markup; only
 """
 
 import os
+import threading
 import time
+from collections import deque
 
 from rich.box import ROUNDED, SIMPLE_HEAD
 from rich.console import Console, Group
@@ -85,11 +87,29 @@ MARKS = {
 }
 
 
+LOG_KEPT = 12  # log lines the menu shows again after it redraws
+_recent = deque(maxlen=LOG_KEPT)
+_recent_lock = threading.Lock()  # the session logs from its own thread
+
+
 def log(text, kind="info"):
-    """Print a line with the time, a symbol for `kind`, and the text."""
+    """Print a line with the time, a symbol for `kind`, and the text, and keep it for `recent_log`."""
     mark, mark_style, text_style = MARKS[kind]
     line = Text.assemble((time.strftime("%H:%M"), "time"), "  ", (mark, mark_style), "  ", (str(text), text_style))
+    with _recent_lock:
+        _recent.append(line)
     console.print(line)
+
+
+def recent_log():
+    """Print the last LOG_KEPT log lines under a faint rule, for a screen that was just cleared."""
+    with _recent_lock:
+        lines = list(_recent)
+    if not lines:
+        return
+    console.print(Rule(Text("log", "dim"), align="left", style="faint"), width=layout_width())
+    for line in lines:
+        console.print(line)
 
 
 def info(text):
@@ -330,15 +350,19 @@ def _cards(groups):
     return layout
 
 
-def choose(options):
+def choose(options, before_prompt=None):
     """Show options and return the chosen key.
 
     `options` holds (key, label) or (key, label, hint) tuples, and a plain
     string starts a new group with that title. Groups are drawn as cards
     side by side when the terminal is wide enough, stacked otherwise.
+    `before_prompt` is called between the cards and the prompt, e.g. to
+    show the recent log, so the prompt is always the last line.
     """
     groups = _groups(options)
     keys = [entry[0] for _, entries in groups for entry in entries]
     console.print(_cards(groups))
+    if before_prompt:
+        before_prompt()
     console.print()
     return ask("Choice", check=lambda answer: None if answer in keys else f"one of: {' '.join(keys)}")

@@ -81,3 +81,9 @@ def test_the_beeps_toggle_saves_and_silences(monkeypatch):
     holder.cfg["sound"] = True
     assert menu.toggle_beeps(holder) == ("ok", "Beeps off.")
     assert settings.load()["sound"] is False and inputs.state.sound is False
+
+
+def test_the_log_survives_a_redraw(capsys):
+    ui.ok("match 1 won")
+    ui.recent_log()
+    assert capsys.readouterr().out.count("match 1 won") == 2

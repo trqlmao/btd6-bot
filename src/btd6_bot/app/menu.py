@@ -150,19 +150,19 @@ RUNNING_ACTIONS = {
 def menu(controller):
     """Show the menu until the user quits.
 
-    The actions offered are those of the menu that was drawn. If the
+    Each redraw clears the screen, then shows the status, the menu, and
+    the last log lines, with the prompt at the bottom. The actions offered are those of the menu that was drawn. If the
     session ends while the user chooses, controls on it report that, and
     starting is refused by the controller if one is somehow still running.
     """
-    notice = None
     while True:
         running = controller.running()
         ui.clear()
         reports.show_status(controller.cfg, ui.paint(controller.describe(), "" if running else "dim"), running)
-        if notice:
-            {"ok": ui.ok, "warn": ui.warn}[notice[0]](notice[1])
-        choice = ui.choose(RUNNING_MENU if running else IDLE_MENU)
+        choice = ui.choose(RUNNING_MENU if running else IDLE_MENU, before_prompt=ui.recent_log)
         if choice == "q":
             controller.stop()
             return
         notice = (RUNNING_ACTIONS if running else IDLE_ACTIONS)[choice](controller)
+        if notice:  # logged, so it shows in the log under the menu after the redraw
+            {"ok": ui.ok, "warn": ui.warn}[notice[0]](notice[1])
