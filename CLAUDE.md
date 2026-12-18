@@ -30,8 +30,11 @@ play    session.Session(cfg, game).farm()   rotation, goals, safety.Guard
 human   inputs.py: the one entry point for input. state.py (stop, pause,
         do not disturb), motion.py (cursor, clicks, keys), alerts.py,
         habits.py (idle cursor)
-game    reader.Game: what the game knows (.state(), prices, profile...)
-          on process.Process: read-only memory, IL2CPP fields by name
+game    reader.Game: what the game knows (.state(), prices, profile...),
+          one mixin per area in reader/: base (classes, cache, roots),
+          data, account, menus, match
+          on process.Process: read-only memory, IL2CPP classes by name
+          from the type-definition table, fields by name
         window.py (position, focus), screens.py (probes)
 core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py
 rules   pure: towers, maps, knowledge, paragon, rounds, progress, records

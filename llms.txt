@@ -57,7 +57,12 @@ The repository is private for now, so these links need access to resolve.
 
 - [game/__main__.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/__main__.py): Debug commands for reading the game's memory; nothing is ever written.
 - [game/process.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/process.py): Read-only access to the BTD6 process: raw memory, IL2CPP classes and managed collections.
-- [game/reader.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader.py): What the bot reads from BTD6: match state, the player's profile and the game's model.
+- [game/reader/__init__.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/__init__.py): `Game`: what the bot reads from BTD6, composed of the mixins below.
+- [game/reader/base.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/base.py): GameBase: the process, class lookup by name, the game_data.json cache and the roots.
+- [game/reader/data.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/data.py): Static game data: maps, round and income sets, bloon cash, heroes, paragons, prices.
+- [game/reader/account.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/account.py): The player's account: profile, tower XP, heroes, medals, powers, knowledge, keys.
+- [game/reader/menus.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/menus.py): Menu screens (readers to come).
+- [game/reader/match.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/match.py): The loaded match: state, match info, fast-forward.
 - [game/screens.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/screens.py): Recognise game screens from a few recorded pixels.
 - [game/window.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/window.py): Locate the BTD6 window so positions survive moving or resizing it.
 
