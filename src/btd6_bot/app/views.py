@@ -1,0 +1,169 @@
+"""What the front ends show, gathered once: plain data for the menu pages and the MCP server alike.
+
+Each view reads the game (and the config or history where needed) and
+returns dicts and lists with no styling. `pages.py` paints them for the
+terminal; `mcp_server.py` returns them as they are. A view that cannot be
+built raises ControlError with a message for the user.
+"""
+
+from ..core import settings
+from ..play import safety, strategy
+from ..rules import paragon, progress, records, rounds, towers
+from .control import ControlError
+
+ROUND_SETS = {"default": "DefaultRoundSet", "abr": "AlternateRoundSet"}
+INCOME_SET = "DefaultIncomeSet"
+HALF_CASH = 0.5
+LAST_HERO_ROUND = 100  # hero levels are followed to this round, freeplay included
+MEDAL_ROWS = 12  # maps listed as closest to every medal
+ACHIEVEMENT_ROWS = 12  # unfinished achievements listed, nearest first
+DIFFICULTIES = "easy, medium, hard or impoppable"
+MAP_CATEGORIES = "beginner, intermediate, advanced or expert"
+
+
+def plain(name):
+    """Reduce a typed or game name to lowercase letters and digits, for matching."""
+    return "".join(character for character in str(name).lower() if character.isalnum())
+
+
+def strategies():
+    """Return {strategy key: "map, difficulty, mode"}, or "invalid: why" for one that does not load."""
+    found = {}
+    for key in strategy.available():
+        try:
+            plan = strategy.load(key)
+            found[key] = f"{plan.map}, {plan.difficulty}, {plan.mode}"
+        except strategy.Invalid as problem:
+            found[key] = f"invalid: {problem}"
+    return found
+
+
+# -- paragons -----------------------------------------------------------------
+
+
+def paragon_rows(game):
+    """Return paragon progress for the catalogue's towers (see paragon.account_status), or raise."""
+    found = game.paragons()
+    if found is None:
+        raise ControlError("Paragons cannot be read.")
+    mine = {tower_id: info for tower_id, info in found.items() if tower_id in towers.GAME_NAMES}
+    return paragon.account_status(mine, game.all_tower_xp())
+
+
+def paragon_rules(game):
+    """Return (rules, where they came from): the game's own, or the defaults."""
+    rules = paragon.usable_rules(game.paragon_rules())
+    if rules is paragon.DEFAULT_RULES:
+        return rules, f"version {paragon.RULES_VERSION} values, game not readable"
+    return rules, "read from the game"
+
+
+def paragon_price(game, tower, difficulty, medium=None):
+    """Return the price of `tower`'s paragon on `difficulty`; `medium` fills in an unread Medium price."""
+    info = (game.paragons() or {}).get(towers.game_id(tower))
+    medium = (info or {}).get("cost") or medium
+    if not medium:
+        raise ControlError("Unknown paragon tower: no price to work from.")
+    if difficulty not in paragon.DIFFICULTY:
+        raise ControlError(f"Difficulty is {DIFFICULTIES}.")
+    return paragon.price(medium, difficulty)
+
+
+def paragon_degree(game, tower, difficulty, tier5s=0, spent=0, pops=0, earned=0, totems=0, medium=None):
+    """Return {"price", "power", "degree", "rules"} for a paragon with the given inputs."""
+    rules, source = paragon_rules(game)
+    cost = paragon_price(game, tower, difficulty, medium)
+    parts = paragon.power(rules, cost, tier5s=tier5s, spent=spent, pops=pops, cash_earned=earned, totems=totems)
+    return {"price": cost, "power": parts, "degree": paragon.degree(rules, parts["total"]), "rules": source}
+
+
+# -- rounds and heroes --------------------------------------------------------
+
+
+def round_income(game, which="default", first=1, last=40, half_cash=False):
+    """Return a row per round (see rounds.income_table) from the game's own rounds, or raise."""
+    if which not in ROUND_SETS:
+        raise ControlError(f"Round set is {' or '.join(ROUND_SETS)}.")
+    sets, incomes, cash = game.round_sets(), game.income_sets(), game.bloon_cash()
+    if not (sets and incomes and cash) or ROUND_SETS[which] not in sets:
+        raise ControlError("Round data cannot be read.")
+    income = incomes.get(INCOME_SET) or next(iter(incomes.values()))
+    factor = HALF_CASH if half_cash else 1.0
+    return rounds.income_table(sets[ROUND_SETS[which]], cash, income, first, last, factor)
+
+
+def hero_names(game):
+    """Return {plain name: hero id} for every hero whose levels the game gives, or raise."""
+    levels = game.hero_levels()
+    if not levels:
+        raise ControlError("Hero levels cannot be read.")
+    names = {plain(hero): hero for hero in levels}
+    names.update({plain(progress.shown(hero)): hero for hero in levels})  # "Obyn Greenfoot" as well as "ObynGreenfoot"
+    return names
+
+
+def hero_levels(game, hero, category="beginner", difficulty="hard", placed=1, bonus=0.0):
+    """Return {"hero", "xp_per_level", "level_reached_at_round", "last_round"} for a hero in a match.
+
+    `bonus` is knowledge, e.g. 0.1 for +10%.
+    """
+    hero_id = hero_names(game).get(plain(hero))
+    if hero_id is None:
+        raise ControlError(f"Unknown hero '{hero}'.")
+    if category not in rounds.MAP_XP:
+        raise ControlError(f"Map category is {MAP_CATEGORIES}.")
+    if difficulty not in rounds.LAST_ROUND:
+        raise ControlError(f"Difficulty is {DIFFICULTIES}.")
+    levels = game.hero_levels()[hero_id]
+    last = rounds.LAST_ROUND[difficulty]
+    timeline = rounds.hero_progress(levels, max(placed, 1), max(last, LAST_HERO_ROUND), last, category, bonus)
+    return {
+        "hero": hero_id,
+        "xp_per_level": levels,
+        "level_reached_at_round": rounds.level_rounds(timeline),
+        "last_round": last,
+    }
+
+
+# -- the account --------------------------------------------------------------
+
+
+def achievements(game, rows=ACHIEVEMENT_ROWS):
+    """Return solo achievement progress with readable rewards (see progress.achievement_summary)."""
+    summary = progress.achievement_summary(game.achievements())
+
+    def item(entry):
+        """Return the parts of an achievement worth showing."""
+        return {"name": entry["name"], "progress": entry["progress"], "goal": entry["goal"],
+                "hidden": entry.get("hidden", False), "reward": progress.parse_loot(entry["loot"])}  # fmt: skip
+
+    return {"solo": summary["solo"], "claimed": summary["claimed"],
+            "ready_to_claim": [item(e) for e in summary["ready"]],
+            "nearest": [item(e) for e in summary["closest"][:rows]]}  # fmt: skip
+
+
+def medals(game, rows=MEDAL_ROWS):
+    """Return medal totals and the maps closest to every single-player medal (see progress.medal_summary)."""
+    summary = progress.medal_summary(game.medals())
+    return {
+        **{key: value for key, value in summary.items() if key != "closest"},
+        "closest": [{"map": m, "earned": e, "missing": x} for m, e, x in summary["closest"][:rows]],
+    }
+
+
+def safety_view(game, cfg):
+    """Return the account flag, the safety rules, today's and this week's play, and what blocks play now."""
+    rules = safety.policy(cfg)
+    history = settings.history()
+    today = records.today()
+    day_seconds, day_matches = records.played(history, {today})
+    week_seconds, _ = records.played(history, records.recent_days(today, safety.WEEK_DAYS))
+    return {
+        "flagged": game.is_flagged(),
+        "rules": rules,
+        "today_seconds": day_seconds,
+        "today_matches": day_matches,
+        "today_cap_hours": safety.day_cap(cfg["session"].get("daily_hours", 0), rules["daily_jitter"], today),
+        "week_seconds": week_seconds,
+        "blocked": safety.Guard(cfg, game, history=history).blocked(),
+    }

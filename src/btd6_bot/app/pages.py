@@ -4,18 +4,16 @@ Every page reads the game when it is opened, so it shows the current
 state. Pages only read memory; nothing here sends input to the game.
 """
 
-import time
-
 from rich.markup import escape
 
-from ..app.control import ControlError
 from ..core import settings, ui
-from ..play import safety
 from ..rules import knowledge, paragon, progress, records, rounds, towers
+from . import views
+from .control import ControlError
 
-MEDAL_ROWS = 12  # maps listed as closest to every medal
-ACHIEVEMENT_ROWS = 12  # unfinished achievements listed, nearest first
 INSTA_TIERS_SHOWN = 6  # tier sets listed per tower, best first
+INCOME_ROWS = 30  # longer round tables show their first and last third of this
+DEFAULT_MEDIUM_PRICE = 500_000  # suggested when a paragon's price cannot be read
 
 
 def overview(game, cfg):
@@ -107,7 +105,7 @@ def medals_page(game):
     body = [
         [escape(progress.shown(name)), f"{earned}/{progress.MEDALS_PER_MAP}",
          escape(progress.compact_missing(missing))]
-        for name, earned, missing in summary["closest"][:MEDAL_ROWS]
+        for name, earned, missing in summary["closest"][: views.MEDAL_ROWS]
     ]  # fmt: skip
     ui.table(["Closest maps", "Medals>", "Missing"], body)
     ui.say(ui.paint(f"Counted over the {summary['maps']} maps you have opened; co-op medals are not counted.", "dim"))
@@ -115,27 +113,23 @@ def medals_page(game):
 
 def achievements_page(game):
     """Print solo achievements ready to claim, and the ones nearest to done."""
-    summary = progress.achievement_summary(game.achievements())
+    summary = views.achievements(game)
     if not summary["solo"]:
-        ui.warn("Achievements cannot be read.")
-        return
+        raise ControlError("Achievements cannot be read.")
     ui.heading(f"Achievements: {summary['claimed']} of {summary['solo']} solo claimed")
-    if summary["ready"]:
+    if summary["ready_to_claim"]:
         ui.say(ui.paint("Ready to claim in the game:", "good"))
-        for item in summary["ready"]:
-            ui.say(
-                f"  {escape(progress.shown(item['name']))}  "
-                + ui.paint(", ".join(progress.parse_loot(item["loot"])), "dim")
-            )
+        for item in summary["ready_to_claim"]:
+            ui.say(f"  {escape(progress.shown(item['name']))}  " + ui.paint(", ".join(item["reward"]), "dim"))
         ui.say()
     body = []
-    for item in summary["closest"][:ACHIEVEMENT_ROWS]:
+    for item in summary["nearest"]:
         share = item["progress"] / item["goal"] if item["goal"] else 0
         body.append([
             escape(progress.shown(item["name"])) + (ui.paint(" (hidden)", "dim") if item["hidden"] else ""),
             f"{item['progress']:,.0f} / {item['goal']:,}",
             f"{share:.0%}",
-            escape(", ".join(progress.parse_loot(item["loot"]))),
+            escape(", ".join(item["reward"])),
         ])  # fmt: skip
     ui.table(["Nearest to done", "Progress>", ">", "Reward"], body)
     ui.say(
@@ -239,7 +233,7 @@ def account_menu(controller):
         if choice == "b":
             return
         ui.clear()
-        {
+        page = {
             "h": lambda: heroes_page(game),
             "m": lambda: medals_page(game),
             "a": lambda: achievements_page(game),
@@ -251,30 +245,22 @@ def account_menu(controller):
             "n": lambda: income_page(game),
             "l": lambda: hero_levels_page(game),
             "s": lambda: safety_page(game, controller.cfg),
-        }[choice]()
+        }[choice]
+        try:
+            page()
+        except ControlError as problem:  # a page whose data cannot be read says so and goes back
+            ui.warn(str(problem))
         ui.back()
 
 
 def shown_tower(game_id):
-    """Return a tower's short name for a game id ("Druid" -> "druid")."""
+    """Return the bot's name for a game tower id ("Druid" -> "druid"), or a spaced game name."""
     return towers.name_for_game_id(game_id) or progress.shown(game_id)
-
-
-def paragon_rows(game):
-    """Return account paragon progress for real towers only, or None if unreadable."""
-    found = game.paragons()
-    if found is None:
-        return None
-    known = towers.GAME_NAMES
-    return paragon.account_status({k: v for k, v in found.items() if k in known}, game.all_tower_xp())
 
 
 def paragons_page(game):
     """Print every paragon: unlocked or not, and the tower XP still needed."""
-    rows = paragon_rows(game)
-    if rows is None:
-        ui.warn("Paragons cannot be read.")
-        return
+    rows = views.paragon_rows(game)
     owned = sum(row["owned"] for row in rows)
     ui.heading(f"Paragons: {owned} of {len(rows)} unlocked")
     body = []
@@ -293,61 +279,49 @@ def paragons_page(game):
 
 def calculator_page(game):
     """Ask for a paragon's numbers and print its degree, then what a target degree needs."""
-    rules = paragon.usable_rules(game.paragon_rules())
+    rules, source = views.paragon_rules(game)
     found = game.paragons() or {}
-    source = (
-        "read from the game"
-        if rules is not paragon.DEFAULT_RULES
-        else f"version {paragon.RULES_VERSION} values, game not readable"
-    )
     ui.heading("Paragon degree calculator")
     ui.say(ui.paint(f"Rules {source}.", "dim"))
     name = ui.ask("Tower", "druid", lambda a: None if towers.game_id(a) in found or not found
                   else "no paragon for that tower")  # fmt: skip
-    game_id = towers.game_id(name)
     difficulty = ui.ask("Difficulty", "hard", lambda a: None if a.lower() in paragon.DIFFICULTY else
-                        "easy, medium, hard or impoppable").lower()  # fmt: skip
-    medium = found.get(game_id, {}).get("cost") or int(ui.ask_number("Medium price", 500000))
-    cost = paragon.price(medium, difficulty)
-    tier5s = int(ui.ask_number("Extra tier 5s (beyond the three)", 0))
-    spent = int(ui.ask_number("Cash spent on other towers of the type", 0))
-    pops = int(ui.ask_number("Pops by towers of the type", 0))
-    earned = int(ui.ask_number("Cash they earned", 0))
-    totems = int(ui.ask_number("Paragon power totems", 0))
-    parts = paragon.power(rules, cost, tier5s=tier5s, spent=spent, pops=pops, cash_earned=earned, totems=totems)
-    reached = paragon.degree(rules, parts["total"])
+                        views.DIFFICULTIES).lower()  # fmt: skip
+    medium = None if found.get(towers.game_id(name)) else int(ui.ask_number("Medium price", DEFAULT_MEDIUM_PRICE))
+    inputs = {
+        "tier5s": int(ui.ask_number("Extra tier 5s (beyond the three)", 0)),
+        "spent": int(ui.ask_number("Cash spent on other towers of the type", 0)),
+        "pops": int(ui.ask_number("Pops by towers of the type", 0)),
+        "earned": int(ui.ask_number("Cash they earned", 0)),
+        "totems": int(ui.ask_number("Paragon power totems", 0)),
+    }
+    result = views.paragon_degree(game, name, difficulty, medium=medium, **inputs)
+    parts = result["power"]
     ui.rows([
-        ("Price", ui.paint(f"${cost:,}")),
+        ("Price", ui.paint(f"${result['price']:,}")),
         ("Power", ui.paint(f"{parts['total']:,}", "accent") + ui.paint(
             f"  tier 5 {parts['tier5']:,} · cash {parts['money']:,} · pops {parts['pops']:,}"
             f" · totems {parts['totems']:,}",
             "dim")),
-        ("Degree", ui.paint(str(reached), "good")),
+        ("Degree", ui.paint(str(result["degree"]), "good")),
     ])  # fmt: skip
-    wanted = int(ui.ask_number("Target degree (0 to skip)", 100))
-    if wanted > reached:
-        need = paragon.plan(rules, cost, wanted, tier5s=tier5s, pops=pops)
+    wanted = int(ui.ask_number("Target degree (0 to skip)", paragon.DEGREES))
+    if wanted > result["degree"]:
+        need = paragon.plan(rules, result["price"], wanted, tier5s=inputs["tier5s"], pops=inputs["pops"])
         ui.say(f"Degree {wanted} needs {need['needed']:,} power: about ${need['cash']:,} more in towers of the type"
                + (f" and {need['totems']} totems." if need["totems"] else "."))  # fmt: skip
-
-
-ROUND_SETS = {"default": "DefaultRoundSet", "abr": "AlternateRoundSet"}
 
 
 def income_page(game):
     """Ask for a round range and print the cash each round pays, from the game's own rounds."""
     ui.heading("Round income")
-    sets, incomes, cash = game.round_sets(), game.income_sets(), game.bloon_cash()
-    if not (sets and incomes and cash):
-        ui.warn("Round data cannot be read.")
-        return
-    which = ui.ask("Rounds: default or abr", "default", lambda a: None if a.lower() in ROUND_SETS else "default or abr")
+    which = ui.ask("Rounds: default or abr", "default",
+                   lambda a: None if a.lower() in views.ROUND_SETS else "default or abr").lower()  # fmt: skip
     first = max(1, int(ui.ask_number("From round", 1)))
     last = int(ui.ask_number("To round", 40))
     half = ui.ask("Half cash? y/n", "n").lower().startswith("y")
-    income = incomes.get("DefaultIncomeSet") or next(iter(incomes.values()))
-    rows = rounds.income_table(sets[ROUND_SETS[which.lower()]], cash, income, first, last, 0.5 if half else 1.0)
-    shown = rows if len(rows) <= 30 else rows[:10] + rows[-10:]
+    rows = views.round_income(game, which, first, last, half)
+    shown = rows if len(rows) <= INCOME_ROWS else rows[: INCOME_ROWS // 3] + rows[-(INCOME_ROWS // 3) :]
     body = [
         [str(r["round"]), f"${r['pops']:,}", f"${r['bonus']:,}", f"${r['total']:,}", f"${r['running']:,}"]
         for r in shown
@@ -363,52 +337,36 @@ def income_page(game):
 def hero_levels_page(game):
     """Ask for a hero and a match, and print the round each level is reached."""
     ui.heading("Hero levels")
-    levels = game.hero_levels()
-    if not levels:
-        ui.warn("Hero levels cannot be read.")
-        return
-    names = {progress.shown(hero).lower().replace(" ", ""): hero for hero in levels}
-    picked = ui.ask("Hero", "quincy", lambda a: None if a.lower().replace(" ", "") in names else
-                    "one of: " + ", ".join(sorted(progress.shown(h) for h in levels)))  # fmt: skip
-    hero = names[picked.lower().replace(" ", "")]
-
-    def category_problem(answer):
-        return None if answer.lower() in rounds.MAP_XP else "beginner, intermediate, advanced or expert"
-
-    category = ui.ask("Map: beginner, intermediate, advanced or expert", "beginner", category_problem).lower()
+    names = views.hero_names(game)
+    shown_names = ", ".join(sorted({progress.shown(hero) for hero in names.values()}))
+    hero = ui.ask("Hero", "quincy", lambda a: None if views.plain(a) in names else f"one of: {shown_names}")
+    category = ui.ask(f"Map: {views.MAP_CATEGORIES}", "beginner",
+                      lambda a: None if a.lower() in rounds.MAP_XP else views.MAP_CATEGORIES).lower()  # fmt: skip
     difficulty = ui.ask("Difficulty", "hard", lambda a: None if a.lower() in rounds.LAST_ROUND else
-                        "easy, medium, hard or impoppable").lower()  # fmt: skip
+                        views.DIFFICULTIES).lower()  # fmt: skip
     placed = max(1, int(ui.ask_number("Placed in round", 1)))
     bonus = ui.ask_number("XP bonus from knowledge, % (e.g. 10)", 0) / 100
-    last = rounds.LAST_ROUND[difficulty]
-    timeline = rounds.hero_progress(levels[hero], placed, max(last, 100), last, category, bonus)
-    reached = rounds.level_rounds(timeline)
+    result = views.hero_levels(game, hero, category, difficulty, placed, bonus)
+    reached, last = result["level_reached_at_round"], result["last_round"]
     body = [[str(level), str(number) + (ui.paint("  freeplay", "dim") if number > last else "")]
             for level, number in sorted(reached.items()) if level > 1]  # fmt: skip
     ui.table(["Level", "Reached at the end of round"], body)
     top = max(reached)
-    if top < 20:
-        ui.say(ui.paint(f"Level {top + 1} and up are not reached by round 100.", "dim"))
+    if top <= len(result["xp_per_level"]):
+        ui.say(ui.paint(f"Level {top + 1} and up are not reached by round {views.LAST_HERO_ROUND}.", "dim"))
 
 
 def safety_page(game, cfg):
     """Print the account flag and every safety limit with today's and this week's use."""
-    rules = safety.policy(cfg)
-    guard = safety.Guard(cfg, game)
-    history = settings.history()
-    today = time.strftime("%Y-%m-%d")
-    day_seconds, day_matches = records.played(history, {today})
-    week_seconds, _ = records.played(history, records.recent_days(today, 7))
-    cap = safety.day_cap(cfg["session"].get("daily_hours", 0), rules["daily_jitter"], today)
-    flagged = game.is_flagged()
-    blocked = guard.blocked()
+    view = views.safety_view(game, cfg)
+    rules, flagged, blocked = view["rules"], view["flagged"], view["blocked"]
     ui.heading("Account safety")
     ui.rows([
         ("Account flag", ui.paint("unknown", "warn") if flagged is None else
          ui.paint("FLAGGED", "bad") if flagged else ui.paint("clean", "good")),
-        ("Today", ui.paint(ui.hours(day_seconds, round(cap, 1)))
-         + ui.paint(f"  {day_matches} matches", "dim")),
-        ("This week", ui.paint(ui.hours(week_seconds, rules["weekly_hours"]))),
+        ("Today", ui.paint(ui.hours(view["today_seconds"], round(view["today_cap_hours"], 1)))
+         + ui.paint(f"  {view['today_matches']} matches", "dim")),
+        ("This week", ui.paint(ui.hours(view["week_seconds"], rules["weekly_hours"]))),
         ("Quiet hours", ui.paint("{}:00 to {}:00".format(*rules["quiet_hours"]) if rules["quiet_hours"] else "off")),
         ("Rests", ui.paint("{:g}-{:g} min after {:g}-{:g} min of play".format(
             *rules["rest_for"], *rules["rest_after"]))),
@@ -426,5 +384,8 @@ def show_everything(controller):
         return
     overview(game, controller.cfg)
     for page in (heroes_page, medals_page, achievements_page, powers_page, knowledge_page):
-        page(game)
+        try:
+            page(game)
+        except ControlError as problem:
+            ui.warn(str(problem))
     instas_page(game, controller.cfg)

@@ -28,13 +28,14 @@ import functools
 import io
 import threading
 
-from ..app.control import ControlError, driving
 from ..core import settings, ui
 from ..game import screens, window
 from ..human import inputs
-from ..play import safety, strategy
+from ..play import strategy
 from ..play.actions import Actions
-from ..rules import knowledge, paragon, progress, rounds, towers
+from ..rules import knowledge, progress, towers
+from . import views
+from .control import ControlError, driving
 
 INSTRUCTIONS = (
     "Controls a Bloons TD 6 bot on the user's own PC with real mouse and keyboard input. "
@@ -66,19 +67,6 @@ LIVE_OFF = (
 def allowed_key(key):
     """Return True for a single character or a named game key."""
     return len(key) == 1 or key in ALLOWED_KEYS
-
-
-def achievement_view(achievements):
-    """Return solo achievement progress in plain data, with readable rewards."""
-    summary = progress.achievement_summary(achievements)
-
-    def item(entry):
-        return {"name": entry["name"], "progress": entry["progress"], "goal": entry["goal"],
-                "reward": progress.parse_loot(entry["loot"])}  # fmt: skip
-
-    return {"solo": summary["solo"], "claimed": summary["claimed"],
-            "ready_to_claim": [item(e) for e in summary["ready"]],
-            "nearest": [item(e) for e in summary["closest"][:15]]}  # fmt: skip
 
 
 def build(controller):
@@ -226,7 +214,7 @@ def build(controller):
         info = game.knowledge() or {}
         effects = [{**effect, "does": knowledge.describe(effect)} for effect in knowledge.active(info)]
         heroes = game.heroes()
-        medals = progress.medal_summary(game.medals())
+        instas = game.insta_monkeys()
         return {
             "account": game.account(),
             "account_flagged": game.is_flagged(),
@@ -235,14 +223,11 @@ def build(controller):
             "heroes_owned": sorted(heroes["owned"]) if heroes else [],
             "heroes_missing": dict(progress.missing_heroes(heroes)),
             "monkey_money_for_missing_heroes": progress.heroes_cost(heroes),
-            "medals": {
-                **{k: v for k, v in medals.items() if k != "closest"},
-                "closest": [{"map": m, "earned": e, "missing": x} for m, e, x in medals["closest"][:10]],
-            },
-            "insta_monkeys": game.insta_monkeys(),
-            "insta_goals_left": progress.insta_goals_left(controller.cfg.get("insta_goals"), game.insta_monkeys()),
+            "medals": views.medals(game),
+            "insta_monkeys": instas,
+            "insta_goals_left": progress.insta_goals_left(controller.cfg.get("insta_goals"), instas),
             "powers": game.powers(),
-            "achievements": achievement_view(game.achievements()),
+            "achievements": views.achievements(game),
             "knowledge_enabled": info.get("enabled"),
             "knowledge_owned": info.get("owned", []),
             "knowledge_disabled": info.get("disabled", []),
@@ -252,14 +237,7 @@ def build(controller):
     @tool
     def list_strategies() -> dict:
         """List the strategies by name, with what each plays or why it is invalid."""
-        found = {}
-        for key in strategy.available():
-            try:
-                plan = strategy.load(key)
-                found[key] = f"{plan.map}, {plan.difficulty}, {plan.mode}"
-            except strategy.Invalid as problem:
-                found[key] = f"invalid: {problem}"
-        return found
+        return views.strategies()
 
     @tool
     def read_strategy(name: str) -> str:
@@ -302,13 +280,9 @@ def build(controller):
     def paragons() -> dict:
         """Return paragon unlock progress per tower and the game's paragon degree rules."""
         game = controller.attach()
-        found = game.paragons()
-        if found is None:
-            raise ControlError("Paragons cannot be read.")
-        known = towers.GAME_NAMES
-        rows = paragon.account_status({k: v for k, v in found.items() if k in known}, game.all_tower_xp())
-        rules = paragon.usable_rules(game.paragon_rules())
-        return {"towers": rows, "rules": {k: v for k, v in rules.items() if k != "degrees"},
+        rules, source = views.paragon_rules(game)
+        return {"towers": views.paragon_rows(game), "rules_source": source,
+                "rules": {k: v for k, v in rules.items() if k != "degrees"},
                 "power_per_degree": rules["degrees"]}  # fmt: skip
 
     @tool
@@ -322,46 +296,25 @@ def build(controller):
         totems: int = 0,
     ) -> dict:
         """Return a paragon's power and degree from its inputs; prices and rules come from the game."""
-        game = controller.attach()
-        game_id = towers.game_id(tower)
-        info = (game.paragons() or {}).get(game_id)
-        if info is None or difficulty not in paragon.DIFFICULTY:
-            raise ControlError("Unknown paragon tower or difficulty (easy, medium, hard, impoppable).")
-        rules = paragon.usable_rules(game.paragon_rules())
-        cost = paragon.price(info["cost"], difficulty)
-        parts = paragon.power(rules, cost, extra_tier5s, cash_spent, 0, pops, cash_earned, totems)
-        return {"price": cost, "power": parts, "degree": paragon.degree(rules, parts["total"])}
+        return views.paragon_degree(controller.attach(), tower, difficulty, tier5s=extra_tier5s, spent=cash_spent,
+                                    pops=pops, earned=cash_earned, totems=totems)  # fmt: skip
 
     @tool
     def round_income(first: int = 1, last: int = 40, alternate: bool = False, half_cash: bool = False) -> list:
         """Return the cash each round pays (pops, end-of-round bonus, running total), from the game's rounds."""
-        game = controller.attach()
-        sets, incomes, cash = game.round_sets(), game.income_sets(), game.bloon_cash()
-        if not (sets and incomes and cash):
-            raise ControlError("Round data cannot be read.")
-        round_set = sets["AlternateRoundSet" if alternate else "DefaultRoundSet"]
-        income = incomes.get("DefaultIncomeSet") or next(iter(incomes.values()))
-        return rounds.income_table(round_set, cash, income, first, last, 0.5 if half_cash else 1.0)
+        return views.round_income(controller.attach(), "abr" if alternate else "default", first, last, half_cash)
 
     @tool
     def hero_levels(
         hero: str, map_category: str = "beginner", difficulty: str = "hard", placed: int = 1, xp_bonus: float = 0.0
     ) -> dict:
         """Return the round each level of a hero is reached; xp_bonus is knowledge, e.g. 0.1 for +10%."""
-        levels = controller.attach().hero_levels() or {}
-        found = next((name for name in levels if name.lower() == hero.lower().replace(" ", "")), None)
-        if found is None or map_category not in rounds.MAP_XP or difficulty not in rounds.LAST_ROUND:
-            raise ControlError("Unknown hero, map category or difficulty.")
-        last = rounds.LAST_ROUND[difficulty]
-        timeline = rounds.hero_progress(levels[found], placed, max(last, 100), last, map_category, xp_bonus)
-        return {"hero": found, "xp_per_level": levels[found], "level_reached_at_round": rounds.level_rounds(timeline)}
+        return views.hero_levels(controller.attach(), hero, map_category, difficulty, placed, xp_bonus)
 
     @tool
     def safety_status() -> dict:
-        """Return the account flag, the safety rules and whether a match may start now."""
-        game = controller.attach()
-        return {"flagged": game.is_flagged(), "rules": safety.policy(controller.cfg),
-                "blocked": safety.Guard(controller.cfg, game).blocked()}  # fmt: skip
+        """Return the account flag, the safety rules, today's and this week's play, and whether a match may start."""
+        return views.safety_view(controller.attach(), controller.cfg)
 
     @tool
     def prices(tower: str) -> dict:
