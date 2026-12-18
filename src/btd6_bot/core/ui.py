@@ -41,6 +41,13 @@ THEME = Theme({
 BORDER = "#3a414d"
 PROMPT = "❯"
 BAR_WIDTH = 16
+MAX_WIDTH = 100  # panels and menus share this width, so screens line up
+
+
+def layout_width():
+    """Return the width every panel and menu is drawn at: the terminal's, up to MAX_WIDTH."""
+    return min(console.width, MAX_WIDTH)
+
 
 # The file is looked up on every print, so a test capturing stdout sees the output.
 console = Console(theme=THEME, highlight=False, no_color="NO_COLOR" in os.environ)
@@ -140,10 +147,13 @@ def heading(text):
     console.rule(Text.assemble(("▍", "accent"), (str(text), "title")), align="left", style="faint")
 
 
+LABEL_WIDTH = 13  # label column of panels and rows, so values start at one place
+
+
 def _grid(pairs):
     """Return a two-column label/value grid; values may hold `paint` markup."""
-    grid = Table.grid(padding=(0, 2))
-    grid.add_column(style="label", no_wrap=True)
+    grid = Table.grid(padding=(0, 3))
+    grid.add_column(style="label", no_wrap=True, min_width=LABEL_WIDTH)
     grid.add_column()
     for label, value in pairs:
         grid.add_row(escape(str(label)), str(value))
@@ -156,19 +166,20 @@ def rows(pairs):
         console.print(_grid(pairs))
 
 
-def panel(title, pairs, subtitle=None):
-    """Print label/value lines inside a rounded box with a title."""
+def panel(title, pairs, subtitle=None, badge=None):
+    """Print label/value lines inside a rounded box with a title; `badge` is chip markup after it."""
     console.print(
         Panel(
             _grid(pairs),
-            title=Text.assemble(" ", ("◆ ", "brand"), (str(title), "title"), " "),
+            title=Text.assemble(" ", ("◆ ", "brand"), (str(title), "title"), " ")
+            + (Text.from_markup(badge) if badge else Text("")),
             title_align="left",
             subtitle=Text(f" {subtitle} ", "dim") if subtitle else None,
             subtitle_align="right",
             border_style=BORDER,
             box=ROUNDED,
             padding=(1, 2),
-            expand=False,
+            width=layout_width(),
         )
     )
 
@@ -280,30 +291,38 @@ def _groups(options):
     return groups
 
 
-def _card(title, entries):
-    """Return one menu group as a card: a small caps title over key chips, labels and dim hints."""
-    grid = Table.grid(padding=(0, 1))
-    grid.add_column(no_wrap=True)
-    grid.add_column()
+def _card(title, entries, height):
+    """Return one menu group as a card padded to `height` entries, so cards in a row line up.
+
+    Keys, labels and hints each get a column, so hints start at one place.
+    """
+    grid = Table.grid(padding=(0, 1), expand=True)
+    grid.add_column(no_wrap=True, width=3)  # a chip is " k "
+    grid.add_column(no_wrap=True, ratio=1)
+    grid.add_column(style="dim", justify="right", no_wrap=True, overflow="ellipsis")
     for key, label, *hint in entries:
-        text = escape(label) + (f"  [dim]{escape(hint[0])}[/]" if hint else "")
-        grid.add_row(chip(key), text)
-    title_text = Text(title.upper(), "dim") if title else Text("")
-    return Panel(Group(title_text, Text(""), grid), box=ROUNDED, border_style=BORDER, padding=(0, 1), expand=True)
+        grid.add_row(chip(key), escape(label), escape(hint[0]) if hint else "")
+    for _ in range(height - len(entries)):
+        grid.add_row("", "", "")
+    title_text = Text.assemble(("▍", "accent"), (title.upper(), "label")) if title else Text("")
+    return Panel(Group(title_text, grid), box=ROUNDED, border_style=BORDER, padding=(0, 1), expand=True)
 
 
 def _cards(groups):
     """Return the menu cards in balanced rows of at most CARDS_PER_ROW, one per row on a narrow terminal."""
-    fits = max(1, min(CARDS_PER_ROW, console.width // CARD_MIN_WIDTH))
+    width = layout_width()
+    fits = max(1, min(CARDS_PER_ROW, width // CARD_MIN_WIDTH))
     rows_needed = -(-len(groups) // fits)
     per_row = -(-len(groups) // rows_needed)  # balanced rows: 4 groups in 3 places become 2 and 2
-    layout = Table.grid(expand=True, padding=(0, 1))
+    layout = Table.grid(padding=(0, 1))
+    layout.width = width
     for _ in range(per_row):
         layout.add_column(ratio=1)
-    cards = [_card(title, entries) for title, entries in groups]
-    for start in range(0, len(cards), per_row):
-        row = cards[start : start + per_row]
-        layout.add_row(*row, *([""] * (per_row - len(row))))
+    for start in range(0, len(groups), per_row):
+        row = groups[start : start + per_row]
+        height = max(len(entries) for _, entries in row)
+        cards = [_card(title, entries, height) for title, entries in row]
+        layout.add_row(*cards, *([""] * (per_row - len(cards))))
     return layout
 
 

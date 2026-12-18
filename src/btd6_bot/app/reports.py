@@ -20,9 +20,10 @@ def show_status(cfg, bot=None, running=False):
     plan = load_plan(cfg)
     used = records.hours(records.seconds_today(settings.history()))
     rows = []
+    badge = None
     if bot:
-        state = ui.chip("RUNNING", "chip.on") if running else ui.chip("IDLE", "chip.off")
-        rows.append(("Bot", f"{state}  {bot}"))
+        badge = ui.chip("RUNNING", "chip.on") if running else ui.chip("IDLE", "chip.off")
+        rows.append(("Bot", bot))
     rows.append(("Strategy", ui.paint(cfg["strategy"], "accent")))
     if plan:
         gaps = settings.missing(cfg, plan)
@@ -52,7 +53,7 @@ def show_status(cfg, bot=None, running=False):
          + ui.paint(f"{used:.1f} h played", "dim")),
     ]  # fmt: skip
     ui.console.print()
-    ui.panel("BTD6 bot", rows, subtitle=inputs.KEYS_HELP)
+    ui.panel("BTD6 bot", rows, subtitle=inputs.KEYS_HELP, badge=badge)
 
 
 def show_stats():
