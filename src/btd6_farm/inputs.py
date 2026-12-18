@@ -4,7 +4,8 @@ Every click and key press first checks that BTD6 is the foreground window.
 If it is not, the user is called (beep + taskbar flash) and the bot waits;
 it never takes focus itself and never types or clicks into another window.
 
-Stop: hold F10, or put the mouse in the top-left screen corner.
+Stop: hold F10, or put the mouse in the top-left screen corner. Hold F9 to
+stop once the current match is over.
 """
 
 import ctypes
@@ -19,6 +20,7 @@ import pyautogui
 from . import ui, window
 
 STOP_KEY = "f10"
+FINISH_KEY = "f9"  # stop after the current match
 FRAME = 0.004  # seconds between cursor updates
 CLICK_SPREAD = 0.004  # default click scatter, as a share of window height
 OVERSHOOT_CHANCE = 0.2
@@ -31,6 +33,8 @@ ctypes.windll.winmm.timeBeginPeriod(1)  # 1 ms sleeps, for smooth cursor motion
 set_cursor = ctypes.windll.user32.SetCursorPos
 
 mood = "wander"
+delay_scale = 1.0  # multiplies every wait; raised for slow machines
+finish_requested = False
 
 
 class Stop(Exception):
@@ -39,14 +43,19 @@ class Stop(Exception):
 
 def check_stop():
     """Raise Stop if the stop key is held or the mouse is in the top-left corner."""
+    global finish_requested
     if keyboard.is_pressed(STOP_KEY) or pyautogui.position() == (0, 0):
         raise Stop
+    if not finish_requested and keyboard.is_pressed(FINISH_KEY):
+        finish_requested = True
+        ui.info("Stopping after this match.")
 
 
 def sleep(seconds, exact=False):
     """Sleep, by default for a randomised time, while watching for a stop."""
     if not exact:
         seconds *= random.uniform(0.85, 1.4)
+    seconds *= delay_scale
     end = time.perf_counter() + seconds
     while True:
         check_stop()
@@ -72,6 +81,17 @@ def call_user(reason):
         while time.perf_counter() < deadline and not window.is_focused():
             sleep(0.1, exact=True)
     sleep(0.6, exact=True)  # let the user's hand leave the mouse
+
+
+def snapshot(folder, name):
+    """Save a picture of the game window for the user to look at. Return its path, or None."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}.png"
+        pyautogui.screenshot(region=window.rect()).save(path)
+    except Exception:  # a failed picture must never hide the error being reported
+        return None
+    return path
 
 
 def release_user(message):

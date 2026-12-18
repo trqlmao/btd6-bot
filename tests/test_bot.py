@@ -125,3 +125,60 @@ def test_setup_buys_support_and_farm_towers(make_bot):
     farmer.set_up_towers({"tower": "druid", "upgrades": "0-0-0"})
     assert [key for key, _ in game.placed].count("a") == 1
     assert [key for key, _ in game.placed].count("g") == 3
+
+
+class FakeMatch:
+    """A match that loads only after the save-overwrite prompt is confirmed."""
+
+    def __init__(self, needs_confirm):
+        self.needs_confirm = needs_confirm
+        self.clicks = []
+
+    def state(self):
+        return None if self.needs_confirm else {"cash": 0}
+
+    def click(self, point, delay=0.0, spread=None):
+        self.clicks.append(point)
+        if point is bot.layout.OVERWRITE_OK:
+            self.needs_confirm = False
+
+
+@pytest.mark.parametrize("needs_confirm", [True, False])
+def test_enter_match_confirms_overwrite_only_when_stuck(monkeypatch, needs_confirm):
+    match = FakeMatch(needs_confirm)
+    monkeypatch.setattr(inputs, "click", match.click)
+    monkeypatch.setattr(inputs, "idle", lambda seconds: None)
+    monkeypatch.setattr(bot, "OVERWRITE_AFTER", 0)
+    bot.Bot({}, match).enter_match()
+    assert (bot.layout.OVERWRITE_OK in match.clicks) is needs_confirm
+
+
+def test_enter_match_gives_up_with_a_clear_error(monkeypatch):
+    match = FakeMatch(True)
+    monkeypatch.setattr(inputs, "click", lambda *args, **kwargs: None)
+    monkeypatch.setattr(inputs, "idle", lambda seconds: None)
+    monkeypatch.setattr(inputs, "snapshot", lambda folder, name: None)
+    monkeypatch.setattr(bot, "LOAD_TIMEOUT", -1)
+    with pytest.raises(RuntimeError, match="did not load"):
+        bot.Bot({}, match).enter_match()
+
+
+def test_finish_key_ends_the_session_before_the_next_match(monkeypatch):
+    played = []
+    farmer = bot.Bot({"session": {"hours": 0, "daily_hours": 0}}, None)
+
+    def run_once(farmed):
+        played.append(farmed["tower"])
+        inputs.finish_requested = True
+        return "victory"
+
+    monkeypatch.setattr(farmer, "run_once", run_once)
+    farmer.farm([{"tower": "druid", "upgrades": "2-0-5"}])
+    assert played == ["druid"]
+
+
+def test_delay_scale_comes_from_the_config():
+    bot.Bot({"delay_scale": 1.5}, None)
+    assert inputs.delay_scale == 1.5
+    bot.Bot({}, None)
+    assert inputs.delay_scale == 1.0

@@ -60,6 +60,7 @@ First use, from the menu:
 4. Choose **Start farming**.
 
 Hold **F10**, or push the mouse into the top-left corner of the screen, to stop.
+Hold **F9** to stop once the current match is over, which leaves no saved game behind.
 
 The first start after each game launch scans the game's memory for about two
 minutes. After that it is instant until the game restarts.

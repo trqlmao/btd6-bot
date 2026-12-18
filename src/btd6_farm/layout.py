@@ -23,7 +23,10 @@ OTHER_TABS = [at(x, 1325, SMALL) for x in (1110, 1460, 1790)]  # intermediate, a
 MONKEY_MEADOW = at(490, 300, LARGE)  # first map on the first beginner page
 EASY = at(840, 550, LARGE)
 DEFLATION = at(1700, 600, MEDIUM)
-DEFLATION_OK = at(1260, 1010, SMALL)  # "you start with $20,000" notice
+DEFLATION_OK = at(1260, 1010, SMALL)
+OVERWRITE_OK = at(
+    1520, 980, SMALL
+)  # "overwrite save?" prompt after picking the mode  # "you start with $20,000" notice
 VICTORY_NEXT = at(1270, 1210, SMALL)
 VICTORY_HOME = at(930, 1130, SMALL)
 DEFEAT_HOME = at(755, 1100, SMALL)

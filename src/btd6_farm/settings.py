@@ -34,6 +34,8 @@ DEFAULTS = {
     "safe": None,
     # Hours; 0 means no limit.
     "session": {"hours": 2.0, "daily_hours": 6.0},
+    # Multiplies every wait. Raise it if the game is slower than the bot.
+    "delay_scale": 1.0,
 }
 
 

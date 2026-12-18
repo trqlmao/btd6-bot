@@ -131,7 +131,7 @@ def start(cfg, runs=None, hours=None, plan=None):
         ui.error("A match is loaded. Go to the BTD6 home screen first.")
         return
     session = bot.Bot(cfg, game)
-    ui.info(f"Farming {towers.format_plan(plan or cfg['rotation'])}. Hold F10 to stop.")
+    ui.info(f"Farming {towers.format_plan(plan or cfg['rotation'])}. Hold F10 to stop, F9 to stop after this match.")
     try:
         session.farm(plan or cfg["rotation"], runs, hours)
     except inputs.Stop:

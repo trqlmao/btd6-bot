@@ -26,6 +26,8 @@ BATCH_SIZES = [1, 1, 1, 2, 3]  # farm towers placed before upgrading them
 AUTO_TAB_OUT = True  # alt+tab back to the previous window once the match runs
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
 STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
+LOAD_TIMEOUT = 60  # give up on a match that has not loaded after this long
+OVERWRITE_AFTER = 6  # not loaded after this long: assume the save-overwrite prompt
 CLICK_DELAY = 0.5
 MENU_DELAY = 1.5
 POLL_DELAY = 2.0
@@ -41,6 +43,13 @@ class Bot:
         self.cfg = cfg
         self.game = game
         self.results = Counter()
+        inputs.delay_scale = cfg.get("delay_scale", 1.0)
+        inputs.finish_requested = False
+
+    def lost(self, name, message):
+        """Fail on a screen the bot does not recognise, keeping a picture of it."""
+        path = inputs.snapshot(settings.home() / "screenshots", name)
+        return RuntimeError(f"{message} Screenshot: {path}" if path else message)
 
     # -- cash -----------------------------------------------------------------
 
@@ -177,10 +186,16 @@ class Bot:
         """From the home screen, load Monkey Meadow on Deflation."""
         for point in layout.menu_path():
             inputs.click(point, MENU_DELAY * random.uniform(0.7, 1.6))
-        deadline = time.perf_counter() + 60
+        started = time.perf_counter()
+        confirmed = False
         while self.game.state() is None:
-            if time.perf_counter() > deadline:
-                raise RuntimeError("Match did not load. Is BTD6 on the home screen, in a 16:9 window?")
+            waited = time.perf_counter() - started
+            if waited > LOAD_TIMEOUT:
+                raise self.lost("not-loaded", "Match did not load. Is BTD6 on the home screen, in a 16:9 window?")
+            if waited > OVERWRITE_AFTER and not confirmed:
+                # A match left unfinished earlier makes the game ask before replacing its save.
+                inputs.click(layout.OVERWRITE_OK, MENU_DELAY)
+                confirmed = True
             inputs.idle(0.5)
         inputs.idle(2.5)
         inputs.click(layout.DEFLATION_OK, MENU_DELAY)
@@ -232,7 +247,7 @@ class Bot:
                     inputs.idle(3)  # home screen settling
                     return
                 inputs.sleep(0.5, exact=True)
-        raise RuntimeError("Could not get back to the home screen.")
+        raise self.lost("not-home", "Could not get back to the home screen.")
 
     def run_once(self, farmed):
         """Play one match farming `farmed`. Return its result."""
@@ -285,6 +300,9 @@ class Bot:
             if reason:
                 ui.info(f"Stopping: {reason}.")
                 return
+            if inputs.finish_requested:
+                ui.info("Stopping: asked to finish after the match.")
+                return
             if count:
                 self.take_break()
             farmed = plan[count % len(plan)]
@@ -293,5 +311,6 @@ class Bot:
             result = self.run_once(farmed)
             (ui.ok if result == "victory" else ui.warn)(f"match {count}: {result}")
             if result == "timeout":
-                ui.error("Match never ended. Stopping so the bot does not click blind.")
+                path = inputs.snapshot(settings.home() / "screenshots", "timeout")
+                ui.error(f"Match never ended. Stopping so the bot does not click blind. Screenshot: {path}")
                 return
