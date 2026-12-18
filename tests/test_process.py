@@ -1,0 +1,126 @@
+"""Process: the type-table class index, on fake memory."""
+
+import struct
+
+from btd6_bot.game import process as proc
+from btd6_bot.game.process import Process
+
+HEAP = 0x10_0000
+
+
+class Memory(Process):
+    """A Process over a dict of bytes instead of a real game; nothing is opened."""
+
+    def __init__(self):
+        """Start with empty memory and the caches a real Process sets up."""
+        self.handle = None
+        self.pid = 1
+        self.memory = {}
+        self._fields = {}
+        self._object_fields = {}
+        self._index = None
+        self._image = None
+        self.type_table_rva = None
+        self.next = HEAP
+
+    def read(self, address, size):
+        """Return bytes written with `put`, or None past them."""
+        for base, data in self.memory.items():
+            if base <= address and address + size <= base + len(data):
+                return data[address - base : address - base + size]
+        return None
+
+    def put(self, data, address=None):
+        """Store `data` at `address` (or a fresh one) and return the address."""
+        if address is None:
+            address, self.next = self.next, self.next + (len(data) + 0xFF) // 0x100 * 0x100
+        self.memory[address] = bytes(data)
+        return address
+
+    def cstring(self, text):
+        """Store a C string and return its address."""
+        return self.put(text.encode().ljust(proc.MAX_NAME + 1, b"\0"))
+
+    def managed_string(self, text):
+        """Store a System.String and return its address."""
+        return self.put(bytes(proc.STRING_LENGTH) + struct.pack("<i", len(text)) + text.encode("utf-16-le"))
+
+    def klass(self, name, namespace, fields):
+        """Store an Il2CppClass with instance fields {name: offset}; return its address."""
+        klass = self.next
+        self.next += 0x200
+        table = self.next
+        self.next += 0x100
+        entries = b""
+        for field, offset in fields.items():
+            entries += struct.pack("<QQQi4x", self.cstring(field), self.put(bytes(16)), klass, offset)
+        self.put(entries + bytes(proc.FIELD_INFO_SIZE), table)
+        header = bytearray(proc.CLASS_HEADER)
+        struct.pack_into("<QQ", header, proc.CLASS_NAME, self.cstring(name), self.cstring(namespace))
+        struct.pack_into("<Q", header, 0x80, table)
+        self.put(header, klass)
+        return klass
+
+    def managed_array(self, payload, count):
+        """Store a managed array of `count` items with raw `payload`; return its address."""
+        return self.put(bytes(proc.ARRAY_LENGTH) + struct.pack("<i4x", count) + payload)
+
+    def obj(self, klass, values):
+        """Store an object of `klass` with 8-byte field values {offset: value}."""
+        body = bytearray(0x40)
+        struct.pack_into("<Q", body, 0, klass)
+        for offset, value in values.items():
+            struct.pack_into("<q" if value < 0 else "<Q", body, offset, value)
+        return self.put(body)
+
+
+def type_table(memory, classes):
+    """Store a runtime image whose .data points at a type table of `classes`."""
+    # A whole page, as the index reads the table a page at a time.
+    table = memory.put(b"".join(struct.pack("<Q", klass) for klass in classes).ljust(proc.PAGE, b"\0"))
+    data = memory.put(struct.pack("<3Q", 0, 0x55, table))
+    memory._image = (data - 0x1000, "build", {proc.DATA_SECTION: (data, 24)})
+    return table
+
+
+def test_class_index_finds_classes_by_name_and_namespace():
+    memory = Memory()
+    module = memory.klass("<Module>", "", {})
+    ours = memory.klass("Game", "Assets.Scripts.Unity", {"instance": 0})
+    other = memory.klass("Game", "", {})
+    type_table(memory, [module, ours, 0, other])
+    assert memory.find_classes("Game", "Assets.Scripts.Unity") == [(ours, "Assets.Scripts.Unity")]
+    assert {klass for klass, _ in memory.find_classes("Game")} == {ours, other}
+    assert memory.type_table_rva == 0x1000 + 16
+    assert memory.is_class(ours, "Game", "Assets.Scripts.Unity")
+    assert not memory.is_class(other, "Game", "Assets.Scripts.Unity")
+
+
+def test_find_named_uses_the_index():
+    memory = Memory()
+    module = memory.klass("<Module>", "", {})
+    game = memory.klass("Game", "Assets.Scripts.Unity", {"instance": 0})
+    type_table(memory, [module, game])
+    assert memory.find_named({"Game": "Assets.Scripts.Unity"}) == {"Game": game}
+
+
+def test_a_cached_root_is_checked_before_use():
+    memory = Memory()
+    module = memory.klass("<Module>", "", {})
+    table = type_table(memory, [module, module])
+    assert memory.type_table(rva=0x1000 + 16) == table
+    assert memory.type_table(rva=0x1000) == table  # wrong hint: walks .data instead
+
+
+def test_a_name_missing_from_the_index_falls_back_to_the_scan(monkeypatch):
+    memory = Memory()
+    module = memory.klass("<Module>", "", {})
+    game = memory.klass("Game", "Assets.Scripts.Unity", {"instance": 0})
+    type_table(memory, [module, game])
+    scanned = []
+    monkeypatch.setattr(memory, "_scan_named", lambda wanted: scanned.append(wanted) or {"InGame": 0x42})
+    monkeypatch.setattr(memory, "scan_classes", lambda name, namespace=None: [(0x43, namespace)])
+    found = memory.find_named({"Game": "Assets.Scripts.Unity", "InGame": "Assets.Scripts.Unity.UI_New.InGame"})
+    assert found == {"Game": game, "InGame": 0x42}
+    assert scanned == [{"InGame": "Assets.Scripts.Unity.UI_New.InGame"}]
+    assert memory.find_classes("TimeManager", "Assets.Scripts.Simulation") == [(0x43, "Assets.Scripts.Simulation")]

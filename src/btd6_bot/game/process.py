@@ -18,6 +18,7 @@ from ctypes import wintypes
 from . import window
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+psapi = ctypes.WinDLL("psapi", use_last_error=True)
 user32 = ctypes.windll.user32
 
 # -- Win32 --------------------------------------------------------------------
@@ -30,14 +31,37 @@ PAGE_NOACCESS = 0x01
 PAGE_GUARD = 0x100
 WRITABLE = 0x04 | 0x08 | 0x40 | 0x80  # PAGE_READWRITE, WRITECOPY and their EXECUTE forms
 CHUNK = 32 * 1024 * 1024  # bytes read at a time while scanning
+PAGE = 0x1000  # a big read that fails is retried page by page
+LIST_MODULES_ALL = 3  # EnumProcessModulesEx: 32- and 64-bit modules
+MAX_MODULES = 2048
+MODULE_NAME_CHARS = 260
+
+# -- PE headers (GameAssembly.dll, read from the loaded image) ----------------
+
+RUNTIME_MODULE = "gameassembly.dll"  # the IL2CPP runtime and its type tables
+PE_OFFSET = 0x3C  # DOS header: offset of the "PE" signature
+PE_SECTIONS = 6  # COFF header after the signature: number of sections
+PE_TIMESTAMP = 8  # COFF header: TimeDateStamp, changes with every build
+PE_OPTIONAL_SIZE = 20  # COFF header: size of the optional header
+PE_OPTIONAL = 24  # the optional header starts here
+PE_IMAGE_SIZE = 56  # optional header: SizeOfImage
+SECTION_SIZE = 40  # one section header: name, virtual size, virtual address, ...
+SECTION_NAME = 8  # bytes of the section name, then virtual size and address
+DATA_SECTION = ".data"
 
 # -- IL2CPP layout ------------------------------------------------------------
 # Name and namespace have sat at these offsets for years; the fields pointer
 # is located per class by `Process.fields_slot`.
 
+POINTER = 8
 CLASS_NAME = 0x10
 CLASS_NAMESPACE = 0x18
 CLASS_PARENT = 0x58
+FIRST_CLASS = "<Module>"  # type definition 0 of every IL2CPP image
+MAX_TYPES = 400_000  # upper bound on the type-definition table
+MAX_BAD_TYPES = 1000  # entries that are not classes before the table is taken to end
+USER_SPACE_END = 0x7FF000000000  # module images start here; heap tables sit below
+MAX_NAME = 256  # longest class name or namespace read
 CLASS_HEADER = 0x140  # bytes of Il2CppClass searched for the fields pointer
 FIELD_INFO_SIZE = 0x20  # FieldInfo: name, type, parent, offset
 FIELD_ATTRIBUTE_STATIC = 0x10
@@ -105,6 +129,14 @@ k32.ReadProcessMemory.argtypes = [
 ]
 k32.VirtualQueryEx.restype = ctypes.c_size_t
 k32.VirtualQueryEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+psapi.EnumProcessModulesEx.argtypes = [
+    wintypes.HANDLE,
+    ctypes.c_void_p,
+    wintypes.DWORD,
+    ctypes.POINTER(wintypes.DWORD),
+    wintypes.DWORD,
+]
+psapi.GetModuleBaseNameW.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.LPWSTR, wintypes.DWORD]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 
 
@@ -120,6 +152,9 @@ class Process:
         if not self.handle:
             raise OSError(f"OpenProcess failed (error {ctypes.get_last_error()})")
         self._fields = {}  # class address -> its declared fields, which never change
+        self._index = None  # {class name: [(namespace, class address)]}, built on first use
+        self._image = None  # runtime_image(), read on first use
+        self.type_table_rva = None  # where the type table root sits in GameAssembly.dll
 
     def close(self):
         """Release the process handle."""
@@ -172,6 +207,15 @@ class Process:
             return None
         return text.decode()
 
+    def read_big(self, address, size):
+        """Return `size` bytes at `address`, with pages that do not read as zeros."""
+        data = self.read(address, size)
+        if data:
+            return data
+        return b"".join(
+            self.read(address + at, min(PAGE, size - at)) or bytes(min(PAGE, size - at)) for at in range(0, size, PAGE)
+        )
+
     def regions(self, writable_private=False):
         """Yield (base, size) for each readable memory region."""
         address = 0
@@ -201,14 +245,163 @@ class Process:
                         at = data.find(needle, at + 1)
         return {needle: sorted(set(hits)) for needle, hits in found.items()}
 
+    # -- the runtime module ---------------------------------------------------
+
+    def module(self, wanted=RUNTIME_MODULE):
+        """Return the base address of the loaded module named `wanted`, or None."""
+        modules = (ctypes.c_void_p * MAX_MODULES)()
+        needed = wintypes.DWORD()
+        if not psapi.EnumProcessModulesEx(
+            self.handle, modules, ctypes.sizeof(modules), ctypes.byref(needed), LIST_MODULES_ALL
+        ):
+            return None
+        name = ctypes.create_unicode_buffer(MODULE_NAME_CHARS)
+        for base in modules[: min(needed.value // ctypes.sizeof(ctypes.c_void_p), MAX_MODULES)]:
+            named = base and psapi.GetModuleBaseNameW(self.handle, base, name, MODULE_NAME_CHARS)
+            if named and name.value.lower() == wanted:
+                return base
+        return None
+
+    def runtime_image(self):
+        """Return (base, build, {section: (address, size)}) of GameAssembly.dll, or None.
+
+        `build` is the PE TimeDateStamp and image size: it names the game
+        build, so data that only changes with an update can be kept by it.
+        """
+        if self._image is None:
+            self._image = self._read_image() or ()
+        return self._image or None
+
+    def _read_image(self):
+        """Read GameAssembly.dll's PE headers; see `runtime_image`."""
+        base = self.module()
+        if not base:
+            return None
+        pe = self.unpack(base + PE_OFFSET, "<I")
+        count = self.unpack(base + pe + PE_SECTIONS, "<H")
+        stamp = self.unpack(base + pe + PE_TIMESTAMP, "<I")
+        optional = self.unpack(base + pe + PE_OPTIONAL_SIZE, "<H")
+        image_size = self.unpack(base + pe + PE_OPTIONAL + PE_IMAGE_SIZE, "<I")
+        sections = {}
+        for index in range(count):
+            header = self.read(base + pe + PE_OPTIONAL + optional + index * SECTION_SIZE, SECTION_SIZE)
+            size, rva = struct.unpack_from("<II", header, SECTION_NAME)
+            sections[header[:SECTION_NAME].rstrip(b"\0").decode("ascii", "replace")] = (base + rva, size)
+        return base, f"{stamp:08x}-{image_size:x}", sections
+
+    def build(self):
+        """Return a string naming the running game build, or None if it cannot be read."""
+        try:
+            image = self.runtime_image()
+        except UNREADABLE:
+            return None
+        return image[1] if image else None
+
     # -- IL2CPP classes -------------------------------------------------------
+
+    def _is_type_table(self, table):
+        """Return whether `table` is the type-definition table: <Module> first, a class next."""
+        first = self.u64(table)
+        second = self.u64(table + POINTER)
+        return bool(first and second and self.class_at(first) == FIRST_CLASS and self.class_at(second))
+
+    def type_table(self, rva=None):
+        """Return the address of IL2CPP's s_TypeInfoDefinitionTable, or None.
+
+        A pointer in GameAssembly.dll's .data section holds it: the array of
+        every Il2CppClass, by type-definition index. `rva` (default
+        `type_table_rva`), a root found before on the same build, is
+        checked first; otherwise .data is
+        walked for a pointer to an array that starts with the <Module>
+        class. The root found is kept in `type_table_rva`.
+        """
+        image = self.runtime_image()
+        if not image:
+            return None
+        base, _, sections = image
+        rva = self.type_table_rva if rva is None else rva
+        if rva is not None:
+            table = self.u64(base + rva)
+            if table and self._is_type_table(table):
+                self.type_table_rva = rva
+                return table
+        if DATA_SECTION not in sections:
+            return None
+        start, size = sections[DATA_SECTION]
+        words = array.array("Q")
+        words.frombytes(self.read_big(start, size)[: size - size % 8])
+        for index, value in enumerate(words):
+            # A heap pointer: aligned, above the null page, below the module images.
+            if value < PAGE or value % 8 or value >= USER_SPACE_END:
+                continue
+            if self._is_type_table(value):
+                self.type_table_rva = start + index * 8 - base
+                return value
+        return None
+
+    def class_index(self, rva=None):
+        """Return {class name: [(namespace, class address)]} for every class, or {}.
+
+        Built once per Process from the type-definition table (about a
+        second); {} when the table is not found, and callers fall back to
+        scanning memory.
+        """
+        if self._index is not None:
+            return self._index
+        try:
+            table = self.type_table(rva)
+        except UNREADABLE:
+            table = None
+        index = {}
+        if table:
+            words = array.array("Q")
+            words.frombytes(self.read_big(table, MAX_TYPES * 8))
+            bad = 0
+            for klass in words:
+                header = self.read(klass + CLASS_NAME, 2 * POINTER) if klass else None
+                name = self.cstr(struct.unpack_from("<Q", header)[0], MAX_NAME) if header else None
+                if name is None:
+                    # Nulls are allowed inside the table; a run of non-classes ends it.
+                    bad += bool(klass)
+                    if bad > MAX_BAD_TYPES:
+                        break
+                    continue
+                space = self.cstr(struct.unpack_from("<Q", header, CLASS_NAMESPACE - CLASS_NAME)[0], MAX_NAME) or ""
+                index.setdefault(name, []).append((space, klass))
+        self._index = index
+        return index
+
+    def lookup(self, name, namespace=None):
+        """Return [(class_address, namespace)] for classes called `name` from the index.
+
+        With `namespace`, only classes in it. Empty when the index has none
+        (or could not be built).
+        """
+        return sorted((klass, space) for space, klass in self.class_index().get(name, []) if namespace in (None, space))
 
     def class_at(self, klass):
         """Return the name of the class at address `klass`, or None if it is not one."""
         return self.cstr(self.u64(klass + CLASS_NAME) or 0)
 
+    def is_class(self, klass, name, namespace):
+        """Return whether `klass` is a class called `name` in `namespace`."""
+        if not klass or self.class_at(klass) != name:
+            return False
+        return (self.cstr(self.u64(klass + CLASS_NAMESPACE) or 0, MAX_NAME) or "") == namespace
+
     def find_classes(self, name, namespace=None):
-        """Return [(class_address, namespace)] for classes called `name`."""
+        """Return [(class_address, namespace)] for classes called `name`.
+
+        From the type-definition index when it has the name; otherwise by
+        scanning memory (minutes).
+        """
+        indexed = self.lookup(name, namespace)
+        if indexed:
+            return indexed
+        return self.scan_classes(name, namespace)
+
+    def scan_classes(self, name, namespace=None):
+        """Return [(class_address, namespace)] for classes called `name`, by scanning memory."""
         strings = self.scan([b"\0" + name.encode() + b"\0"])
         needles = [struct.pack("<Q", address + 1) for hits in strings.values() for address in hits]
         if not needles:
@@ -228,10 +421,21 @@ class Process:
     def find_named(self, wanted):
         """Return {name: class_address} for `wanted`, given as {name: namespace}.
 
-        All names are searched in two passes over memory: one for the name
-        strings, one for the classes pointing at them. A class that is not
-        found, or found more than once, is left out.
+        Names are looked up in the type-definition index first; the rest
+        are searched in two passes over memory: one for the name strings,
+        one for the classes pointing at them. A class that is not found, or
+        found more than once, is left out.
         """
+        found = {}
+        for name, namespace in wanted.items():
+            classes = [klass for klass, _ in self.lookup(name, namespace) if self.fields_slot(klass)]
+            if len(classes) == 1:
+                found[name] = classes[0]
+        missing = {name: namespace for name, namespace in wanted.items() if name not in found}
+        return {**found, **self._scan_named(missing)} if missing else found
+
+    def _scan_named(self, wanted):
+        """Return {name: class_address} for `wanted` ({name: namespace}) by scanning memory."""
         strings = self.scan([b"\0" + name.encode() + b"\0" for name in wanted])
         names = {address + 1: needle[1:-1].decode() for needle, hits in strings.items() for address in hits}
         targets = set(names)

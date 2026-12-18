@@ -111,7 +111,10 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   `jittered`, `chance`), so humanised choices have one home.
 - **Memory offsets are resolved by name.** `reader.Game` and
   `Process.follow` look fields up in the IL2CPP runtime. Do not hardcode a
-  field offset; add the field name to the walk.
+  field offset; add the field name to the walk. Find classes with
+  `Process.find_classes(name, namespace)` (type-table index, about a
+  second per launch, scan fallback) and always pass the namespace: two
+  classes are called `Game`.
 - **`game.state() is None` means "not in a match".** It is how the bot knows a
   match has loaded and that it is back on the home screen.
 - **All terminal output goes through `ui`.** It draws with rich and escapes

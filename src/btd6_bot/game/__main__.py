@@ -1,6 +1,6 @@
 """Debug commands for reading the game's memory; nothing is ever written.
 
-python -m btd6_bot.game class InGame       list matching classes and their static fields
+python -m btd6_bot.game class InGame [ns]  list matching classes and their static fields
 python -m btd6_bot.game obj 0x1234ABCD     show an object's class and field values
 python -m btd6_bot.game state              print the live match state once per second
 python -m btd6_bot.game profile            print tower XP and the settings the bot reads
@@ -27,11 +27,13 @@ def main(argv):
             if xp:
                 print(f"  {tower:<20} {xp:>12,}")
         return
-    if len(argv) != 2 or argv[0] not in ("class", "obj"):
+    wanted = len(argv) == 2 or (len(argv) == 3 and argv[0] == "class")
+    if not wanted or argv[0] not in ("class", "obj"):
         sys.exit(__doc__)
     process = Process()
     if argv[0] == "class":
-        for klass, namespace in process.find_classes(argv[1]):
+        # The type-table index answers in about a second; find_classes scans only without it.
+        for klass, namespace in process.find_classes(argv[1], argv[2] if len(argv) == 3 else None):
             static = process.static_base(klass)
             print(f"\n{namespace}.{argv[1]} @ 0x{klass:X}  static_fields=0x{static or 0:X}")
             print("\n".join(process.describe(static, klass, static=True)))
