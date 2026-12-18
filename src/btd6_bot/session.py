@@ -141,17 +141,23 @@ class Session:
             return None
         return 0 if info["owned"] else info["xp"]
 
+    def target_xp(self, tower):
+        """Return `tower`'s XP target as a number: 0 for an unlocked paragon, None for no target.
+
+        A target of "paragon" is resolved from the game each time.
+        """
+        target = self.cfg.get("xp_targets", {}).get(tower)
+        return self.paragon_xp(tower) if target == "paragon" else target or None
+
     def reached_target(self, tower):
         """Return True once `tower` has the XP the user asked for.
 
         A target of "paragon" means the XP that unlocks the tower's paragon,
         read from the game; an unlocked paragon counts as reached.
         """
-        target = self.cfg.get("xp_targets", {}).get(tower)
-        if target == "paragon":
-            target = self.paragon_xp(tower)
-            if target == 0:
-                return True
+        target = self.target_xp(tower)
+        if target == 0:
+            return True  # its paragon is already unlocked
         if not target:
             return False
         have = self.tower_xp(tower)
@@ -186,8 +192,10 @@ class Session:
         text = f"{tower}: {have:,} XP"
         per_match = settings.expected_xp(self.strategy.key, tower)
         text += f", about +{per_match:,.0f} per match" if per_match else ", gain per match unknown until one is played"
-        target = self.cfg.get("xp_targets", {}).get(tower)
-        if target:
+        target = self.target_xp(tower)
+        if target == 0:
+            text += ", paragon already unlocked"
+        elif target:
             left = max(target - have, 0)
             text += f", target {target:,} ({left:,} to go"
             text += f", about {-(-left // per_match):,.0f} matches)" if per_match and left else ")"

@@ -272,3 +272,10 @@ def test_defeats_in_a_row_stop_the_session(monkeypatch):
     monkeypatch.setattr(session.inputs, "snapshot", lambda folder, name: None)
     run.farm(runs=5)
     assert run.count == session.DEFEATS_IN_A_ROW
+
+
+def test_the_forecast_reads_a_paragon_target():
+    cfg = config()
+    cfg["xp_targets"] = {"druid": "paragon"}
+    run = session.Session(cfg, ParagonGame({"druid": 700000}))
+    assert "target 750,000 (50,000 to go" in run.forecast("druid")

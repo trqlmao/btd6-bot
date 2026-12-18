@@ -177,7 +177,7 @@ def build(controller):
         return f"Rotation: {towers.format_plan(controller.cfg['rotation'])}. Applies from the next match."
 
     @tool
-    def set_xp_targets(targets: dict[str, int]) -> str:
+    def set_xp_targets(targets: dict[str, int | str]) -> str:
         """Set the unspent tower XP at which a tower leaves the rotation, e.g. {"druid": 1500000}. {} clears."""
         controller.set_targets(targets)
         return f"XP targets: {controller.cfg['xp_targets'] or 'none'}."

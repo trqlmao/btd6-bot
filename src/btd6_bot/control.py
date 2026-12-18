@@ -203,9 +203,12 @@ class Controller:
         self.save()
 
     def set_targets(self, targets):
-        """Set the XP targets from {tower: xp}; an empty dict clears them."""
+        """Set the XP targets from {tower: xp or "paragon"}; an empty dict clears them."""
         try:
-            self.cfg["xp_targets"] = {towers.normalize(name): int(xp) for name, xp in targets.items()}
+            self.cfg["xp_targets"] = {
+                towers.normalize(name): "paragon" if str(xp).lower() == "paragon" else int(xp)
+                for name, xp in targets.items()
+            }
         except ValueError as problem:
             raise ControlError(str(problem)) from None
         self.save()
