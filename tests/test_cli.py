@@ -87,3 +87,17 @@ def test_the_log_survives_a_redraw(capsys):
     ui.ok("match 1 won")
     ui.recent_log()
     assert capsys.readouterr().out.count("match 1 won") == 2
+
+
+def test_utf8_streams_survive_a_cp1252_redirect(monkeypatch):
+    """A stream redirected with the ANSI code page is switched to UTF-8, so log symbols print."""
+    import io
+
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1252")
+    monkeypatch.setattr("sys.stdout", stream)
+    monkeypatch.setattr("sys.stderr", stream)
+    ui.use_utf8_streams()
+    stream.write("\u25cf done")
+    stream.flush()
+    assert raw.getvalue() == "\u25cf done".encode()

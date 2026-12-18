@@ -81,6 +81,7 @@ def parser():
 
 def main(argv=None):
     """Entry point of the btd6-bot command."""
+    ui.use_utf8_streams()
     args = parser().parse_args(argv)
     cfg = settings.load()
     towers.configure(cfg["keys"])

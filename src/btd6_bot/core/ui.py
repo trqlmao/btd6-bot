@@ -62,6 +62,18 @@ def layout_width():
 console = Console(theme=THEME, highlight=False, no_color="NO_COLOR" in os.environ)
 
 
+def use_utf8_streams():
+    """Make stdout and stderr write UTF-8, so symbols survive a redirect to a file.
+
+    A redirected stream on Windows uses the ANSI code page (cp1252), which
+    cannot encode the log symbols and crashes the first print.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def log_to_stderr():
     """Send log lines to stderr, for when stdout carries a protocol."""
     global console
