@@ -13,39 +13,39 @@ from .control import ControlError
 
 IDLE_MENU = [
     "Play",
-    ("1", "Start (be on the BTD6 home screen)"),
-    ("m", "Medal run: your strategies for medals you are missing"),
+    ("1", "Start", "from the home screen"),
+    ("m", "Medal run", "missing medals"),
+    ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
     "Set up",
     ("2", "Towers to farm"),
-    ("3", "Goals: XP, monkey money, insta monkeys"),
+    ("3", "Goals", "XP, money, instas"),
     ("4", "Strategy"),
-    ("7", "Limits, screenshots and sound"),
-    ("d", f"Do not disturb on / off ({inputs.QUIET_KEY.upper()}): no alerts, hands off the mouse"),
+    ("7", "Limits and sound"),
     "Record",
-    ("5", "Positions (be inside a match)"),
+    ("5", "Positions", "inside a match"),
     ("6", "Screen probes"),
-    ("r", "Strategy recorder: play a match yourself, get a strategy"),
+    ("r", "Recorder", "play, get a strategy"),
     "Look",
     ("8", "Statistics"),
-    ("9", "Account: heroes, medals, achievements, instas, powers"),
+    ("9", "Account", "heroes, medals, paragons"),
     ("q", "Quit"),
 ]
 # Recording is left out while a session runs: it uses the keys that pause and end the session.
 RUNNING_MENU = [
     "Session",
     ("p", "Pause / resume"),
-    ("d", f"Do not disturb on / off ({inputs.QUIET_KEY.upper()}): no alerts, hands off the mouse"),
     ("f", "Finish after this match"),
     ("s", "Stop now"),
+    ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
     ("r", "Refresh"),
-    "Change from the next match",
+    "Next match",
     ("2", "Towers to farm"),
-    ("3", "Goals: XP, monkey money, insta monkeys"),
-    ("7", "Limits, screenshots and sound"),
+    ("3", "Goals", "XP, money, instas"),
+    ("7", "Limits and sound"),
     "Look",
     ("8", "Statistics"),
-    ("9", "Account: heroes, medals, achievements, instas, powers"),
-    ("q", "Quit (stops the session)"),
+    ("9", "Account", "heroes, medals, paragons"),
+    ("q", "Quit", "stops the session"),
 ]
 # Choices that edit the config: the menu saves it after each.
 EDITS = {
@@ -148,7 +148,7 @@ def menu(controller):
     while True:
         running = controller.running()
         ui.clear()
-        reports.show_status(controller.cfg, ui.paint(controller.describe(), "good" if running else "dim"))
+        reports.show_status(controller.cfg, ui.paint(controller.describe(), "" if running else "dim"), running)
         if notice:
             {"ok": ui.ok, "warn": ui.warn}[notice[0]](notice[1])
         choice = ui.choose(RUNNING_MENU if running else IDLE_MENU)

@@ -15,13 +15,14 @@ def hours_text(hours):
     return f"{hours:g} h" if hours else "no limit"
 
 
-def show_status(cfg, bot=None):
-    """Print the current settings in a panel; `bot` is a line about the running session."""
+def show_status(cfg, bot=None, running=False):
+    """Print the current settings in a panel; `bot` is a line about the session, `running` whether one runs."""
     plan = load_plan(cfg)
     used = records.hours(records.seconds_today(settings.history()))
     rows = []
     if bot:
-        rows.append(("Bot", bot))
+        state = ui.chip("RUNNING", "chip.on") if running else ui.chip("IDLE", "chip.off")
+        rows.append(("Bot", f"{state}  {bot}"))
     rows.append(("Strategy", ui.paint(cfg["strategy"], "accent")))
     if plan:
         gaps = settings.missing(cfg, plan)
@@ -46,7 +47,9 @@ def show_status(cfg, bot=None):
         ("Screen probes", ui.paint(probes) if probes else ui.paint("none (home is needed to start)", "warn")),
         ("Limits", ui.paint(
             f"{hours_text(cfg['session']['hours'])} per session · {hours_text(cfg['session']['daily_hours'])} per day"
-        ) + ui.paint(f"  {used:.1f} h used today", "dim")),
+        )),
+        ("Today", (ui.bar(used, cfg["session"]["daily_hours"]) + "  " if cfg["session"]["daily_hours"] else "")
+         + ui.paint(f"{used:.1f} h played", "dim")),
     ]  # fmt: skip
     ui.console.print()
     ui.panel("BTD6 bot", rows, subtitle=inputs.KEYS_HELP)

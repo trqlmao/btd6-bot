@@ -59,7 +59,7 @@ def test_statistics_is_a_page_and_account_opens_its_own_menu(monkeypatch, capsys
 
 def test_every_menu_choice_has_an_action_and_no_hidden_ones():
     for shown, actions in ((menu.IDLE_MENU, menu.IDLE_ACTIONS), (menu.RUNNING_MENU, menu.RUNNING_ACTIONS)):
-        keys = {key for key, _ in (option for option in shown if not isinstance(option, str))}
+        keys = {option[0] for option in shown if not isinstance(option, str)}
         assert keys - {"q"} == set(actions)
 
 
