@@ -22,7 +22,10 @@ and nothing is injected.
 | Map, difficulty, mode | The match model | Refusing to play a wrong match |
 | Tower and upgrade prices | The match model | Planning purchases |
 | Tower XP | The player profile | Forecasts and XP targets |
-| Monkey money, rank | The player profile | Per-match gains, the account view |
+| Monkey money, rank | The player profile | Per-match gains, the money goal, the account view |
+| Heroes owned, hero prices, selected hero | The profile and the game model | The `heroes` money goal, the account view |
+| Medals per map, difficulty and mode | The player profile | The account view |
+| Double cash, drop and lock, hints | In-game settings | The account view |
 | Monkey knowledge | The profile and the game model | Real prices, free towers |
 | Unlocked upgrades | The player profile | Never pressing an upgrade you do not own |
 | Auto start, fast-forward | Settings and the time manager | Start checks, not toggling fast-forward off |

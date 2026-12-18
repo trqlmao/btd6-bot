@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shown in the summary and statistics.
 - Account view: menu 9, `btd6-farm account` and the `account` MCP tool show
   monkey money, rank and the knowledge the bot accounts for.
+- Heroes, medals and game settings are read from the profile. The account
+  view lists the heroes still to buy with a running total, medal progress
+  with the maps closest to every medal, and the game settings.
+- Monkey money goal (`money_goal`): a number, or `heroes` for the price of
+  every hero not owned yet. The session ends once it is reached.
+- Statistics show monkey money and tower XP per hour.
 - User guides in `docs/`: getting started, strategies, configuration, how it
   works, MCP server, safety.
 

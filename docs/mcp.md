@@ -31,7 +31,8 @@ Set `mcp_port` in the config to start the server with every menu or `run`.
 | `place_tower`, `upgrade_tower`, `sell_tower`, `click`, `press_key` | Act in the game directly |
 
 `prices` gives the match's price list before monkey knowledge. `account`
-gives monkey money, rank, and each knowledge effect with what it does.
+gives monkey money, rank, game settings, owned and missing heroes with prices,
+medal progress, and each knowledge effect with what it does.
 
 ## Live input is off by default
 

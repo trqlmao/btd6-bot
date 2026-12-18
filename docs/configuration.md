@@ -12,6 +12,7 @@ user data somewhere else.
 | `strategy` | Which strategy file to play. |
 | `rotation` | Towers to farm, one per match in turn. Each has `tower` and `upgrades`. |
 | `xp_targets` | Unspent tower XP at which a tower leaves the rotation, e.g. `{"druid": 1500000}`. |
+| `money_goal` | Monkey money balance at which the session ends: `0` for none, a number, or `"heroes"`. |
 | `maps` | Per map: its place in the map menu, and the `spots` and `lists` recorded on it. |
 | `probes` | Recorded screen probes. |
 | `keys` | Key bindings that differ from BTD6's defaults, e.g. `{"mermonkey": "o"}`. |
@@ -37,6 +38,17 @@ others. Set paths you own, or cash meant for them goes elsewhere.
 A paragon needs a set amount of unspent tower XP. The bot cannot read what a
 paragon costs, so enter the number yourself. `python -m btd6_farm.mem profile`
 prints every tower's current XP, as does the forecast at session start.
+
+## Monkey money goal
+
+Set from menu **3**. A number ends the session once your balance reaches it.
+`heroes` ends it once you can afford every hero you do not own yet; the
+bot reads which heroes you own and what the others cost, so the goal shrinks
+as you buy them. The bot never buys anything with monkey money itself.
+
+The session start shows your balance, the average a match has earned, and
+the matches left to the goal. The average comes from earlier won matches of
+the same strategy.
 
 ## Limits
 

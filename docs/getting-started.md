@@ -69,7 +69,13 @@ the next match. Recording positions and probes is hidden while running,
 because F8 and F9 would pause or end the session.
 
 At session start the bot prints each tower's XP, what a match has been
-yielding, how many matches remain to the target, and your monkey money.
+yielding, how many matches remain to the target, and your monkey money with
+its goal.
+
+Menu **9** shows your account: monkey money, rank, game settings, heroes you
+still need with their prices, single-player medals with the maps closest to
+every medal, and the monkey knowledge the bot accounts for. Menu **8** shows
+statistics, including monkey money and tower XP per hour.
 
 ## Commands without the menu
 
@@ -79,7 +85,7 @@ btd6-farm run --runs 10 --towers "druid:2-0-5 ace:2-0-5"
 btd6-farm calibrate      # record positions
 btd6-farm screens        # record screen probes
 btd6-farm stats          # what the bot has done
-btd6-farm account        # monkey money, rank, monkey knowledge
+btd6-farm account        # monkey money, heroes, medals, settings, knowledge
 btd6-farm config         # settings and where they are stored
 ```
 
