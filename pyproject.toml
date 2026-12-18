@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "btd6-farm"
+version = "0.1.0"
+description = "Tower XP farming bot for Bloons TD 6 (Windows)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["keyboard>=0.13.5", "pyautogui>=0.9.54"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+btd6-farm = "btd6_farm.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# E/W/F: errors, I: import order, B: likely bugs, UP: modern syntax,
+# SIM: simplifications, D: docstrings on everything public.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "D"]
+ignore = ["D203", "D213"]  # pick one of each conflicting docstring style pair
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D"]
