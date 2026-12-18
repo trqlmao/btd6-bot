@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Paragons: unlock XP, prices and unlocked paragons are read from the game.
+  The account view lists them with the XP still missing, XP targets accept
+  `tower:paragon`, and a degree calculator takes its rules and power table
+  from the game. MCP tools `paragons` and `paragon_degree`.
+- Account safety (`safety` in config.json): the account's hacker flag is
+  checked before every match and a flagged account is never played; weekly
+  hour cap, a daily cap that varies by day, optional match cap and quiet
+  hours, rests after stretches of play, a tempo per session and slowly
+  lengthening waits. An Account safety page and the `safety_status` MCP
+  tool.
 - Monkey knowledge is read from the profile and applied to prices: upgrade
   and tower discounts by name, limited-use discounts counted per match, and
   nothing when knowledge is switched off.

@@ -36,9 +36,17 @@ others. Set paths you own, or cash meant for them goes elsewhere.
 
 ## XP targets
 
-A paragon needs a set amount of unspent tower XP. The bot cannot read what a
-paragon costs, so enter the number yourself. `python -m btd6_bot.mem profile`
-prints every tower's current XP, as does the forecast at session start.
+A tower leaves the rotation once it has its target in unspent tower XP.
+Enter a number, or `paragon` for the XP that unlocks the tower's paragon,
+read from the game:
+
+```
+druid:paragon engineer:paragon ace:1000000
+```
+
+A `paragon` target counts as reached once the paragon is unlocked. The
+Paragons page of the account view (menu 9, then r) lists each paragon's
+unlock XP and how much is still missing.
 
 ## Monkey money goal
 
@@ -62,9 +70,38 @@ reward screen appears, the bot calls you to claim it.
 ## Limits
 
 Sessions stop at the session limit and at the daily limit, whichever comes
-first. The bot also takes short breaks between some matches and a longer one
-now and then. Limits live in the config, not in strategies, so a strategy
-file cannot switch them off.
+first. The daily limit moves by up to 20% from day to day. Limits live in the
+config, not in strategies, so a strategy file cannot switch them off.
+
+The `safety` block adds more; anything left out keeps its default:
+
+```json
+"safety": {
+  "stop_if_flagged": true,
+  "weekly_hours": 30,
+  "daily_jitter": 0.2,
+  "quiet_hours": [2, 9],
+  "rest_after": [60, 100],
+  "rest_for": [8, 20],
+  "daily_matches": 0,
+  "tempo": [0.9, 1.15],
+  "fatigue": 0.15
+}
+```
+
+| Key | Meaning |
+|-----|---------|
+| `stop_if_flagged` | Never play on an account the game marks as flagged |
+| `weekly_hours` | Hours over the last 7 days; 0 is no limit |
+| `daily_jitter` | How far the daily limit moves each day (0.2 is 20%) |
+| `quiet_hours` | `[from, to]` local hours when no match starts; `[]` is off (the default) |
+| `rest_after`, `rest_for` | Minutes of play before a rest, and the rest's length |
+| `daily_matches` | Matches per day; 0 is no limit |
+| `tempo` | Each session's speed, as a multiplier on every wait |
+| `fatigue` | How much slower waits get by two hours into a session |
+
+The Account safety page (menu 9, then s) shows the flag, today's and this
+week's play against the limits, and whether a match may start now.
 
 ## Files
 

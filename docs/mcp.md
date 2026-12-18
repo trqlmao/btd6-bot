@@ -23,7 +23,7 @@ Set `mcp_port` in the config to start the server with every menu or `run`.
 
 | Tools | What they do |
 |-------|--------------|
-| `status`, `game_state`, `tower_xp`, `prices`, `account`, `screenshot` | Read only; never send input |
+| `status`, `game_state`, `tower_xp`, `prices`, `account`, `paragons`, `paragon_degree`, `safety_status`, `screenshot` | Read only; never send input |
 | `start_session`, `pause_session`, `resume_session`, `finish_after_match`, `stop_session` | Run the farming loop |
 | `set_rotation`, `set_xp_targets`, `set_limits` | Change what is farmed |
 | `list_strategies`, `read_strategy`, `write_strategy`, `use_strategy` | Manage strategies |
@@ -33,7 +33,11 @@ Set `mcp_port` in the config to start the server with every menu or `run`.
 `prices` gives the match's price list before monkey knowledge. `account`
 gives monkey money, rank, game settings, owned and missing heroes with prices,
 medal progress, solo achievements (ready to claim and nearest, with rewards),
-insta monkeys, powers, insta goals left, and each knowledge effect.
+insta monkeys, powers, insta goals left, each knowledge effect, and the
+account flag. `paragons` gives unlock progress per tower and the game's
+degree rules; `paragon_degree` computes a paragon's power and degree;
+`safety_status` gives the flag, the safety rules and whether a match may
+start now.
 
 ## Live input is off by default
 

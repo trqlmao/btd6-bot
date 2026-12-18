@@ -32,6 +32,20 @@ and nothing is injected.
 | Monkey knowledge | The profile and the game model | Real prices, free towers |
 | Unlocked upgrades | The player profile | Never pressing an upgrade you do not own |
 | Auto start, fast-forward | Settings and the time manager | Start checks, not toggling fast-forward off |
+| Account flag | The player | Refusing to play on a flagged account |
+| Paragon prices, unlock XP, unlocked paragons | The game model and the profile | `paragon` XP targets, the Paragons page |
+| Paragon degree rules and power table | The game model | The degree calculator |
+
+## Paragon degrees
+
+A paragon's power has four parts: extra tier 5s of its type, cash spent on
+other towers of its type, pops (plus cash earned, for support towers) and
+Geraldo's totems. Each part but totems has a cap, and a table gives the
+power each of the 100 degrees needs. The game keeps the caps, the divisors
+and the table in `GameModel.paragonDegreeDataModel`, so the calculator reads
+them and follows balance patches by itself. Without the game it falls back
+to the version 57 values. Totems give 2,000 power each, which the model does
+not hold.
 
 The first read after a game launch scans memory for the classes, which takes
 under a minute. The result is cached in `%APPDATA%\btd6-bot\mem_cache.json`

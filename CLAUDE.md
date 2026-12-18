@@ -64,7 +64,13 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - **Strategies are data.** `strategy.parse` refuses anything it cannot play,
   with a reason, before a click is made. Never evaluate strategy content.
 - **Limits live in the session**, not in strategies, so a strategy file
-  cannot switch them off.
+  cannot switch them off. `safety.Guard.blocked()` is the single check
+  before every match: account flag, daily, weekly and match caps, quiet
+  hours. Add new account-safety rules there, with a default in
+  `safety.DEFAULTS`.
+- **Game rules come from the game.** Paragon caps and the degree table are
+  read from `paragonDegreeDataModel`; `paragon.DEFAULT_RULES` is only the
+  fallback. Prefer reading a number over hardcoding it.
 - **All input goes through `inputs`.** `click`, `press` and `tap` call
   `call_user` first, which blocks until BTD6 is focused. Never call
   `pyautogui` or `keyboard` directly from match code.
@@ -114,6 +120,8 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - Don't ship recorded probes. The game's look changes with updates and
   events; probes are recorded per machine and are always optional.
 - Don't add a route into multiplayer or competitive menus.
+- Don't add anything that hides from or interferes with the game's checks
+  (memory writes, patches, anticheat bypasses, spoofed input drivers).
 - Don't import Win32-only modules (`window`, `inputs`, `mem`, `screens`) in
   code that must run elsewhere. The whole package is Windows-only and CI runs
   on `windows-latest`.

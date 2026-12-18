@@ -70,6 +70,11 @@ choose **Start**. [Getting started](docs/getting-started.md) walks through it.
   forecasts to XP and monkey money goals (such as every hero you do not own),
   heroes still to buy, medal progress per map, achievements nearest to done
   with their rewards, insta monkeys and powers.
+- **Paragons.** Unlock progress per tower, XP targets of `tower:paragon`,
+  and a degree calculator that takes its rules from the game.
+- **Account safety.** Never plays on a flagged account; session, daily and
+  weekly caps, optional quiet hours, rests, and a pace that varies by
+  session.
 - **Shares your PC.** Never takes focus; it beeps and flashes when it needs
   the game, and the menu stays usable while it runs.
 - **Strategies are data.** TOML files that cannot run code, checked before a
@@ -107,6 +112,8 @@ src/btd6_bot/
   knowledge.py  monkey knowledge effects on prices
   progress.py   heroes, medals, achievements, insta monkeys, goals
   pages.py      the account pages of the menu
+  paragon.py    paragon degree rules and unlock progress
+  safety.py     account flag check, caps, quiet hours, rests, tempo
   mem.py        read-only game memory reader (IL2CPP classes by name)
   settings.py   config and run history in %APPDATA%\btd6-bot
   towers.py     tower names, key bindings, upgrade notation
