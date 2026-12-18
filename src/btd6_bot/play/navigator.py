@@ -20,6 +20,7 @@ from ..core import rand, ui
 from ..game import screens
 from ..human import inputs
 from ..rules import maps
+from .actions import read_game
 
 MENU_DELAY = 1.1  # a menu screen's change, before the next button can be clicked
 PREFIRE_CHANCE = 0.6  # share of menu waits spent already heading for the next button
@@ -98,8 +99,7 @@ class Navigator:
 
     def read(self, name, *args):
         """Return game.<name>(*args), or None if the game cannot tell (or has no such read)."""
-        reader = getattr(self.game, name, None)
-        return reader(*args) if reader else None
+        return read_game(self.game, name, *args)
 
     def look(self):
         """Return everything the menus show: {menu, selection, page, popups}, any of them None."""

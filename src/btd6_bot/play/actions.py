@@ -62,6 +62,12 @@ def parse_upgrades(text):
     return [int(count) for count in text.split("-")]
 
 
+def read_game(game, reader, *args):
+    """Return game.<reader>(*args), or None when the game (or a test fake) has no such reader."""
+    method = getattr(game, reader, None)
+    return method(*args) if method else None
+
+
 class Actions:
     """Match actions against `game`, with `safe` as the empty spot to click."""
 
@@ -80,8 +86,7 @@ class Actions:
 
     def read(self, reader, *args):
         """Call game reader `reader`, or return None if this game has no such reader."""
-        method = getattr(self.game, reader, None)
-        return method(*args) if method else None
+        return read_game(self.game, reader, *args)
 
     def settled(self, check):
         """Poll `check()` until it returns something truthy or the game had time to react; return its last value."""
