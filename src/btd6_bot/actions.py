@@ -66,6 +66,16 @@ class Actions:
 
     # -- selection ------------------------------------------------------------
 
+    def remove_obstacle(self, spot, confirm):
+        """Click an obstacle, then the button that pays to remove it. Return True if cash went down."""
+        before = self.cash()
+        inputs.click(spot, CLICK_DELAY, spread=0)
+        inputs.click(confirm, CLICK_DELAY)
+        removed = self.cash_after(before) < before
+        if not removed:
+            self.deselect()  # close whatever opened
+        return removed
+
     def deselect(self, delay=CLICK_DELAY):
         """Click empty map: deselects a tower and dismisses popups."""
         inputs.click(self.safe, delay, spread=SAFE_SPREAD)

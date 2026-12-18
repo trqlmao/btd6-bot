@@ -82,3 +82,13 @@ def test_broken_toml_and_unknown_names_are_reported():
         strategy.load("broken")
     with pytest.raises(strategy.Invalid, match="no strategy"):
         strategy.load("nope")
+
+
+def test_remove_steps_name_their_spots():
+    data = {
+        "map": "monkey_meadow",
+        "difficulty": "easy",
+        "mode": "standard",
+        "steps": [{"do": "remove", "spot": "rock", "confirm": "remove_ok", "cash": 900}],
+    }
+    assert strategy.parse("t", data).spots == ["remove_ok", "rock"]

@@ -122,3 +122,10 @@ def test_a_match_whose_round_never_moves_is_stuck(play, monkeypatch):
     monkeypatch.setattr(runner, "STALL_SECONDS", -1)
     run, _ = play(0, [])
     assert run.run() == "stuck"
+
+
+def test_remove_clicks_the_obstacle_then_confirms(play):
+    run, game = play(500, [])
+    run.spots = {**SPOTS, "rock": {"fx": 0.2, "fy": 0.2}, "ok": {"fx": 0.5, "fy": 0.6}}
+    assert run.do({"do": "remove", "spot": "rock", "confirm": "ok"}) is None
+    assert game.clicks[:2] == [run.spots["rock"], run.spots["ok"]]

@@ -121,6 +121,16 @@ class Runner:
         if step["tower"] in self.placed:
             self.actions.sell(self.placed.pop(step["tower"]))
 
+    def step_remove(self, step):
+        """Remove an obstacle once cash allows: wait for `cash`, click the obstacle, then confirm."""
+        if "cash" in step:
+            result = self.watch(lambda state: state["cash"] >= step["cash"])
+            if result:
+                return result
+        if not self.actions.remove_obstacle(self.spots[step["spot"]], self.spots[step["confirm"]]):
+            ui.warn(f"obstacle at '{step['spot']}' was not removed")
+        return None
+
     def step_shuffle(self, step):
         """Run the listed steps in a random order."""
         for inner in random.sample(step["steps"], len(step["steps"])):

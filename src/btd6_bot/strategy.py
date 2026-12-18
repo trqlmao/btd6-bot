@@ -43,6 +43,7 @@ STEPS = {
     "ability": ({"key"}, set()),
     "sell": ({"tower"}, set()),
     "shuffle": ({"steps"}, set()),
+    "remove": ({"spot", "confirm"}, {"cash"}),
 }
 
 
@@ -77,7 +78,9 @@ class Strategy:
     @property
     def spots(self):
         """Names of the single spots this strategy places towers on."""
-        return sorted({tower["spot"] for tower in self.towers.values()})
+        named = {tower["spot"] for tower in self.towers.values()}
+        named |= {step[key] for step in self.flat_steps() if step["do"] == "remove" for key in ("spot", "confirm")}
+        return sorted(named)
 
     @property
     def lists(self):
