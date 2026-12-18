@@ -1,0 +1,41 @@
+# Secrets — never commit. Commit .env.example with placeholders instead.
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+
+# Per-repo Claude Code overrides.
+.claude/*.local.md
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+out/
+target/
+.next/
+.turbo/
+.wrangler/
+coverage/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.log
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# User settings and run data live in %APPDATA%\btd6-farm, never in the repo.
+config.json
+history.jsonl
+mem_cache.json
