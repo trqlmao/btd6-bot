@@ -118,7 +118,7 @@ do = "start"
 | `place` | `tower` | Put a declared tower on its spot |
 | `upgrade` | `tower`, `to` | Raise it to a target such as `0-3-2`; only the difference is bought |
 | `buy` | `tower` | Place, then upgrade to the tower's own `upgrades` |
-| `spend` | `type`, `spots`, `upgrades` | Buy copies on a spot list until the cash runs out |
+| `spend` | `type`, `spots`, `upgrades` | Buy copies on a spot list until the cash runs out, then put what is left into any upgrade it still pays for |
 | `free` | `type`, `spots`, `chance` | Place a tower that costs nothing, on some matches |
 | `start` | | Start the round on fast-forward |
 | `wait` | `round`, `cash`, `seconds` or `until = "end"` | Wait inside the match |

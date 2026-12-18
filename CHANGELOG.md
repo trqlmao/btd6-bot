@@ -49,6 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   live tools. Live input is off unless the user switches it on.
 - The loaded match is checked against the strategy by map, difficulty and
   mode before any step runs.
+- `spend` puts leftover cash into any upgrade it still pays for, also off the
+  asked paths.
 
 ### Changed
 

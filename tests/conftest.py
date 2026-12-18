@@ -2,7 +2,7 @@
 
 import pytest
 
-from btd6_farm import actions, inputs, towers, window
+from btd6_farm import actions, control, inputs, towers, window
 
 PRICES = {"g": 400, "a": 300, "d": 350}  # druid, wizard, ninja
 UPGRADE_COST = 250
@@ -27,6 +27,7 @@ class FakeGame:
         self.placed = []  # (hotkey, point)
         self.upgrades = []  # upgrade keys that went through
         self.locked = set()  # upgrade keys that never go through
+        self.costs = {}  # upgrade key -> price, where it differs from UPGRADE_COST
         self.keys = []  # every key pressed
         self.clicks = []  # every point clicked
         self.round, self.won, self.lost, self.popup = 1, False, False, False
@@ -43,9 +44,11 @@ class FakeGame:
         self.keys.append(key)
         if key in PRICES:
             self.held = key if self.cash >= PRICES[key] else None
-        elif key in towers.UPGRADE_KEYS and key not in self.locked and self.cash >= UPGRADE_COST:
-            self.cash -= UPGRADE_COST
-            self.upgrades.append(key)
+        elif key in towers.UPGRADE_KEYS and key not in self.locked:
+            cost = self.costs.get(key, UPGRADE_COST)
+            if self.cash >= cost:
+                self.cash -= cost
+                self.upgrades.append(key)
 
     def click(self, point, delay=0.0, spread=None):
         self.clicks.append(point)
@@ -62,6 +65,8 @@ class FakeGame:
 def isolated_home(tmp_path, monkeypatch):
     """Keep settings and history out of the real user folder, and keys at their defaults."""
     monkeypatch.setenv("BTD6_FARM_HOME", str(tmp_path))
+    # A lock of the tests' own, so that a bot really running on this PC cannot block them.
+    monkeypatch.setattr(control, "driver_mutex", control.kernel32.CreateMutexW(None, False, None))
     towers.configure({})
     inputs.finish_requested = False
     inputs.delay_scale = 1.0

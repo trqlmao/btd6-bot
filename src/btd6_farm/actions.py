@@ -15,6 +15,8 @@ PLACE_SPREAD = 0.012  # tower placement scatter, as a share of window height
 SAFE_SPREAD = 0.02  # same, for the empty spot clicked to deselect
 SETTLE_SECONDS = 0.4  # how long the game may take to apply a purchase
 BATCH_SIZES = [1, 1, 1, 2, 3]  # towers placed by `spend` before upgrading them
+LEFTOVER_TOWERS = 3  # how many of the last towers `spend` offers its leftover cash to
+ANY_UPGRADE = [5, 5, 5]  # as far as the cash and the game allow, on every path
 CLICK_DELAY = 0.5
 
 
@@ -126,9 +128,15 @@ class Actions:
         Towers go down in small batches of random size, and each batch is
         then upgraded in random order. Buying stops when a placement fails
         with less cash left than the tower costs; unused spots stay queued.
+
+        What is left then goes into any upgrade it still pays for, also off
+        the asked paths: a cheap tier on another path earns the same XP per
+        cash as an expensive one. Prices are not known, so this is found by
+        trying, on the last towers only, since earlier ones are complete.
         """
         price = None
         broke = False
+        standing = []
         while queue and not broke:
             placed = []
             for _ in range(min(random.choice(BATCH_SIZES), len(queue))):
@@ -144,6 +152,9 @@ class Actions:
                     queue.pop(0)  # a spot nothing fits on
             for target in random.sample(placed, len(placed)):
                 self.upgrade_at(kind, target, parse_upgrades(upgrades))
+            standing += placed
+        for target in reversed(standing[-LEFTOVER_TOWERS:]):
+            self.upgrade_at(kind, target, ANY_UPGRADE)
 
     def place_free(self, kind, spot):
         """Put down a tower that costs nothing, such as a free glue gunner.
