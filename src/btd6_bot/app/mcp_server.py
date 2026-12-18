@@ -39,7 +39,8 @@ from .control import ControlError, driving
 
 INSTRUCTIONS = (
     "Controls a Bloons TD 6 bot on the user's own PC with real mouse and keyboard input. "
-    "Call status first. Reading tools (status, game_state, tower_xp, screenshot) send no input. Session "
+    "Call status first. Reading tools (status, game_state, game_screen, match_towers, saved_games, tower_xp, "
+    "screenshot and the account tools) send no input. Session "
     "tools run the farming loop; starting one needs live input like the live tools. "
     "Live tools (place_tower, upgrade_tower, sell_tower, click, press_key) "
     "work only if the user has switched live input on, nothing else is driving, and the BTD6 window is "
@@ -143,8 +144,11 @@ def build(controller):
 
     @tool
     def status() -> dict:
-        """Report what the bot is doing: session, match state, settings and today's bot time."""
-        return controller.status()
+        """Report what the bot is doing: session, match state, game screen, settings and today's bot time."""
+        found = controller.status()
+        if controller.game is not None:
+            found["screen"] = views.screen_name(controller.game)
+        return found
 
     @tool
     def start_session(runs: int = 0, hours: float | None = None, rotation: str = "", medals: bool = False) -> str:
@@ -332,6 +336,41 @@ def build(controller):
         if state is None:
             raise ControlError("No match is loaded.")
         return state
+
+    @tool
+    def game_screen() -> dict:
+        """Return the menu the game shows (None in a match), whether one is loading, and the map picked."""
+        return views.screen(controller.attach())
+
+    @tool
+    def saved_games() -> list:
+        """Return the saved games (map, difficulty, mode, round, won); "overwritten" marks what the bot replaces."""
+        return views.saved_games(controller.attach(), controller.cfg)
+
+    @tool
+    def account_progress() -> dict:
+        """Return veteran rank and XP, knowledge points, trophies, towers being unlocked and paragons bought."""
+        return views.account_progress(controller.attach())
+
+    @tool
+    def lifetime_stats() -> dict:
+        """Return the game's lifetime counters (games played, bloons popped, cash earned...)."""
+        return views.lifetime_stats(controller.attach())
+
+    @tool
+    def events() -> dict:
+        """Return collection event amounts and when the next daily reward is due. Read only."""
+        return views.events(controller.attach())
+
+    @tool
+    def medal_details() -> list:
+        """Return wins, best round and whether a no-save win exists, per map, difficulty and mode."""
+        return views.medal_details(controller.attach())
+
+    @tool
+    def match_towers() -> dict:
+        """Return the towers in the loaded match, the selected tower's upgrade panel and any tower being placed."""
+        return views.match_view(controller.attach())
 
     @tool
     def call_user(reason: str, wait_seconds: int = 60) -> str:

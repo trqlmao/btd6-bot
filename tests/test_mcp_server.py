@@ -196,3 +196,21 @@ def test_xp_targets_must_be_positive(served):
     _, call = served
     with pytest.raises(ToolError, match="positive"):
         call("set_xp_targets", targets={"ace": -5})
+
+
+def test_read_tools_return_views_without_input(served):
+    controller, call = served
+    controller.game.saved_games = lambda: [
+        {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Standard", "round": 3, "won": False}
+    ]
+    controller.game.menu = lambda: {"name": "MainMenuUi", "in_game": False, "transitioning": False}
+    controller.game.selection = lambda: None
+    names = {tool.name for tool in anyio.run(mcp_server.build(controller).list_tools)}
+    assert {"game_screen", "saved_games", "account_progress", "lifetime_stats", "match_towers"} <= names
+    assert call("saved_games")
+    assert call("game_screen")
+    assert call("status")
+    controller.game.towers = lambda: None
+    with pytest.raises(ToolError, match="No match"):
+        call("match_towers")
+    assert controller.game.keys == [] and controller.game.clicks == []
