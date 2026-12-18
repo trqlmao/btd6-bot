@@ -1,0 +1,113 @@
+# How it works
+
+The bot has two halves. Input goes through the real mouse and keyboard, like
+a player. Knowledge comes from reading the game's memory, without writing to
+it. Neither half trusts the other blindly: every click is checked against
+what memory says happened.
+
+## Reading the game
+
+BTD6 is a Unity game built with IL2CPP. Its classes and fields keep their
+names at runtime, so `mem.py` finds everything by name: `InGame`, then
+`bridge`, `simulation`, `cashManagers`, and so on. There are no hardcoded
+offsets and no byte patterns. A game update that moves fields around changes
+nothing; only a renamed field breaks a read, and every read has a fallback.
+
+The process is opened with read and query rights only. Nothing is written
+and nothing is injected.
+
+| Read | From | Used for |
+|------|------|----------|
+| Cash, lives, round, won, lost | The match simulation | Confirming purchases, knowing when a match ends |
+| Map, difficulty, mode | The match model | Refusing to play a wrong match |
+| Tower and upgrade prices | The match model | Planning purchases |
+| Tower XP | The player profile | Forecasts and XP targets |
+| Monkey money, rank | The player profile | Per-match gains, the account view |
+| Monkey knowledge | The profile and the game model | Real prices, free towers |
+| Unlocked upgrades | The player profile | Never pressing an upgrade you do not own |
+| Auto start, fast-forward | Settings and the time manager | Start checks, not toggling fast-forward off |
+
+The first read after a game launch scans memory for the classes, which takes
+under a minute. The result is cached in `%APPDATA%\btd6-farm\mem_cache.json`
+until the game restarts.
+
+## Buying: prices plan, cash decides
+
+When a match loads, the bot reads every tower's and upgrade's price for that
+match. The difficulty is already in those numbers. Monkey knowledge is not,
+so the bot applies it itself:
+
+- **Upgrade discounts** match by upgrade name. `MagicTricks` takes 25 off
+  Guided Magic; `CheaperDoubles` takes 50 off Double Shot.
+- **Tower discounts** apply to listed tower types. Some have a limited
+  number of uses per match: `MilitaryConscription` takes 33% off the first
+  military tower only. The bot counts those uses.
+- **Switched off.** If knowledge is switched off in the game, or a
+  knowledge item is disabled, it is left out.
+- **Not unlocked.** Upgrades the account has not unlocked are marked locked
+  before anything is pressed.
+
+The price list decides what is worth pressing. Whether a purchase happened is
+still decided by the cash dropping. The bot tries a purchase from 85% of the
+expected price, so a discount it does not know about still gets used. If
+prices cannot be read at all, the bot buys by trial.
+
+After the planned towers, leftover cash goes into any upgrade it still pays
+for, on any tower and path, dearest first. Tower XP is shared by cash spent,
+so a cheap tier on another path earns the same XP per cash.
+
+Run `btd6-farm account` to see which knowledge the bot accounts for.
+
+## Checking the match
+
+Menu clicks are made without seeing the screen, so a popup that swallows one
+click shifts every later click onto a wrong button. Once this loaded
+Impoppable on another map. So the bot trusts nothing until the match has
+loaded: it reads the map, difficulty and mode from memory and only then plays.
+On a wrong match it keeps a screenshot, asks you to leave it, and tries once
+more. A second failure ends the session.
+
+## Screen probes
+
+Memory says whether a match is loaded, won or lost. It does not say which
+menu or popup is showing. A screen probe is a few pixels you point at, which
+identify one screen:
+
+| Probe | What the bot does with it |
+|-------|---------------------------|
+| `home` | Required. Confirms the home screen before clicking Play |
+| `level_up` | Sees a level-up popup at once, instead of after a 60 second stall |
+| `overwrite` | Confirms the save-overwrite prompt only when it shows |
+| `collection` | Tells you a collection event reward is waiting, and waits for you |
+
+None ships with the bot, because the game's look changes with updates and
+events. Probes are read from the window even when another window covers it,
+but not while it is minimised.
+
+## Input
+
+All input goes through `inputs.py`, which refuses to act unless BTD6 is
+focused. When it needs the game, it calls you instead: a beep, a flashing
+taskbar button, and a line in the terminal.
+
+- **Mouse paths** are curved and timed like a hand: they speed up and slow
+  down, sometimes overshoot, and are updated about 220 times a second.
+- **Clicks** land at a random point on the button, not its centre.
+- **Tower placement** lands near the recorded spot and retries closer if the
+  cash says the spot was invalid.
+- **Timing** of every wait and key press varies.
+- **Idle behaviour** varies per match: still, wandering, or doodling shapes.
+- **Order** varies: farm spots, upgrade order, menu routes and the support
+  towers.
+
+None of this makes the bot undetectable. See [safety.md](safety.md).
+
+## The session
+
+The session runs on a worker thread, so the menu and the MCP server stay
+usable. It reads the config again before every match. A named Windows mutex
+makes sure only one thing drives the mouse at a time, across processes.
+
+Each finished match is appended to `%APPDATA%\btd6-farm\history.jsonl`: the
+result, time taken, cash spent per tower, tower XP gained, monkey money
+gained and level-ups. Forecasts and statistics come from that file.

@@ -1,0 +1,50 @@
+# MCP server
+
+An agent can watch and steer the bot through a local
+[MCP](https://modelcontextprotocol.io) server that runs inside the bot.
+
+## Starting it
+
+```powershell
+pip install -e ".[mcp]"
+btd6-farm --mcp            # menu, plus MCP on http://127.0.0.1:8765/mcp
+btd6-farm mcp              # MCP on stdin/stdout, started by the agent's client
+```
+
+For Claude Code, with the menu running:
+
+```powershell
+claude mcp add --transport http btd6 http://127.0.0.1:8765/mcp
+```
+
+Set `mcp_port` in the config to start the server with every menu or `run`.
+
+## Tools
+
+| Tools | What they do |
+|-------|--------------|
+| `status`, `game_state`, `tower_xp`, `prices`, `account`, `screenshot` | Read only; never send input |
+| `start_session`, `pause_session`, `resume_session`, `finish_after_match`, `stop_session` | Run the farming loop |
+| `set_rotation`, `set_xp_targets`, `set_limits` | Change what is farmed |
+| `list_strategies`, `read_strategy`, `write_strategy`, `use_strategy` | Manage strategies |
+| `call_user` | Beep and flash until you tab into the game |
+| `place_tower`, `upgrade_tower`, `sell_tower`, `click`, `press_key` | Act in the game directly |
+
+`prices` gives the match's price list before monkey knowledge. `account`
+gives monkey money, rank, and each knowledge effect with what it does.
+
+## Live input is off by default
+
+The last group of tools sends input to the game. An agent that clicks while
+you play by hand ruins your match, so you switch it on yourself, with
+`--live` or `"mcp_live_input": true`. Even then those tools:
+
+- only press game keys,
+- only click inside the game window,
+- only act while the game is focused,
+- never act while a session is driving, in this terminal or another.
+
+## Security
+
+The server listens on 127.0.0.1 only and has no password. Any program on this
+PC can reach it while it runs. Do not forward the port.

@@ -53,9 +53,11 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   ```
 
 - **Prices plan, cash decides.** `game.prices()` gives the match's price
-  list, without the player's discounts. `Actions` uses it to skip presses
-  that cannot go through and to find leftover upgrades, and must keep
-  working when it returns None.
+  list with upgrade names; monkey knowledge is not in it. `Actions.prices`
+  applies `knowledge.py` to it (from `game.knowledge()`) and marks upgrades
+  missing from `game.unlocked_upgrades()` as locked. `Actions` uses the
+  result to skip presses that cannot go through and to find leftover
+  upgrades, and must keep working when any of these return None.
 - **A step is a method.** `Runner.step_<name>` runs the step called `<name>`.
   A new step needs that method, an entry in `strategy.STEPS` (required and
   optional keys), and a test in `tests/test_runner.py`.
@@ -88,6 +90,9 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   field offset; add the field name to the walk.
 - **`game.state() is None` means "not in a match".** It is how the bot knows a
   match has loaded and that it is back on the home screen.
+- **All terminal output goes through `ui`.** It draws with rich and escapes
+  text, so callers pass plain strings; `ui.paint` is the only way to style.
+  Never `print` from package code outside `mem.py`'s debug commands.
 - **Tunable numbers are module constants** at the top of the module that uses
   them. User choices belong in `settings.DEFAULTS`, not constants.
 
@@ -129,3 +134,5 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 
 - [README.md](README.md), [llms.txt](llms.txt), [CHANGELOG.md](CHANGELOG.md),
   [DISCLAIMER.md](DISCLAIMER.md)
+- User guides in [docs/](docs/); [docs/how-it-works.md](docs/how-it-works.md)
+  explains memory reading, prices and knowledge in prose.

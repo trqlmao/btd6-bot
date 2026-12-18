@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Monkey knowledge is read from the profile and applied to prices: upgrade
+  and tower discounts by name, limited-use discounts counted per match, and
+  nothing when knowledge is switched off.
+- Upgrades the account has not unlocked are never pressed.
+- Monkey money earned per match is recorded, forecast at session start, and
+  shown in the summary and statistics.
+- Account view: menu 9, `btd6-farm account` and the `account` MCP tool show
+  monkey money, rank and the knowledge the bot accounts for.
+- User guides in `docs/`: getting started, strategies, configuration, how it
+  works, MCP server, safety.
+
+### Changed
+
+- The terminal UI is drawn with rich: a status panel, a menu in sections,
+  and tables for statistics, strategies and knowledge.
+- The README is an overview that links to the guides.
+
 - Match loop for Monkey Meadow on Deflation: enter from the home screen, buy
   towers, start the round, return home, repeat.
 - Read-only memory reader for cash, lives, round, win/loss and popups, with

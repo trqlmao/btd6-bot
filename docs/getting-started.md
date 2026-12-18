@@ -1,0 +1,95 @@
+# Getting started
+
+This guide takes you from nothing to a running session.
+
+## What you need
+
+- Windows 10 or 11.
+- Python 3.11 or newer.
+- Bloons TD 6 from Steam, in a **16:9 window**. Windowed or borderless both
+  work; minimised does not.
+- In the game's escape menu (inside any match), **auto start** must be on.
+  The bot checks this and refuses to start without it.
+
+## Install
+
+```powershell
+git clone https://github.com/trqlmao/btd6-farm.git
+cd btd6-farm
+pip install -e .
+btd6-farm
+```
+
+`.\farm.ps1` does the same as `btd6-farm` without installing the command.
+Add the MCP server with `pip install -e ".[mcp]"` (see [mcp.md](mcp.md)).
+
+If BTD6 runs as administrator, run the terminal as administrator as well, or
+the memory reader cannot open the game.
+
+## First use
+
+The menu opens with a status panel. Anything missing shows in yellow.
+
+1. In BTD6, start a match yourself on the strategy's map. For the bundled
+   strategy that is Monkey Meadow.
+2. In the menu, choose **5 Positions** and follow the prompts. Hover a spot
+   in the game and press **F8** to record it. Press **F9** to end a list of
+   spots.
+   - Record the support tower spots exactly where you want them.
+   - Farm spots are used in random order. Leave room between them so any
+     tower size fits; 6 to 10 is enough.
+   - The safe spot is empty map the bot clicks to deselect. Pick an area with
+     room around it.
+3. Leave the match and go to the BTD6 home screen.
+4. Choose **6 Screen probes**, then `home`. Point at the Play button and one
+   other fixed button. A session does not start without this probe.
+5. Choose **2 Towers to farm** and **3 XP targets** if the defaults do not
+   suit you.
+6. Choose **1 Start**.
+
+The first start after each game launch scans the game's memory, which takes
+under a minute. After that it is instant until the game restarts.
+
+## While it runs
+
+The bot beeps and flashes the BTD6 taskbar button when it needs the game
+window: at the start of a match and when a match ends. Tab in; it does the
+rest and tabs back out once the round is running. It never takes focus by
+itself and never moves the mouse while you are in another window.
+
+| Key | Effect |
+|-----|--------|
+| F10, or the mouse in the top-left screen corner | Stop now |
+| F9 | Stop when this match is over; no saved game is left behind |
+| F8 | Pause and resume |
+
+The menu stays usable while a session runs. You can pause, finish after the
+match, stop, and change the towers, XP targets and limits. Changes apply from
+the next match. Recording positions and probes is hidden while running,
+because F8 and F9 would pause or end the session.
+
+At session start the bot prints each tower's XP, what a match has been
+yielding, how many matches remain to the target, and your monkey money.
+
+## Commands without the menu
+
+```powershell
+btd6-farm run --hours 1
+btd6-farm run --runs 10 --towers "druid:2-0-5 ace:2-0-5"
+btd6-farm calibrate      # record positions
+btd6-farm screens        # record screen probes
+btd6-farm stats          # what the bot has done
+btd6-farm account        # monkey money, rank, monkey knowledge
+btd6-farm config         # settings and where they are stored
+```
+
+## When something goes wrong
+
+| What you see | What to do |
+|--------------|------------|
+| `Cannot read the game` | Start BTD6 first. If it runs as administrator, run the terminal as administrator too. |
+| `Auto start is off` | Turn it on in a match's escape menu. |
+| `Record positions first` | Do step 2 of First use. |
+| `wrong match` and a screenshot path | A menu click was swallowed. Go back to the home screen when the bot asks. A second failure ends the session. |
+| The bot asks you to tab in on a screen it does not know | Look at the screenshot in `%APPDATA%\btd6-farm\screenshots`, get the game back to the home screen, and tab in. |
+| Towers land in the wrong place | Record positions again. The window must stay 16:9; its size may change. |

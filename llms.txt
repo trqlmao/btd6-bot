@@ -8,7 +8,13 @@ The repository is private for now, so these links need access to resolve.
 
 ## Docs
 
-- [README](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/README.md): Overview, install, quickstart, configuration.
+- [README](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/README.md): Overview, features, quickstart, links to the guides.
+- [Getting started](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/getting-started.md): Install, first use, keys, commands, troubleshooting.
+- [Strategies](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/strategies.md): The bundled strategy, writing one, every step.
+- [Configuration](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/configuration.md): Every setting, towers and keys, XP targets, limits, user files.
+- [How it works](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/how-it-works.md): Memory reading, prices and monkey knowledge, match checks, probes, input.
+- [MCP server](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/mcp.md): Starting it, tools, live input, security.
+- [Safety](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/docs/safety.md): Terms of service and what the bot does to keep risk down.
 - [CLAUDE.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CLAUDE.md): AI guide — mental model, patterns, pitfalls.
 - [CONTRIBUTING.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/CONTRIBUTING.md): PR workflow, commit policy.
 - [DISCLAIMER.md](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/DISCLAIMER.md): Unofficial status and account risk.
@@ -17,7 +23,7 @@ The repository is private for now, so these links need access to resolve.
 
 ## Core source
 
-- [cli.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/cli.py): Entry point; interactive menu and the run, calibrate, screens, strategies, stats and config commands.
+- [cli.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/cli.py): Entry point; interactive menu and the run, calibrate, screens, strategies, stats, account and config commands.
 - [control.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/control.py): Controller: session on a worker thread, status, live settings, the one-driver lock.
 - [mcp_server.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mcp_server.py): Local MCP server; reading, session and opt-in live tools.
 - [session.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/session.py): Rotation, XP targets, session and daily limits, breaks, the match loop and its summary.
@@ -29,12 +35,13 @@ The repository is private for now, so these links need access to resolve.
 - [maps.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/maps.py): Menu button positions, modes per difficulty, and the randomised route to a map.
 - [screens.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/screens.py): Screen probes: PrintWindow capture and pixel matching; True, False or unknown.
 - [inputs.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/inputs.py): Mouse and keyboard motion, focus guard, tab-in alert, pause and stop keys, idle cursor behaviour.
-- [mem.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mem.py): Read-only process memory reader; IL2CPP classes and fields by name; match state, tower XP, settings.
+- [mem.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/mem.py): Read-only process memory reader; IL2CPP classes and fields by name; match state, prices, tower XP, monkey money, knowledge, unlocks, settings.
+- [knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/knowledge.py): Pure functions applying monkey knowledge to tower and upgrade prices.
 - [window.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/window.py): Game window rect, focus, point conversion and scatter.
 - [settings.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/settings.py): Config defaults, load/save/migrate, positions per map, run history and totals.
 - [towers.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/towers.py): Tower names, key bindings with user overrides, upgrade notation, plan parsing.
 - [calibrate.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/calibrate.py): Recording map positions and screen probes with F8/F9.
-- [ui.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/ui.py): Coloured output and prompts.
+- [ui.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/src/btd6_farm/ui.py): Terminal output on rich: log lines, panels, tables, grouped menus, prompts.
 
 ## Tests
 
@@ -42,6 +49,7 @@ The repository is private for now, so these links need access to resolve.
 - [test_runner.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_runner.py): Strategy steps against the fake game; the pattern for testing a new step.
 - [test_strategy.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_strategy.py): Strategy validation, including every bundled strategy.
 - [test_navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_navigator.py): Menu navigation with fake matches and fake screens.
+- [test_knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_knowledge.py): Knowledge discounts, limited charges and descriptions.
 - [test_session.py](https://raw.githubusercontent.com/trqlmao/btd6-farm/main/tests/test_session.py): Rotation, XP targets, limits, and one whole recorded match.
 
 ## Optional
