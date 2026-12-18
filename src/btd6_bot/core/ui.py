@@ -12,7 +12,9 @@ import time
 from rich.box import ROUNDED, SIMPLE_HEAD
 from rich.console import Console, Group
 from rich.markup import escape
+from rich.padding import Padding
 from rich.panel import Panel
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 from rich.theme import Theme
@@ -144,9 +146,11 @@ def chip(text, style="key"):
 def heading(text):
     """Print a section heading: an accent bar, the title, and a faint rule."""
     console.print()
-    console.rule(Text.assemble(("▍", "accent"), (str(text), "title")), align="left", style="faint")
+    title = Text.assemble(("▍", "accent"), (str(text), "title"))
+    console.print(Rule(title, align="left", style="faint"), width=layout_width())
 
 
+INDENT = 2  # what rows, tables and notes sit in from a heading
 LABEL_WIDTH = 13  # label column of panels and rows, so values start at one place
 
 
@@ -163,7 +167,7 @@ def _grid(pairs):
 def rows(pairs):
     """Print aligned label/value lines."""
     if pairs:
-        console.print(_grid(pairs))
+        console.print(Padding(_grid(pairs), (0, 0, 0, INDENT)), width=layout_width())
 
 
 def panel(title, pairs, subtitle=None, badge=None):
@@ -187,13 +191,13 @@ def panel(title, pairs, subtitle=None, badge=None):
 def table(columns, body, title=None):
     """Print a table. `columns` are headers; a header ending in '>' is right-aligned."""
     shown = Table(title=title, title_style="accent", title_justify="left", box=SIMPLE_HEAD, header_style="label",
-                  border_style=BORDER, row_styles=["", "on #141821"], pad_edge=True)  # fmt: skip
+                  border_style=BORDER, show_edge=False, pad_edge=False, padding=(0, 2, 0, 0))  # fmt: skip
     for header in columns:
         right = header.endswith(">")
         shown.add_column(header.rstrip(">"), justify="right" if right else "left")
     for line in body:
         shown.add_row(*(str(cell) for cell in line))
-    console.print(shown)
+    console.print(Padding(shown, (0, 0, 1, INDENT)), width=layout_width())  # a blank line before any note
 
 
 # -- prompts ----------------------------------------------------------------------

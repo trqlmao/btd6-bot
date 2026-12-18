@@ -11,6 +11,7 @@ from ..rules import knowledge, paragon, progress, records, rounds, towers
 from . import views
 from .control import ControlError
 
+PARAGON_BAR = 12  # width of the unlock progress bar
 INSTA_TIERS_SHOWN = 6  # tier sets listed per tower, best first
 INCOME_ROWS = 30  # longer round tables show their first and last third of this
 DEFAULT_MEDIUM_PRICE = 500_000  # suggested when a paragon's price cannot be read
@@ -203,17 +204,19 @@ def knowledge_page(game):
 
 
 PAGES = [
+    "Profile",
     ("h", "Heroes"),
     ("m", "Medals"),
     ("a", "Achievements"),
     ("i", "Insta monkeys"),
     ("p", "Powers"),
     ("k", "Monkey knowledge"),
-    ("r", "Paragons"),
-    ("c", "Paragon degree calculator"),
+    ("s", "Account safety"),
+    "Tools",
+    ("r", "Paragons", "unlock progress"),
+    ("c", "Paragon degree"),
     ("n", "Round income"),
     ("l", "Hero levels"),
-    ("s", "Account safety"),
     ("b", "Back"),
 ]
 
@@ -270,7 +273,7 @@ def paragons_page(game):
         elif not row["missing"]:
             state = ui.paint("ready to unlock", "accent")
         else:
-            state = ui.paint(f"{row['missing']:,} XP to go", "dim")
+            state = ui.bar(row["have"], row["xp"], PARAGON_BAR) + ui.paint(f"  {row['missing']:,} to go", "dim")
         body.append([shown_tower(row["tower"]), f"{row['xp']:,}", f"{row['have']:,}", f"${row['cost']:,}", state])
     ui.table(["Tower", "Unlock XP>", "Tower XP>", "Medium price>", "Status"], body)
     ui.say(ui.paint("Unlock in the game: the tower's upgrade screen, once all three tier 5s are unlocked.", "dim"))
