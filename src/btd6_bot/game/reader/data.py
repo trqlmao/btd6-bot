@@ -230,13 +230,18 @@ class DataReader:
         return self._price_table(model).get(tower_id) if model else None
 
     def _price_table(self, model):
-        """Read every tower's prices from a match model, once per model.
+        """Read every tower's prices from a match model, once per match.
+
+        Kept by model address and the match's map, difficulty and mode: a
+        new match's model can land where the last one was.
 
         A tower lists the towers it can become (`MonkeyAce` -> `MonkeyAce-100`
         by `Rapid Fire`), and each upgrade carries its cost, so a path's
         prices come from walking that chain.
         """
-        if model == self._priced_model:
+        info = self.match_info() or {}
+        key = (model, info.get("map"), info.get("difficulty"), info.get("mode"))
+        if key == self._price_key:
             return self._prices
         process = self.process
         by_name, upgrades = self._towers_and_upgrades(model)
@@ -262,5 +267,5 @@ class DataReader:
             if any(paths[path][0] is not None for path in range(3)):
                 cost = process.unpack(process.field(address, "cost"), "<f")
                 table[base] = {"tower": round(cost), "paths": paths, "names": names}
-        self._priced_model, self._prices = model, table
+        self._price_key, self._prices = key, table
         return table

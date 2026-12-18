@@ -36,6 +36,20 @@ def test_updates_keep_what_is_already_stored():
     assert stored["maps"] == [1] and stored["round_sets"] == {"Default": []}
 
 
+def test_prices_are_read_again_for_a_new_match_at_the_same_address(monkeypatch):
+    game = bare_game()
+    reads = []
+    info = {"map": "Tutorial", "difficulty": "Easy", "mode": "Standard"}
+    monkeypatch.setattr(game, "match_info", lambda: dict(info))
+    monkeypatch.setattr(game, "_towers_and_upgrades", lambda model: reads.append(model) or ({}, {}))
+    game._price_table(0x1000)
+    game._price_table(0x1000)
+    assert len(reads) == 1
+    info["difficulty"] = "Hard"
+    game._price_table(0x1000)
+    assert len(reads) == 2
+
+
 class Classes:
     """A process stand-in for _find_classes: classes it knows, and how often it indexed."""
 

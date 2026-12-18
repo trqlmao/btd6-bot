@@ -37,7 +37,7 @@ class GameBase:
         self.instance_address = self._static("InGame", "instance")
         self.offsets = None  # field offsets of the match walk, resolved on first use
         self._knowledge = None
-        self._priced_model = None
+        self._price_key = None
         self._prices = None
 
     # -- game_data.json -------------------------------------------------------
