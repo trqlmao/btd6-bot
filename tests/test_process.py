@@ -94,6 +94,13 @@ def test_items_of_a_list_without_an_array_is_empty():
     assert memory.items(0) == []
 
 
+def test_tuple_items_reads_string_object_pairs():
+    memory = Memory()
+    first, second = memory.managed_string("MainMenuUi"), memory.managed_string("DifficultySelectUI")
+    lst = make_list(memory, struct.pack("<4Q", first, 0, second, 0x1234), 2, 2)
+    assert memory.tuple_items(lst) == [("MainMenuUi", 0), ("DifficultySelectUI", 0x1234)]
+
+
 def dictionary(memory, entries, count):
     """Store a Dictionary whose entries are (next, key, value) tuples."""
     klass = memory.klass("Dictionary`2", "System.Collections.Generic", {"_entries": 0x10, "_count": 0x18})

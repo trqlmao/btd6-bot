@@ -78,6 +78,7 @@ ARRAY_LENGTH = 0x18  # managed array: header, length, then the items
 ARRAY_ITEMS = 0x20
 DICT_ENTRY = 24  # Dictionary<K, V> entry: int hash, int next, key, value
 DICT_REMOVED = -1  # entry.next below this marks a removed entry (free list)
+TUPLE_ENTRY = 16  # ValueTuple<string, object>: two pointers
 SET_SLOT = 16  # HashSet<T> slot: hash, next, value
 SET_VALUE = 8
 MAX_ITEMS = 20000  # a larger count means the read went astray
@@ -645,6 +646,18 @@ class Process:
         if not count:
             return []
         return list(struct.unpack(f"<{count}Q", self.read(items + ARRAY_ITEMS, count * 8)))
+
+    def tuple_items(self, obj):
+        """Return [(string or None, object pointer)] of a managed List<ValueTuple<string, object>>.
+
+        Each entry is inline: a string pointer, then an object pointer.
+        """
+        items, count = self.backing(obj, "_items", "_size")
+        raw = self.read(items + ARRAY_ITEMS, count * TUPLE_ENTRY) if count else None
+        if not raw:
+            return []
+        pairs = (struct.unpack_from("<QQ", raw, index * TUPLE_ENTRY) for index in range(count))
+        return [(self.string(text), value) for text, value in pairs]
 
     def hashset(self, obj):
         """Return the strings in a managed HashSet<string>; raises ValueError for a null set."""
