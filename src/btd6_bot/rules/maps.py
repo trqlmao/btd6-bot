@@ -7,6 +7,7 @@ not know are added to the config with those three values.
 """
 
 import random
+from collections import deque
 
 # Click scatter per button size, as a share of window height.
 SMALL = 0.018
@@ -23,6 +24,7 @@ def at(x, y, spread):
     return {"fx": x / 2560, "fy": y / 1440, "spread": spread}
 
 
+# Measured on a 2560x1440 window unless a comment says otherwise.
 PLAY = at(1280, 1260, MEDIUM)
 TABS = {
     "beginner": at(780, 1325, SMALL),
@@ -30,18 +32,26 @@ TABS = {
     "advanced": at(1460, 1325, SMALL),
     "expert": at(1790, 1325, SMALL),
 }
-TILES = [at(x, y, LARGE) for y in (300, 720) for x in (490, 1055, 1620)]  # slots 0-5 of a page
+# Map select page arrows. They move one page and cross into the next or
+# previous tab at either end of one.
+LEFT_ARROW = at(360, 560, MEDIUM)
+RIGHT_ARROW = at(2195, 560, MEDIUM)
+ARROWS = {"left": LEFT_ARROW, "right": RIGHT_ARROW}
+TILES = [at(x, y, LARGE) for y in (350, 760) for x in (714, 1280, 1845)]  # slots 0-5 of a page
 DIFFICULTIES = {"easy": at(840, 550, LARGE), "medium": at(1280, 550, LARGE), "hard": at(1720, 550, LARGE)}
+# Measured on the hard layout (and Deflation on easy). The easy and medium
+# bottom rows are assumed to share the hard positions: not measured.
 MODE_SLOTS = {
     "standard": at(850, 780, MEDIUM),
     "top_left": at(1280, 600, MEDIUM),
-    "top_middle": at(1700, 600, MEDIUM),
-    "top_right": at(2120, 600, MEDIUM),
-    "bottom_left": at(1280, 1000, MEDIUM),
-    "bottom_middle": at(1700, 1000, MEDIUM),
-    "bottom_right": at(2120, 1000, MEDIUM),
+    "top_middle": at(1710, 600, MEDIUM),
+    "top_right": at(2140, 600, MEDIUM),
+    "bottom_left": at(1280, 980, MEDIUM),
+    "bottom_middle": at(1710, 980, MEDIUM),
+    "bottom_right": at(2140, 980, MEDIUM),
 }
-# Which slot each mode sits in, per difficulty.
+# Which slot each mode sits in, per difficulty. Easy Sandbox in bottom_left
+# is not measured (the hard Sandbox button sits apart, at 416,580).
 MODES = {
     "easy": {"standard": "standard", "primary_only": "top_left", "deflation": "top_middle", "sandbox": "bottom_left"},
     "medium": {
@@ -92,6 +102,25 @@ def plain(name):
 MAP_IDS = {"monkey_meadow": ["MonkeyMeadow", "Tutorial"]}
 
 
+def map_ids(name, game_name=None):
+    """Return the plain() forms of every game id that names the bot's map `name`."""
+    return {plain(each) for each in [name, game_name or "", *MAP_IDS.get(name, [])] if each}
+
+
+def is_map(name, game_id, game_name=None):
+    """Return whether the game's map id `game_id` is the bot's map `name`."""
+    return game_id is not None and plain(game_id) in map_ids(name, game_name)
+
+
+def is_named(wanted, game_id):
+    """Return whether a difficulty or mode the bot names matches the game's id for it.
+
+    Modes are compared through MEDAL_IDS, the game's names for all of them
+    ("chimps" is "Clicks"); difficulties match by letters ("easy", "Easy").
+    """
+    return game_id is not None and plain(MEDAL_IDS.get(wanted, wanted)) == plain(game_id)
+
+
 def mismatch(wanted, loaded, game_name=None):
     """Return what differs between the match asked for and the one loaded, or None.
 
@@ -99,9 +128,8 @@ def mismatch(wanted, loaded, game_name=None):
     own names, such as Easy and Deflation. `game_name` is the game's name
     for the wanted map where the user has set one.
     """
-    accepted = {plain(name) for name in [wanted["map"], game_name or "", *MAP_IDS.get(wanted["map"], [])]}
     wrong = []
-    if plain(loaded["map"]) not in accepted:
+    if not is_map(wanted["map"], loaded["map"], game_name):
         wrong.append(f"map is {loaded['map']}, not {wanted['map']}")
     if plain(wanted["difficulty"]) != plain(loaded["difficulty"]):
         wrong.append(f"difficulty is {loaded['difficulty']}, not {wanted['difficulty']}")
@@ -111,16 +139,27 @@ def mismatch(wanted, loaded, game_name=None):
     return ", ".join(wrong) or None
 
 
+# OK on the first-time panel a match opens with (Deflation, also Free Play).
+FIRST_TIME_OK = at(1280, 1010, SMALL)
 # Modes that open with a notice to confirm once the match has loaded.
-MODE_NOTICES = {"deflation": at(1260, 1010, SMALL), "apopalypse": at(1280, 1000, SMALL)}
-OVERWRITE_OK = at(1520, 980, SMALL)  # "overwrite save?" prompt after picking the mode
-VICTORY_NEXT = at(1270, 1210, SMALL)
-VICTORY_HOME = at(930, 1130, SMALL)
-DEFEAT_HOME = at(755, 1100, SMALL)
+# Apopalypse's position is not measured.
+MODE_NOTICES = {"deflation": FIRST_TIME_OK, "apopalypse": at(1280, 1000, SMALL)}
+# "Overwrite save?" prompt after picking the mode on a map that has a save.
+OVERWRITE_OK = at(1512, 972, SMALL)
+OVERWRITE_CANCEL = at(1040, 972, SMALL)
+PAUSE_HOME = at(1128, 1110, SMALL)
+VICTORY_NEXT = at(1280, 1204, SMALL)  # the stats card comes first; Next shows the buttons
+VICTORY_HOME = at(956, 1120, SMALL)
+DEFEAT_HOME = at(980, 1070, SMALL)  # measured on Deflation, which has no Continue button
+# Home on a defeat screen that offers Continue: not measured, kept from
+# before the Deflation measurement.
+DEFEAT_HOME_CONTINUE = at(755, 1100, SMALL)
 
 # Menu location of the maps the bot knows without being told.
 KNOWN = {"monkey_meadow": {"category": "beginner", "page": 0, "slot": 0}}
 CATEGORIES = ["beginner", "intermediate", "advanced", "expert"]  # the game's map difficulty, by index
+# The game's ids for the difficulties, as selection() and saves give them.
+DIFFICULTY_IDS = {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
 # Bot names for game map ids that do not read well as snake case.
 GAME_KEYS = {"Tutorial": "monkey_meadow"}
 
@@ -150,6 +189,75 @@ def from_game(map_list):
         found[key_for(game_id)] = {"category": name, "page": index // len(TILES), "slot": index % len(TILES),
                                    "game_name": game_id}  # fmt: skip
     return found
+
+
+def page_counts(map_list):
+    """Return {tab index: number of pages} from the game's map list, six maps a page."""
+    counts = [0] * len(CATEGORIES)
+    for _game_id, category, _water in map_list:
+        if 0 <= category < len(CATEGORIES):
+            counts[category] += 1
+    return {tab: -(-count // len(TILES)) for tab, count in enumerate(counts) if count}
+
+
+def page_after(button, tab, page, pages):
+    """Return (tab, page) of the map select screen after a click, or None if unknown.
+
+    ("tab", i) opens tab i at its first page, or flips the open tab to its
+    next page, wrapping. ("arrow", "left"/"right") moves one page and
+    crosses tabs at either end. `pages` is {tab: page count}; a tab not in
+    it has an unknown count, so moves that wrap on it are unknown.
+    """
+    kind, value = button
+    if kind == "tab":
+        if value != tab:
+            return value, 0
+        if tab in pages:
+            return tab, (page + 1) % pages[tab]
+        return tab, page + 1  # no wrap known: the target page is never past the end
+    tabs = sorted(pages)
+    if tab not in pages or len(tabs) != len(CATEGORIES):
+        return None
+    step = 1 if value == "right" else -1
+    page += step
+    if 0 <= page < pages[tab]:
+        return tab, page
+    tab = tabs[(tabs.index(tab) + step) % len(tabs)]
+    return tab, 0 if step > 0 else pages[tab] - 1
+
+
+def page_route(start, target, pages):
+    """Return the fewest clicks from map page `start` to `target`, both (tab, page).
+
+    Each click is (("tab", i) or ("arrow", side), (tab, page) it leads to).
+    A breadth-first search over pages, with tabs only when the page counts
+    are unknown (`pages` empty).
+    """
+    moves = [("tab", tab) for tab in range(len(CATEGORIES))] + [("arrow", "left"), ("arrow", "right")]
+    limit = max(pages.values(), default=target[1] + 1) + target[1] + len(CATEGORIES)
+    came = {start: None}
+    queue = deque([start])
+    while queue:
+        here = queue.popleft()
+        if here == target:
+            route = []
+            while came[here]:
+                here, move, there = came[here]
+                route.append((move, there))
+            return route[::-1]
+        for move in moves:
+            there = page_after(move, *here, pages)
+            if there is None or there in came or there[1] > limit:
+                continue
+            came[there] = (here, move, there)
+            queue.append(there)
+    return None
+
+
+def page_button(move):
+    """Return the button for a page move from page_route."""
+    kind, value = move
+    return TABS[CATEGORIES[value]] if kind == "tab" else ARROWS[value]
 
 
 def location_problem(location):

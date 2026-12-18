@@ -114,3 +114,50 @@ def test_map_locations_come_from_the_games_list():
     assert found["map5"]["page"] == 1 and found["map5"]["slot"] == 0
     assert found["logs"]["category"] == "expert"
     assert maps.key_for("EndOfTheRoad") == "end_of_the_road"
+
+
+PAGES = {0: 5, 1: 5, 2: 4, 3: 3}
+
+
+def test_measured_tile_centres():
+    assert (maps.TILES[0]["fx"] * 2560, maps.TILES[0]["fy"] * 1440) == pytest.approx((714, 350))
+    assert (maps.TILES[5]["fx"] * 2560, maps.TILES[5]["fy"] * 1440) == pytest.approx((1845, 760))
+    assert maps.end_buttons("defeat") == [maps.DEFEAT_HOME]
+
+
+def test_the_open_tab_flips_its_page_and_wraps():
+    assert maps.page_after(("tab", 0), 0, 4, PAGES) == (0, 0)
+    assert maps.page_after(("tab", 1), 0, 4, PAGES) == (1, 0)
+
+
+def test_arrows_cross_tabs_both_ways():
+    assert maps.page_after(("arrow", "left"), 0, 0, PAGES) == (3, 2)
+    assert maps.page_after(("arrow", "right"), 3, 2, PAGES) == (0, 0)
+    assert maps.page_after(("arrow", "left"), 0, 0, {}) is None
+
+
+@pytest.mark.parametrize(
+    ("start", "target", "clicks"),
+    [((0, 0), (0, 0), 0), ((0, 0), (3, 2), 1), ((0, 3), (0, 1), 2), ((1, 2), (0, 2), 3), ((0, 4), (0, 0), 1)],
+)
+def test_page_route_takes_the_fewest_clicks(start, target, clicks):
+    route = maps.page_route(start, target, PAGES)
+    assert len(route) == clicks
+    here = start
+    for move, there in route:
+        assert maps.page_after(move, *here, PAGES) == there
+        here = there
+    assert here == target
+
+
+def test_page_route_without_counts_uses_tabs_only():
+    route = maps.page_route((0, 3), (0, 1), {})
+    assert all(move[0] == "tab" for move, _ in route)
+    assert route[-1][1] == (0, 1)
+
+
+def test_game_names_match_bot_names():
+    assert maps.is_map("monkey_meadow", "Tutorial")
+    assert not maps.is_map("monkey_meadow", None)
+    assert maps.is_named("chimps", "Clicks") and maps.is_named("easy", "Easy")
+    assert maps.page_counts([["A", 0, False]] * 7 + [["B", 3, False]]) == {0: 2, 3: 1}
