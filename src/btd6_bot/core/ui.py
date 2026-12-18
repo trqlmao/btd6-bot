@@ -7,10 +7,15 @@ tables for numbers. Text passed in is never read as rich markup; only
 """
 
 import os
+import sys
 import threading
 import time
 from collections import deque
 
+from prompt_toolkit import PromptSession
+from prompt_toolkit.formatted_text import FormattedText
+from prompt_toolkit.patch_stdout import patch_stdout
+from prompt_toolkit.styles import Style
 from rich.box import ROUNDED, SIMPLE_HEAD
 from rich.console import Console, Group
 from rich.markup import escape
@@ -228,26 +233,69 @@ def clear():
     console.clear()
 
 
-def back():
-    """Wait for Enter, so a page stays readable until the user is done with it."""
+# The input line, drawn by prompt_toolkit so it stays pinned to the bottom of
+# the terminal while the session thread logs above it.
+PROMPT_STYLE = Style.from_dict({
+    "caret": f"bold {ACCENT}",
+    "label": "bold #e6eaf0",
+    "hint": "#7c8594",
+    "placeholder": "#5b6472 italic",
+    "bottom-toolbar": "noreverse #7c8594 bg:#141821",
+})  # fmt: skip
+_session = None
+
+
+def _interactive():
+    """Return whether input comes from a person at a terminal (not a test or a pipe)."""
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def read_line(label, hint="", placeholder=""):
+    """Read one line with a pinned, styled prompt; plain console input when not interactive.
+
+    While it waits, anything printed (the session's log) appears above the
+    prompt instead of breaking it. Ctrl+D or Ctrl+C ends the program.
+    """
+    global _session
+    if not _interactive():
+        text = f"  [ask]{PROMPT}[/] {escape(label)}" + (f" [dim]({escape(hint)})[/]" if hint else "") + " "
+        try:
+            return console.input(text)
+        except EOFError:
+            raise SystemExit from None
+    if _session is None:
+        _session = PromptSession(style=PROMPT_STYLE)
+    message = FormattedText([("class:caret", f"  {PROMPT} "), ("class:label", label)]
+                            + ([("class:hint", f" ({hint})")] if hint else []) + [("", "  ")])  # fmt: skip
     try:
-        console.input(f"\n  [dim]enter to go back[/] [accent]{PROMPT}[/] ")
-    except EOFError:
+        with patch_stdout(raw=True):
+            return _session.prompt(
+                message,
+                placeholder=FormattedText([("class:placeholder", placeholder)]) if placeholder else None,
+                bottom_toolbar=FormattedText([("class:bottom-toolbar", f"  {TOOLBAR}")]),
+            )
+    except (EOFError, KeyboardInterrupt):
         raise SystemExit from None
 
 
-def ask(prompt, default=None, check=None):
+TOOLBAR = "type an answer, then Enter"
+
+
+def back():
+    """Wait for Enter, so a page stays readable until the user is done with it."""
+    console.print()
+    read_line("Enter to go back")
+
+
+def ask(prompt, default=None, check=None, placeholder=""):
     """Ask for a line of text.
 
     `check` takes the answer and returns an error message, or None if it is
     acceptable. An empty answer takes `default` when one is given.
     """
-    hint = f" [dim]({escape(str(default))})[/]" if default not in (None, "") else ""
+    hint = str(default) if default not in (None, "") else ""
     while True:
-        try:
-            answer = console.input(f"  [ask]{PROMPT}[/] {escape(prompt)}{hint} ").strip()
-        except EOFError:
-            raise SystemExit from None
+        answer = read_line(prompt, hint, placeholder).strip()
         if not answer and default is not None:
             answer = str(default)
         problem = check(answer) if check else None
@@ -365,4 +413,5 @@ def choose(options, before_prompt=None):
     if before_prompt:
         before_prompt()
     console.print()
-    return ask("Choice", check=lambda answer: None if answer in keys else f"one of: {' '.join(keys)}")
+    return ask("Choice", check=lambda answer: None if answer in keys else f"one of: {' '.join(keys)}",
+               placeholder="a key from the menu")  # fmt: skip
