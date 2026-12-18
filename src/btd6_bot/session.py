@@ -17,6 +17,7 @@ from .actions import Actions
 from .navigator import Navigator
 from .runner import Runner
 
+DEFEATS_IN_A_ROW = 2  # the strategy is not winning: stop rather than keep losing
 SHORT_BREAK = (0.15, 5, 40)  # chance per match, shortest, longest (seconds)
 LONG_BREAK = (0.04, 60, 240)
 
@@ -203,7 +204,7 @@ class Session:
         actions = Actions(self.game, place["spots"]["safe"])
         runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, self.cfg.get("probes"))
         result = runner.run()
-        if result != "timeout":
+        if result not in ("timeout", "stuck"):
             self.phase = "returning home"
             self.navigator.go_home(result)
         xp_after = self.tower_xp(farmed["tower"]) if farmed else None
@@ -289,6 +290,7 @@ class Session:
         if self.money_forecast():
             ui.detail(self.money_forecast())
         started = time.perf_counter()
+        defeats = 0
         try:
             while True:
                 reason = self.limit_reached(started, runs, hours)
@@ -309,9 +311,15 @@ class Session:
                 ui.info(f"match {self.count}: {what}")
                 result = self.run_once(farmed)
                 (ui.ok if result == "victory" else ui.warn)(f"match {self.count}: {result}")
-                if result == "timeout":
-                    path = inputs.snapshot(settings.home() / "screenshots", "timeout")
-                    ui.error(f"Match never ended. Stopping so the bot does not click blind. Screenshot: {path}")
+                if result in ("timeout", "stuck"):
+                    path = inputs.snapshot(settings.home() / "screenshots", result)
+                    what = "never ended" if result == "timeout" else "stopped moving"
+                    ui.error(f"Match {what}. Stopping so the bot does not click blind. Screenshot: {path}")
+                    return
+                defeats = defeats + 1 if result == "defeat" else 0
+                if defeats >= DEFEATS_IN_A_ROW:
+                    path = inputs.snapshot(settings.home() / "screenshots", "defeats")
+                    ui.error(f"{defeats} defeats in a row: the strategy is not winning. Stopping. Screenshot: {path}")
                     return
         finally:
             self.phase = "idle"

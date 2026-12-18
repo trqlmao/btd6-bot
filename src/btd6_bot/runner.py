@@ -12,6 +12,7 @@ from .strategy import FARM
 AUTO_TAB_OUT = True  # alt+tab back to the previous window once the round runs
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
 STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
+STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
 POLL_DELAY = 2.0
 
 
@@ -37,6 +38,7 @@ class Runner:
         self.level_ups = 0
         self.started = time.perf_counter()
         self.last_round, self.last_change = None, self.started
+        self.stalls = 0  # stalls in a row, for the stuck watchdog
 
     # -- steps ----------------------------------------------------------------
 
@@ -161,7 +163,12 @@ class Runner:
                     return None
                 if state["round"] != self.last_round:
                     self.last_round, self.last_change = state["round"], time.perf_counter()
+                    self.stalls = 0
                 reason = self.popup_showing(state)
+                if reason == "round is not advancing":
+                    self.stalls += 1
+                    if self.stalls >= STALL_LIMIT:
+                        return "stuck"
                 if reason:
                     inputs.call_user(f"{reason}: the match is paused")
                     self.actions.deselect(0.3)

@@ -263,3 +263,12 @@ def test_a_needed_key_that_is_unbound_stops_the_session():
     assert "ace" in run.key_problem()
     with pytest.raises(RuntimeError, match="Bind them"):
         run.farm(runs=1)
+
+
+def test_defeats_in_a_row_stop_the_session(monkeypatch):
+    run = session.Session(config(), XpGame({}))
+    monkeypatch.setattr(run, "run_once", lambda farmed: "defeat")
+    monkeypatch.setattr(run, "take_break", lambda: None)
+    monkeypatch.setattr(session.inputs, "snapshot", lambda folder, name: None)
+    run.farm(runs=5)
+    assert run.count == session.DEFEATS_IN_A_ROW

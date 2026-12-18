@@ -116,3 +116,9 @@ def test_fast_forward_is_only_pressed_when_it_is_off(play, fast, presses):
     game.fast_forward = lambda: fast
     run.do(run.strategy.steps[0])
     assert game.keys.count("space") == presses
+
+
+def test_a_match_whose_round_never_moves_is_stuck(play, monkeypatch):
+    monkeypatch.setattr(runner, "STALL_SECONDS", -1)
+    run, _ = play(0, [])
+    assert run.run() == "stuck"
