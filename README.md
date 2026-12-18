@@ -103,32 +103,20 @@ choose **Start**. [Getting started](docs/getting-started.md) walks through it.
 ## Structure
 
 ```
-src/btd6_bot/
-  cli.py        menu and commands
-  control.py    runs the session on a worker thread; one driver at a time
-  mcp_server.py local MCP server for agents
-  session.py    rotation, XP targets, limits, breaks, the match loop
-  navigator.py  home screen to match and back
-  runner.py     runs a strategy's steps inside a match
-  actions.py    place, upgrade, sell, retarget; each purchase checked by cash
-  strategy.py   loads and validates strategy files
-  strategies/   bundled strategy files
-  maps.py       menu button positions and the route to a map
-  screens.py    screen probes, read from the window even when covered
-  calibrate.py  recording map positions and screen probes
-  inputs.py     mouse and keyboard motion, tab-in alert, idle cursor behaviour
-  knowledge.py  monkey knowledge effects on prices
-  progress.py   heroes, medals, achievements, insta monkeys, goals
-  pages.py      the account pages of the menu
-  paragon.py    paragon degree rules and unlock progress
-  safety.py     account flag check, caps, quiet hours, rests, tempo
-  rounds.py     round income and hero levels
-  recorder.py   records a strategy while you play
-  mem.py        read-only game memory reader (IL2CPP classes by name)
-  settings.py   config and run history in %APPDATA%\btd6-bot
-  towers.py     tower names, key bindings, upgrade notation
-  ui.py         terminal output and prompts (rich)
-  window.py     game window position, focus, point scatter
+src/btd6_bot/       layered: each package imports only those below it
+  app/              front ends: command line, menu, editors, reports,
+                    account pages, shared views, MCP server, controller
+  play/             a session: rotation and goals, safety, navigation,
+                    the strategy runner, purchases checked by cash,
+                    strategy files and the recorder
+    strategies/     bundled strategy files
+  human/            humanised input: state and stop keys, cursor motion,
+                    alerts, idle habits; inputs.py is the one entry point
+  game/             the game: read-only memory (process, reader), window,
+                    screen probes
+  core/             settings and history, terminal output, randomness
+  rules/            pure game rules: towers, maps, knowledge, paragons,
+                    rounds, progress, match records (imports nothing else)
 tests/          pytest; whole matches run against a fake game
 docs/           user guides
 ```

@@ -10,28 +10,35 @@ A Windows-only Python bot that replays a strategy in Bloons TD 6 single-player
 matches, built for farming tower XP. A strategy is a TOML file: a map, a
 difficulty, a mode and the steps to take. The bot drives the real mouse and
 keyboard through Win32, and reads match state from the game's memory without
-writing to it. Entry point: `btd6_bot.cli:main` (the `btd6-bot` command, or
+writing to it. Entry point: `btd6_bot.app.cli:main` (the `btd6-bot` command, or
 `python -m btd6_bot`).
 
 ## The 30-second mental model
 
+The package is layered; a package imports only the ones below it
+(`tests/test_layers.py` checks this):
+
 ```
-cli.py ── menu / commands ──> settings.py  (config.json in %APPDATA%\btd6-bot)
-   │
-   └─> control.Controller ── worker thread    also driven by mcp_server.py
-        └─> session.Session(cfg, game).farm()  what to farm, limits, record
+app     cli.py (args) -> menu.py -> editors / reports / pages
+        views.py: account data shared by pages.py and mcp_server.py
+        control.Controller: runs a session on a worker thread
+play    session.Session(cfg, game).farm()   rotation, goals, safety.Guard
           per match:
           ├─ navigator.Navigator   home -> map -> difficulty -> mode -> home
-          │     ├─ maps.py         where menu buttons are (window fractions)
-          │     └─ screens.py      probes: is this screen showing?
           └─ runner.Runner         runs strategy.Strategy.steps in the match
-                └─ actions.Actions place / upgrade / sell, checked by cash
-
-   inputs.py   every click and key press; refuses to act unless BTD6 is
-               focused, and calls the user instead
-   reader.Game    .state() -> {cash, health, round, won, lost, popup}, or None
-               when no match is loaded; tower_xp, auto_start, fast_forward
+               └─ actions.Actions  place / upgrade / sell, checked by cash
+human   inputs.py: the one entry point for input. state.py (stop, pause,
+        do not disturb), motion.py (cursor, clicks, keys), alerts.py,
+        habits.py (idle cursor)
+game    reader.Game: what the game knows (.state(), prices, profile...)
+          on process.Process: read-only memory, IL2CPP fields by name
+        window.py (position, focus), screens.py (probes)
+core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py
+rules   pure: towers, maps, knowledge, paragon, rounds, progress, records
 ```
+
+`reader.Game.state()` returns `{cash, health, round, won, lost, popup}`, or
+None when no match is loaded.
 
 Positions are never pixels. A point is `{"fx", "fy"}`, fractions of the game
 window's client area, optionally with `"spread"` (click scatter as a share of
@@ -74,12 +81,14 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - **Game rules come from the game.** Paragon caps and the degree table are
   read from `paragonDegreeDataModel`; `paragon.DEFAULT_RULES` is only the
   fallback. Prefer reading a number over hardcoding it.
-- **All input goes through `inputs`.** `click`, `press` and `tap` call
+- **All input goes through `human.inputs`.** `click`, `press` and `tap` call
   `call_user` first, which blocks until BTD6 is focused. Never call
-  `pyautogui` or `keyboard` directly from match code.
+  `pyautogui` or `keyboard` directly from match code. Request flags (stop,
+  finish, pause, do not disturb) live on `inputs.state` and are thread-safe.
 - **Never take focus, never move the mouse while unfocused.** The user works
   on the same PC. `inputs.idle` only moves the cursor when the game is
-  focused, and `Runner.watch` does not move it at all.
+  focused and do not disturb is off, and stops mid-path (`HandsOff`) when
+  either changes. `Runner.watch` does not move it at all.
 - **Only click on screens you can account for.** A match being loaded comes
   from memory; menus and popups come from probes in `screens.py`, which may
   not be recorded. `screens.seen` returns True, False or None (unknown), and
@@ -92,23 +101,29 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - **One driver at a time.** `control.driving()` holds a named mutex while a
   session or an MCP live tool uses the mouse, across processes.
 - **The session runs on a worker thread.** The menu and MCP steer it through
-  `Controller` and the request flags in `inputs`; it reads the config again
-  before every match.
-- **Memory offsets are resolved by name.** `reader.Game._resolve` and
+  `Controller` and the request flags on `inputs.state`; it reads the config
+  again before every match. Save the shared config only with
+  `settings.save`, which copies it under `settings.config_lock`.
+- **Front ends share views.** A figure shown both in the menu and over MCP
+  is computed once in `app/views.py` as plain data; `pages.py` paints it.
+  A view that cannot be read raises `ControlError` with a user message.
+- **Randomness goes through `core.rand`** (`weighted_pick`, `shuffled`,
+  `jittered`, `chance`), so humanised choices have one home.
+- **Memory offsets are resolved by name.** `reader.Game` and
   `Process.follow` look fields up in the IL2CPP runtime. Do not hardcode a
   field offset; add the field name to the walk.
 - **`game.state() is None` means "not in a match".** It is how the bot knows a
   match has loaded and that it is back on the home screen.
 - **All terminal output goes through `ui`.** It draws with rich and escapes
   text, so callers pass plain strings; `ui.paint` is the only way to style.
-  Never `print` from package code outside `mem.py`'s debug commands.
+  Never `print` from package code outside `game/__main__.py`'s debug commands.
 - **Tunable numbers are module constants** at the top of the module that uses
   them. User choices belong in `settings.DEFAULTS`, not constants.
 
 ## Pitfalls to avoid
 
-- Don't write to the game process or inject into it. `mem.py` opens the
-  process with read and query rights only; keep it that way.
+- Don't write to the game process or inject into it. `game/process.py`
+  opens the process with read and query rights only; keep it that way.
 - Don't add a fixed sleep where a `game.state()` check can tell you the same.
 - Don't make clicks exact by default. Button clicks scatter by the button's
   `spread`; only tower placement retries fall back to the exact spot.
@@ -125,7 +140,8 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - Don't add a route into multiplayer or competitive menus.
 - Don't add anything that hides from or interferes with the game's checks
   (memory writes, patches, anticheat bypasses, spoofed input drivers).
-- Don't import Win32-only modules (`window`, `inputs`, `mem`, `screens`) in
+- Don't import Win32-only modules (`game`, `human`) from `rules`, and keep
+  `rules` free of anything but other `rules` modules. Don't import them in
   code that must run elsewhere. The whole package is Windows-only and CI runs
   on `windows-latest`.
 - Don't test against the real game. `tests/conftest.py` has a `FakeGame` that

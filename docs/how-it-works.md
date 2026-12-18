@@ -8,7 +8,8 @@ what memory says happened.
 ## Reading the game
 
 BTD6 is a Unity game built with IL2CPP. Its classes and fields keep their
-names at runtime, so `mem.py` finds everything by name: `InGame`, then
+names at runtime, so the reader (`game/process.py` for raw memory,
+`game/reader.py` for what it means) finds everything by name: `InGame`, then
 `bridge`, `simulation`, `cashManagers`, and so on. There are no hardcoded
 offsets and no byte patterns. A game update that moves fields around changes
 nothing; only a renamed field breaks a read, and every read has a fallback.

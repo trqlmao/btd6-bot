@@ -1,3 +1,5 @@
+"""Tower names, upgrade notation, game ids and key bindings."""
+
 import pytest
 
 from btd6_bot.rules import towers

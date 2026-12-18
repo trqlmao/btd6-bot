@@ -27,7 +27,7 @@ user data somewhere else.
 ## Towers and upgrades
 
 Towers are written `name:top-mid-bottom`, for example `druid:2-0-5`. The names
-are in `src/btd6_bot/towers.py`; a single character is taken as a raw hotkey.
+are in `src/btd6_bot/rules/towers.py`; a single character is taken as a raw hotkey.
 
 The bot reads your key bindings from the game, so a rebound key just works.
 A session refuses to start when a key its strategy needs is unbound or needs

@@ -86,7 +86,7 @@ do = "start"
 ```
 
 Towers are written `name:top-mid-bottom`, for example `druid:2-0-5`. The names
-are in `src/btd6_bot/towers.py`.
+are in `src/btd6_bot/rules/towers.py`.
 
 ## Steps
 

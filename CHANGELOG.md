@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking for anyone importing the package:** modules moved into
+  layered subpackages: `app`, `play`, `human`, `game`, `core` and `rules`.
+  The command is now `btd6_bot.app.cli:main`; `btd6-bot` and
+  `python -m btd6_bot` work as before. `mem.py` is split into
+  `game/process.py` (raw reads) and `game/reader.py` (game data), and
+  `inputs.py` into `human/state.py`, `motion.py`, `alerts.py` and
+  `habits.py` behind `human/inputs.py`.
+- The command line is split into `menu.py`, `editors.py` and `reports.py`;
+  menu pages and MCP tools share their data through `app/views.py`.
+- The memory class cache moved from `mem_cache.json` into `game_data.json`.
+
+### Fixed
+
+- The idle cursor and mouse paths stop at once when the game loses focus
+  or do not disturb is switched on, instead of finishing the move.
+- Waits in menus were scaled by the delay scale twice.
+- MCP: starting a session needs live input; clicks and keys need a loaded
+  match; limits can only be tightened; `--live` is never saved; the HTTP
+  server refuses requests from other sites (DNS rebinding).
+- A daily limit lowered during a session applies from the next match.
+- A history line cut short by a crash no longer swallows the next match.
+- Config saves from the menu or MCP no longer race the session thread,
+  and are written atomically.
+- The game window is found by class and title, a minimised window gives a
+  clear message instead of a divide by zero, the bot is per-monitor DPI
+  aware, and screen capture frees its resources on every path.
+- Paragon, round, knowledge and progress maths refuse or fall back on
+  values that read wrong, instead of dividing by zero or raising.
+- A menu page whose data cannot be read warns and goes back.
+
 ### Added
 
 - `sound` setting (menu 7): off makes the bot silent.

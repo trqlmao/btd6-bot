@@ -17,6 +17,7 @@ Steps, in the order they are written:
     target   tower, presses         cycle a tower's targeting
     ability  key                    press an ability key
     sell     tower                  sell a tower
+    remove   spot, confirm, [cash]  buy an obstacle's removal once cash allows
     shuffle  steps                  run the listed steps in a random order
 
 `type = "$farm"` stands for the tower being farmed this match, with its
