@@ -16,7 +16,7 @@ btd6-farm --mcp [PORT]       menu or run, plus MCP on 127.0.0.1 (default port 87
 import argparse
 import time
 
-from . import calibrate, inputs, maps, mcp_server, screens, settings, strategy, towers, ui
+from . import calibrate, inputs, knowledge, maps, mcp_server, screens, settings, strategy, towers, ui
 from .control import ControlError, Controller
 
 
@@ -215,7 +215,35 @@ def show_stats():
             ("Bot time", f"{totals['seconds'] / 3600:.1f} h, {totals['average'] / 60:.1f} min per match"),
             ("Level-ups seen", str(totals["level_ups"])),
             ("Cash spent", spent),
+            ("Tower XP gained", f"{totals['xp']:,}"),
+            ("Monkey money gained", f"{totals['monkey_money']:,}"),
         ])  # fmt: skip
+
+
+def show_account(controller):
+    """Print monkey money, rank and the monkey knowledge that changes what the bot pays."""
+    try:
+        game = controller.attach()
+    except ControlError as problem:
+        ui.warn(str(problem))
+        return
+    account = game.account()
+    info = game.knowledge()
+    ui.heading("Account")
+    if account:
+        ui.rows([("Monkey money", f"{account['monkey_money']:,}"), ("Rank", str(account["rank"]))])
+    else:
+        ui.warn("The profile cannot be read.")
+    if not info:
+        ui.warn("Monkey knowledge cannot be read.")
+        return
+    effects = knowledge.active(info)
+    state = "on" if info["enabled"] else "switched off in the game, so the bot plans without it"
+    ui.heading(f"Monkey knowledge: {len(info['owned'])} owned, {state}")
+    if info["disabled"]:
+        ui.detail("Disabled: " + ", ".join(info["disabled"]))
+    shown = knowledge.price_related(effects) + [e for e in effects if e["kind"] in ("TowerXp", "MonkeyMoney")]
+    ui.rows([(effect["knowledge"], knowledge.describe(effect)) for effect in shown])
 
 
 def show_strategies(copy=None):
@@ -245,6 +273,7 @@ IDLE_MENU = [
     ("6", "Record screen probes"),
     ("7", "Session and daily limits"),
     ("8", "Statistics"),
+    ("9", "Account and monkey knowledge"),
     ("q", "Quit"),
 ]
 RUNNING_MENU = [
@@ -255,6 +284,7 @@ RUNNING_MENU = [
     ("3", "XP targets"),
     ("7", "Session and daily limits"),
     ("8", "Statistics"),
+    ("9", "Account and monkey knowledge"),
     ("r", "Refresh"),
     ("q", "Quit (stops the session)"),
 ]
@@ -289,6 +319,8 @@ def menu(controller):
             start(controller)
         elif choice == "8":
             show_stats()
+        elif choice == "9":
+            show_account(controller)
         elif choice in ("p", "f", "s"):
             try:
                 {"p": lambda: controller.pause(not inputs.paused), "f": controller.finish, "s": controller.stop}[
@@ -315,7 +347,7 @@ def serve_mcp(controller, port):
 
 def main(argv=None):
     """Entry point of the btd6-farm command."""
-    commands = ["menu", "run", "calibrate", "screens", "strategies", "stats", "config", "mcp"]
+    commands = ["menu", "run", "calibrate", "screens", "strategies", "stats", "account", "config", "mcp"]
     parser = argparse.ArgumentParser(prog="btd6-farm", description=__doc__.splitlines()[0])
     parser.add_argument("command", nargs="?", default="menu", choices=commands)
     parser.add_argument("--runs", type=int, help="run: stop after this many matches")
@@ -361,6 +393,8 @@ def main(argv=None):
         show_strategies(args.copy)
     elif args.command == "stats":
         show_stats()
+    elif args.command == "account":
+        show_account(controller)
     else:
         show_status(cfg)
         print(f"\n  Settings file: {settings.config_path()}")

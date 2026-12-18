@@ -41,6 +41,7 @@ class Session:
         self.done = set()  # towers that reached their target
         self.warned = False
         self.xp_at_start = {entry["tower"]: self.tower_xp(entry["tower"]) for entry in self.rotation}
+        self.money_at_start = self.monkey_money()
         towers.configure(cfg.get("keys", {}))
         inputs.delay_scale = cfg.get("delay_scale", 1.0)
         inputs.reset_requests()
@@ -55,6 +56,11 @@ class Session:
     def tower_xp(self, tower):
         """Return the unspent XP of `tower`, or None if it cannot be read."""
         return self.game.tower_xp(tower) if hasattr(self.game, "tower_xp") else None
+
+    def monkey_money(self):
+        """Return the player's monkey money, or None if it cannot be read."""
+        account = self.game.account() if hasattr(self.game, "account") else None
+        return account["monkey_money"] if account else None
 
     def reached_target(self, tower):
         """Return True once `tower` has the XP the user asked for."""
@@ -108,6 +114,7 @@ class Session:
         place = self.cfg["maps"][plan.map]
         started = time.perf_counter()
         xp_before = self.tower_xp(farmed["tower"]) if farmed else None
+        money_before = self.monkey_money()
         self.phase = "entering the match"
         inputs.call_user("starting a match")
         inputs.pick_mood()
@@ -122,6 +129,8 @@ class Session:
             self.navigator.go_home(result)
         xp_after = self.tower_xp(farmed["tower"]) if farmed else None
         gained = xp_after - xp_before if xp_before is not None and xp_after is not None else None
+        money_after = self.monkey_money()
+        money = money_after - money_before if money_before is not None and money_after is not None else None
         settings.record_run({
             "strategy": plan.key,
             "tower": farmed["tower"] if farmed else None,
@@ -130,9 +139,12 @@ class Session:
             "spent": dict(actions.spent),
             "level_ups": runner.level_ups,
             "xp": gained,
+            "monkey_money": money,
         })  # fmt: skip
         if gained:
             ui.detail(f"{farmed['tower']} +{gained:,} XP")
+        if money:
+            ui.detail(f"+{money:,} monkey money (now {money_after:,})")
         self.results[result] += 1
         self.spent.update(actions.spent)
         self.level_ups += runner.level_ups
@@ -174,6 +186,10 @@ class Session:
             raise RuntimeError("Auto start is off. Turn it on in a match's escape menu, or rounds will not follow on.")
         for entry in self.rotation:
             ui.detail(self.forecast(entry["tower"]))
+        per_match = settings.expected_money(self.strategy.key)
+        if self.money_at_start is not None:
+            money = f"{self.money_at_start:,} monkey money"
+            ui.detail(money + (f", about +{per_match:,.0f} per match" if per_match else ""))
         started = time.perf_counter()
         try:
             while True:
@@ -214,6 +230,9 @@ class Session:
                 gained.append(f"{tower} {now - before:+,} (now {now:,})")
         if gained:
             parts.append("XP: " + ", ".join(gained))
+        money = self.monkey_money()
+        if self.money_at_start is not None and money is not None and money != self.money_at_start:
+            parts.append(f"monkey money {money - self.money_at_start:+,} (now {money:,})")
         if spent:
             parts.append(f"spent: {spent}")
         if self.level_ups:

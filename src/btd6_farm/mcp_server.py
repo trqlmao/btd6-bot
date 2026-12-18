@@ -24,7 +24,7 @@ import io
 import threading
 import winsound
 
-from . import inputs, screens, settings, strategy, towers, ui, window
+from . import inputs, knowledge, screens, settings, strategy, towers, ui, window
 from .actions import Actions
 from .control import ControlError, driving
 
@@ -180,6 +180,20 @@ def build(controller):
         return controller.attach().all_tower_xp()
 
     @tool
+    def account() -> dict:
+        """Return monkey money, rank, and the player's monkey knowledge with what each effect does."""
+        game = controller.attach()
+        info = game.knowledge() or {}
+        effects = [{**effect, "does": knowledge.describe(effect)} for effect in knowledge.active(info)]
+        return {
+            "account": game.account(),
+            "knowledge_enabled": info.get("enabled"),
+            "knowledge_owned": info.get("owned", []),
+            "knowledge_disabled": info.get("disabled", []),
+            "effects": effects,
+        }
+
+    @tool
     def list_strategies() -> dict:
         """List the strategies by name, with what each plays or why it is invalid."""
         found = {}
@@ -230,7 +244,7 @@ def build(controller):
 
     @tool
     def prices(tower: str) -> dict:
-        """Return what a tower and each of its upgrades cost in the loaded match, before the player's discounts."""
+        """Return what a tower and each of its upgrades cost in the loaded match, before monkey knowledge."""
         game = controller.attach()
         table = game.prices(towers.GAME_IDS.get(towers.normalize(tower), tower))
         if not table:

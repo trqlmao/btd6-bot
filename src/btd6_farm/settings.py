@@ -179,6 +179,16 @@ def expected_xp(strategy_key, tower, recent=10):
     return sum(gains[-recent:]) / len(gains[-recent:]) if gains else None
 
 
+def expected_money(strategy_key, recent=10):
+    """Return the average monkey money of the strategy's last won matches, or None."""
+    gains = [
+        entry["monkey_money"]
+        for entry in history()
+        if entry.get("strategy") == strategy_key and entry.get("result") == "victory" and entry.get("monkey_money")
+    ]
+    return sum(gains[-recent:]) / len(gains[-recent:]) if gains else None
+
+
 def totals(entries):
     """Summarise matches: counts, time, level-ups and cash spent per tower type."""
     results = Counter(entry["result"] for entry in entries)
@@ -193,4 +203,6 @@ def totals(entries):
         "average": seconds / len(entries) if entries else 0,
         "level_ups": sum(entry.get("level_ups", 0) for entry in entries),
         "spent": dict(spent.most_common()),
+        "monkey_money": sum(entry.get("monkey_money") or 0 for entry in entries),
+        "xp": sum(entry.get("xp") or 0 for entry in entries),
     }
