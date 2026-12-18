@@ -251,36 +251,20 @@ class Session:
         self.phase = "entering the match"
         inputs.call_user("starting a match")
         inputs.pick_mood()
-        self.recover_screen()
+        self.navigator.reach_home()
         self.navigator.enter_match(plan.map, place, plan.difficulty, plan.mode)
         self.phase = "playing"
         actions = Actions(self.game, place["spots"]["safe"])
-        recover = getattr(self.navigator, "recover", None)
-        probes = self.cfg.get("probes")
-        runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, probes, recover)
+        runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, self.cfg.get("probes"))
         result = runner.run()
         try:
             if result not in records.ABORTED:
                 self.phase = "returning home"
                 self.navigator.go_home(result)
-                self.recover_screen()
         finally:  # a match that ended counts, even when the user stops the bot on the way home
             summary = getattr(runner, "summary", None)
             self.finish_match(record, result, actions.spent, runner.level_ups, summary)
         return result
-
-    def recover_screen(self):
-        """Bring the game to the home screen before and after a match.
-
-        The navigator's recovery clicks its way home from screens it knows
-        and only asks the user about the rest. A navigator without it waits
-        for the home screen and asks the user to deal with anything else.
-        """
-        recover = getattr(self.navigator, "recover", None)
-        if recover is not None:
-            recover()
-        else:
-            self.navigator.reach_home()
 
     def finish_match(self, record, result, spent, level_ups, summary=None):
         """Write a match that has ended to the history, report what it earned, and update the session.

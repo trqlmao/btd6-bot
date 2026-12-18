@@ -310,15 +310,11 @@ def test_a_won_match_counts_when_the_user_stops_on_the_way_home(monkeypatch):
     assert run.results["victory"] == 1 and recorded[0]["result"] == "victory"
 
 
-class RecoveringNavigator:
-    """A navigator with a recovery call, recording what the session asks of it."""
+class FakeNavigator:
+    """A navigator that records what the session asks of it."""
 
     def __init__(self, cfg, game):
         self.calls = []
-
-    def recover(self):
-        self.calls.append("recover")
-        return True
 
     def reach_home(self):
         self.calls.append("reach_home")
@@ -330,7 +326,7 @@ class RecoveringNavigator:
         self.calls.append("go_home")
 
 
-def test_the_end_screen_summary_is_recorded_and_recovery_runs_around_the_match(monkeypatch):
+def test_the_end_screen_summary_is_recorded(monkeypatch):
     recorded = []
     monkeypatch.setattr(settings, "record_run", recorded.append)
     for name in ("call_user", "pick_mood"):
@@ -341,15 +337,15 @@ def test_the_end_screen_summary_is_recorded_and_recovery_runs_around_the_match(m
         summary = {"screen": "VictoryUI", "won": True, "final_round": 39, "freeplay": False, "monkey_money": 66}
 
         def __init__(self, *args):
-            self.recover = args[7]
+            pass
 
         def run(self):
             return "victory"
 
-    monkeypatch.setattr(session, "Navigator", RecoveringNavigator)
+    monkeypatch.setattr(session, "Navigator", FakeNavigator)
     monkeypatch.setattr(session, "Runner", Won)
     run = session.Session(config(), XpGame({}))
     assert run.run_once(None) == "victory"
-    assert run.navigator.calls == ["recover", "enter_match", "go_home", "recover"]
+    assert run.navigator.calls == ["reach_home", "enter_match", "go_home"]
     assert recorded[0]["monkey_money"] == 66
     assert recorded[0]["final_round"] == 40 and recorded[0]["freeplay"] is False
