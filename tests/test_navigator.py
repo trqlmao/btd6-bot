@@ -133,6 +133,17 @@ def test_the_cursor_heads_for_each_next_menu_button(quiet, monkeypatch):
     match.match_info = lambda: {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}
     approached = []
     monkeypatch.setattr(inputs, "approach", lambda point, seconds: approached.append(point))
+    monkeypatch.setattr(navigator, "PREFIRE_CHANCE", 1.0)
     enter(match, monkeypatch)
     path_clicks = match.clicks[: len(approached) + 1]
     assert approached == path_clicks[1:]
+
+
+def test_without_prefire_the_cursor_waits_where_it_is(quiet, monkeypatch):
+    match = FakeMatch()
+    match.match_info = lambda: {"map": "MonkeyMeadow", "difficulty": "Easy", "mode": "Deflation"}
+    approached = []
+    monkeypatch.setattr(inputs, "approach", lambda point, seconds: approached.append(point))
+    monkeypatch.setattr(navigator, "PREFIRE_CHANCE", 0.0)
+    enter(match, monkeypatch)
+    assert approached == []

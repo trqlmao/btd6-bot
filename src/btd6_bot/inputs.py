@@ -153,9 +153,10 @@ def approach(point, seconds):
         sleep(seconds, exact=True)
         return
     started = time.perf_counter()
+    sleep(seconds * random.uniform(0, 0.5), exact=True)  # sometimes set off at once, sometimes a beat later
     x, y = window.to_screen(window.near(point, point.get("spread", CLICK_SPREAD) * 2))
     now_x, now_y = pyautogui.position()
-    share = random.uniform(0.6, 0.92)
+    share = random.uniform(0.35, 0.95)  # from a loose drift to nearly there
     move(now_x + (x - now_x) * share, now_y + (y - now_y) * share)
     sleep(max(seconds - (time.perf_counter() - started), 0), exact=True)
 
