@@ -16,6 +16,7 @@ IDLE_MENU = [
     ("1", "Start", "from the home screen"),
     ("m", "Medal run", "missing medals"),
     ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
+    ("b", "Beeps on / off"),
     "Set up",
     ("2", "Towers to farm"),
     ("3", "Goals", "XP, money, instas"),
@@ -37,6 +38,7 @@ RUNNING_MENU = [
     ("f", "Finish after this match"),
     ("s", "Stop now"),
     ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
+    ("b", "Beeps on / off"),
     ("r", "Refresh"),
     "Next match",
     ("2", "Towers to farm"),
@@ -92,6 +94,14 @@ def toggle_quiet(_controller):
     inputs.set_quiet(not inputs.state.quiet)
 
 
+def toggle_beeps(controller):
+    """Switch the alert beeps on or off and save it; the taskbar still flashes."""
+    controller.cfg["sound"] = not controller.cfg.get("sound", True)
+    inputs.state.configure(sound=controller.cfg["sound"])
+    settings.save(controller.cfg)
+    return ("ok", f"Beeps {'on' if controller.cfg['sound'] else 'off'}.")
+
+
 def start_from_menu(controller, medals=False):
     """Start a session; keep the reason on screen if it could not start."""
     ui.clear()
@@ -119,7 +129,7 @@ def look(controller, page):
 # What each choice does. An action returns a notice (kind, text) to show under the panel, or None.
 EDIT_ACTIONS = {key: lambda c, change=change: edit(c, change) for key, change in EDITS.items()}
 RUNNING_EDITS = ("2", "3", "7")  # the rest record, or change the strategy the session plays
-SHARED = {"d": toggle_quiet, "8": lambda c: look(c, "stats"), "9": lambda c: look(c, "account")}
+SHARED = {"d": toggle_quiet, "b": toggle_beeps, "8": lambda c: look(c, "stats"), "9": lambda c: look(c, "account")}
 IDLE_ACTIONS = {
     **SHARED,
     **EDIT_ACTIONS,

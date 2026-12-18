@@ -69,3 +69,15 @@ def test_controls_on_an_ended_session_warn_instead_of_crashing():
             raise menu.ControlError("No session is running.")
 
     assert menu.RUNNING_ACTIONS["f"](Ended()) == ("warn", "No session is running.")
+
+
+def test_the_beeps_toggle_saves_and_silences(monkeypatch):
+    from btd6_bot.human import inputs
+
+    class Holder:
+        cfg = settings.load()
+
+    holder = Holder()
+    holder.cfg["sound"] = True
+    assert menu.toggle_beeps(holder) == ("ok", "Beeps off.")
+    assert settings.load()["sound"] is False and inputs.state.sound is False

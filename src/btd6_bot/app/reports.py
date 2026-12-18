@@ -49,6 +49,7 @@ def show_status(cfg, bot=None, running=False):
         ("Limits", ui.paint(
             f"{hours_text(cfg['session']['hours'])} per session · {hours_text(cfg['session']['daily_hours'])} per day"
         )),
+        ("Beeps", ui.paint("on") if cfg.get("sound", True) else ui.paint("off", "dim")),
         ("Today", (ui.bar(used, cfg["session"]["daily_hours"]) + "  " if cfg["session"]["daily_hours"] else "")
          + ui.paint(f"{used:.1f} h played", "dim")),
     ]  # fmt: skip
