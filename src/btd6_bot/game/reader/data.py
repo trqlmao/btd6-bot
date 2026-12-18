@@ -1,4 +1,8 @@
-"""Readers of the game's static data: maps, rounds, income, bloons, heroes, paragons, prices."""
+"""Readers of the game's static data: maps, rounds, income, bloons, heroes, paragons, prices.
+
+Round sets, income sets and maps are read from the GameData singleton and
+kept in game_data.json per game build.
+"""
 
 import array
 import struct
@@ -28,17 +32,17 @@ class DataReader:
     def round_sets(self):
         """Return {round set name: [[(bloon id, count), ...] per round]}, or None.
 
-        Every round set the game knows is loaded at all times. Finding them
-        takes a heap scan, so the answer is cached until the game restarts.
+        Read from GameData's roundSets and kept in game_data.json until the
+        game is updated.
         """
         return self._cached("round_sets", self._read_round_sets)
 
     @or_none
     def _read_round_sets(self):
-        """Scan for every round set and read its rounds."""
+        """Read every round set in GameData."""
         process = self.process
         sets = {}
-        for name, address in self._instances("RoundSetModel").items():
+        for name, address in self._named_models("roundSets").items():
             rounds = [
                 [(process.string_field(group, "bloon"), process.i32(process.field(group, "count")))
                  for group in process.pointers(process.follow(round_model, "groups") or 0)]
@@ -48,16 +52,26 @@ class DataReader:
                 sets[name] = rounds
         return sets or None
 
+    def _named_models(self, field):
+        """Return {_name: model} of the models in GameData array `field`."""
+        process = self.process
+        found = {}
+        for model in process.pointers(process.follow(self._game_data(), field)):
+            name = process.string_field(model, "_name")
+            if name:
+                found[name] = model
+        return found
+
     def income_sets(self):
         """Return {income set name: ([(last round, multiplier), ...], final multiplier)}, or None."""
         return self._cached("income_sets", self._read_income_sets)
 
     @or_none
     def _read_income_sets(self):
-        """Scan for every income set and read its steps."""
+        """Read every income set in GameData."""
         process = self.process
         sets = {}
-        for name, address in self._instances("IncomeSetModel").items():
+        for name, address in self._named_models("incomeSets").items():
             table = process.follow(address, "thresholds")
             count = process.array_count(table)
             raw = process.read(table + ARRAY_ITEMS, 8 * count)  # inline structs: int threshold, float multiplier
@@ -107,10 +121,8 @@ class DataReader:
     def _read_map_list(self):
         """Read the map set."""
         process = self.process
-        klass = process.find_classes("GameData")[0][0]
-        data = process.u64(process.static_field(klass, "_instance"))
         found = []
-        for details in process.pointers(process.follow(data, "mapSet", "Maps", "items")):
+        for details in process.pointers(process.follow(self._game_data(), "mapSet", "Maps", "items")):
             if any(process.boolean(process.field(details, name)) for name in ("isDebug", "isBrowserOnly")):
                 continue
             found.append([process.string_field(details, "id"),

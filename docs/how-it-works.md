@@ -38,7 +38,7 @@ and nothing is injected.
 | Paragon degree rules and power table | The game model | The degree calculator |
 | Key bindings | The player profile | Pressing your keys, refusing unbound ones |
 | Map list, in menu order | GameData's map set | Finding any map in the menu |
-| Round sets, income steps | Heap scan, cached per game launch | The round income calculator |
+| Round sets, income steps | GameData's round and income sets, cached per game build | The round income calculator |
 | Bloon children | The game model | Cash per bloon |
 | Hero XP per level | Hero upgrade chains in the game model | The hero level calculator |
 

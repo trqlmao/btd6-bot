@@ -18,6 +18,7 @@ CLASSES = {
     "InGame": "Assets.Scripts.Unity.UI_New.InGame",
     "Game": "Assets.Scripts.Unity",
     "TimeManager": "Assets.Scripts.Simulation",
+    "GameData": "Assets.Scripts.Data",
 }
 
 
@@ -135,6 +136,10 @@ class GameBase:
             if name:
                 found[name] = address  # later objects of the same name are the live copies
         return found
+
+    def _game_data(self):
+        """Return the GameData singleton: maps, modes, round and income sets."""
+        return self.process.u64(self._static("GameData", "_instance") or 0)
 
     def _resolve(self, instance):
         """Walk a live match once, recording the offset of every field used."""
