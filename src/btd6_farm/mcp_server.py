@@ -1,0 +1,313 @@
+"""A local MCP server, so that an agent can watch and steer the bot.
+
+It runs inside the bot process and shares its Controller, so an agent sees
+the same session the terminal menu does. Two ways to reach it:
+
+    btd6-farm mcp           stdio: the agent's client starts the bot itself
+    btd6-farm --mcp 8765    HTTP on 127.0.0.1 only, next to the menu
+
+The tools come in three groups. Reading tools (status, game state, tower
+XP, screenshot) never send input. Session tools start, pause and stop the
+farming loop and change its settings. Live tools act in the game directly
+(place, upgrade, sell, click, key press). Live tools are off until the user
+sets "mcp_live_input" in the config or passes --live, because an agent that
+clicks while the user is playing by hand ruins their match. They are also
+refused while anything else is driving, in this process or another.
+
+Everything the bot's own rules forbid stays forbidden here: input goes only
+to the BTD6 window, only while it is focused, and the bot never takes focus.
+Needs the optional dependency: pip install "btd6-farm[mcp]".
+"""
+
+import functools
+import io
+import threading
+import winsound
+
+from . import inputs, screens, settings, strategy, towers, ui, window
+from .actions import Actions
+from .control import ControlError, driving
+
+INSTRUCTIONS = (
+    "Controls a Bloons TD 6 bot on the user's own PC with real mouse and keyboard input. "
+    "Call status first. Reading tools (status, game_state, tower_xp, screenshot) send no input. Session "
+    "tools run the farming loop. Live tools (place_tower, upgrade_tower, sell_tower, click, press_key) "
+    "work only if the user has switched live input on, nothing else is driving, and the BTD6 window is "
+    "focused; never use them while the user is playing by hand. The bot never takes focus: if a tool "
+    "says the game is not focused, use call_user and wait. Positions are fractions of the game window: "
+    "fx 0 is the left edge, fy 0 the top. Automating play breaks the game's terms of service; the account "
+    "risk is the user's."
+)
+# Keys an agent may press: game controls only, never a system shortcut.
+ALLOWED_KEYS = {"space", "tab", "esc", "backspace", "enter", "up", "down", "left", "right", "pageup", "pagedown"}
+SCREENSHOT_WIDTH = 1280
+
+
+def allowed_key(key):
+    """Return True for a single character or a named game key."""
+    return len(key) == 1 or key in ALLOWED_KEYS
+
+
+def build(controller):
+    """Return an MCP server whose tools act on `controller`."""
+    from mcp.server.mcpserver import Image, MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    server = MCPServer("btd6-farm", instructions=INSTRUCTIONS, log_level="WARNING")
+
+    def register(function):
+        """Register a tool, turning the bot's own refusals into tool errors."""
+
+        @functools.wraps(function)
+        def wrapper(*args, **kwargs):
+            try:
+                return function(*args, **kwargs)
+            except (ControlError, strategy.Invalid, ValueError, RuntimeError) as problem:
+                raise ToolError(str(problem)) from None
+            except inputs.Stop:
+                raise ToolError("Stopped by the user (stop key or mouse corner).") from None
+
+        return server.tool()(wrapper)
+
+    def tool(function):
+        """Register a tool that sends no input of its own."""
+        return register(function)
+
+    def live_tool(function):
+        """Register a tool that clicks or types in the game.
+
+        It runs only if the user has switched live input on, nothing else
+        is driving, and BTD6 is focused. The mouse is held for the call.
+        """
+
+        @functools.wraps(function)
+        def checked(*args, **kwargs):
+            if not controller.cfg.get("mcp_live_input"):
+                raise ControlError(
+                    'Live input is switched off. Only the user can switch it on: "mcp_live_input": true in the '
+                    "config, or --live on the command line."
+                )
+            with driving():
+                if not window.is_focused():
+                    raise ControlError("BTD6 is not focused. The bot never takes focus: use call_user and try again.")
+                return function(*args, **kwargs)
+
+        return register(checked)
+
+    def point(fx, fy):
+        """Validate window fractions and return them as a point."""
+        if not (0 <= fx <= 1 and 0 <= fy <= 1):
+            raise ValueError("fx and fy are fractions of the game window, from 0 to 1")
+        return {"fx": fx, "fy": fy}
+
+    def actions():
+        """Return match actions, with the safe spot of the current strategy's map if recorded."""
+        game = controller.attach()
+        if game.state() is None:
+            raise ControlError("No match is loaded.")
+        safe = None
+        try:
+            entry = controller.cfg["maps"].get(strategy.load(controller.cfg["strategy"]).map, {})
+            safe = entry.get("spots", {}).get("safe")
+        except strategy.Invalid:
+            pass
+        return Actions(game, safe)
+
+    # -- session tools --------------------------------------------------------
+
+    @tool
+    def status() -> dict:
+        """Report what the bot is doing: session, match state, settings and today's bot time."""
+        return controller.status()
+
+    @tool
+    def start_session(runs: int = 0, hours: float | None = None, rotation: str = "") -> str:
+        """Start the farming loop. BTD6 must be on its home screen.
+
+        runs: stop after this many matches, 0 for no match limit.
+        hours: session limit for this run; omit to use the saved limit.
+        rotation: towers to farm this session, e.g. "druid:2-0-5 ace:2-0-5"; empty uses the saved rotation.
+        """
+        plan = towers.parse_plan(rotation) if rotation else None
+        chosen = controller.start(runs or None, hours, plan)
+        return f"Started {chosen.name}. The user may be asked to tab into the game."
+
+    @tool
+    def pause_session() -> str:
+        """Pause the running session at its next wait."""
+        controller.pause(True)
+        return "Paused."
+
+    @tool
+    def resume_session() -> str:
+        """Resume a paused session."""
+        controller.pause(False)
+        return "Resumed."
+
+    @tool
+    def finish_after_match() -> str:
+        """End the session once the current match is over, leaving no saved game behind."""
+        controller.finish()
+        return "The session will end after this match."
+
+    @tool
+    def stop_session() -> str:
+        """Stop the session now. A match in progress is left as it is."""
+        controller.stop()
+        return f"Stopped. Last outcome: {controller.outcome}"
+
+    @tool
+    def set_rotation(rotation: str) -> str:
+        """Set the towers to farm, one per match in turn, e.g. "druid:2-0-5 engineer:2-0-5"."""
+        controller.set_rotation(rotation)
+        return f"Rotation: {towers.format_plan(controller.cfg['rotation'])}. Applies from the next match."
+
+    @tool
+    def set_xp_targets(targets: dict[str, int]) -> str:
+        """Set the unspent tower XP at which a tower leaves the rotation, e.g. {"druid": 1500000}. {} clears."""
+        controller.set_targets(targets)
+        return f"XP targets: {controller.cfg['xp_targets'] or 'none'}."
+
+    @tool
+    def set_limits(hours: float | None = None, daily_hours: float | None = None) -> str:
+        """Set the session and daily bot-time limits in hours; 0 means no limit."""
+        controller.set_limits(hours, daily_hours)
+        return f"Limits: {controller.cfg['session']}."
+
+    @tool
+    def tower_xp() -> dict:
+        """Return the unspent XP of every tower type, by the game's own tower names."""
+        return controller.attach().all_tower_xp()
+
+    @tool
+    def list_strategies() -> dict:
+        """List the strategies by name, with what each plays or why it is invalid."""
+        found = {}
+        for key in strategy.available():
+            try:
+                plan = strategy.load(key)
+                found[key] = f"{plan.map}, {plan.difficulty}, {plan.mode}"
+            except strategy.Invalid as problem:
+                found[key] = f"invalid: {problem}"
+        return found
+
+    @tool
+    def read_strategy(name: str) -> str:
+        """Return the TOML text of a strategy."""
+        found = strategy.available()
+        if name not in found:
+            raise ValueError(f"no strategy '{name}'")
+        return found[name].read_text(encoding="utf-8")
+
+    @tool
+    def write_strategy(name: str, toml: str) -> str:
+        """Save a strategy to the user's folder after validating it. Nothing is saved if it is invalid."""
+        return str(strategy.save_user(name, toml))
+
+    @tool
+    def use_strategy(name: str) -> str:
+        """Choose the strategy the next session plays."""
+        if controller.running():
+            raise ControlError("Stop the session before changing its strategy.")
+        chosen = strategy.load(name)
+        controller.cfg["strategy"] = name
+        controller.save()
+        gaps = settings.missing(controller.cfg, chosen)
+        return f"Strategy: {name}." + (f" Positions still to record by the user: {', '.join(gaps)}." if gaps else "")
+
+    # -- live tools -----------------------------------------------------------
+
+    @tool
+    def screenshot() -> Image:
+        """Return a picture of the game window. Works while another window covers it, not while minimised."""
+        image = screens.grab()
+        if image is None:
+            raise ControlError("The game window cannot be read. Is it minimised?")
+        image.thumbnail((SCREENSHOT_WIDTH, SCREENSHOT_WIDTH))
+        data = io.BytesIO()
+        image.save(data, format="PNG")
+        return Image(data=data.getvalue(), format="png")
+
+    @tool
+    def game_state() -> dict:
+        """Return cash, lives (health), round, won, lost and popup for the loaded match."""
+        state = controller.attach().state()
+        if state is None:
+            raise ControlError("No match is loaded.")
+        return state
+
+    @tool
+    def call_user(reason: str, wait_seconds: int = 60) -> str:
+        """Beep and flash the taskbar so the user tabs into BTD6. Returns whether the game got focus."""
+        if not window.is_focused():
+            ui.alert(f"TAB INTO BTD6: {reason}")
+        for tick in range(max(1, min(wait_seconds, 300)) * 2):
+            if window.is_focused():
+                return "BTD6 is focused."
+            if tick % 16 == 0:
+                window.flash()
+                winsound.Beep(880, 180)
+            inputs.sleep(0.5, exact=True)
+        return "BTD6 is still not focused."
+
+    @live_tool
+    def place_tower(tower: str, fx: float, fy: float) -> dict:
+        """Place a tower at a window position. The cash dropping confirms it; cost 0 means it did not happen."""
+        target, cost = actions().place(towers.normalize(tower), point(fx, fy))
+        return {"placed": bool(target), "cost": cost, "at": target}
+
+    @live_tool
+    def upgrade_tower(fx: float, fy: float, top: int = 0, middle: int = 0, bottom: int = 0, tower: str = "") -> dict:
+        """Buy upgrades for the tower standing at a position: how many to add on each path.
+
+        Returns how many went through per path; fewer than asked means locked or too expensive.
+        """
+        act = actions()
+        act.select(point(fx, fy))
+        bought = act.upgrade(tower or "tower", [top, middle, bottom])
+        if act.safe:
+            act.deselect()
+        return {"bought": {"top": bought[0], "middle": bought[1], "bottom": bought[2]}}
+
+    @live_tool
+    def sell_tower(fx: float, fy: float) -> str:
+        """Sell the tower standing at a position."""
+        act = actions()
+        act.select(point(fx, fy))
+        inputs.press(towers.key("sell"))
+        return "Sell key pressed."
+
+    @live_tool
+    def click(fx: float, fy: float) -> str:
+        """Click a position in the game window."""
+        inputs.click(point(fx, fy), 0.3)
+        return "Clicked."
+
+    @live_tool
+    def press_key(key: str) -> str:
+        """Press one game key: a single character, or space, tab, esc, backspace, enter, an arrow or a page key."""
+        key = key.lower()
+        if not allowed_key(key):
+            raise ValueError(f"key not allowed. Use one character or one of: {', '.join(sorted(ALLOWED_KEYS))}")
+        inputs.press(key)
+        return "Pressed."
+
+    return server
+
+
+def serve_stdio(controller):
+    """Serve MCP on stdin/stdout until the client goes away. Log lines move to stderr."""
+    import anyio
+
+    ui.log_to_stderr()
+    anyio.run(build(controller).run_stdio_async)
+
+
+def serve_http(controller, port):
+    """Serve MCP on http://127.0.0.1:<port>/mcp from a background thread. Return the URL."""
+    import anyio
+
+    server = build(controller)
+    run = functools.partial(server.run_streamable_http_async, host="127.0.0.1", port=port)
+    threading.Thread(target=anyio.run, args=(run,), name="mcp", daemon=True).start()
+    return f"http://127.0.0.1:{port}/mcp"

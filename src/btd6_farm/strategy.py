@@ -203,6 +203,20 @@ def load(key):
         raise Invalid(f"{key}: {problem}") from None
 
 
+def save_user(key, text):
+    """Validate TOML `text` and save it as the user's strategy `key`. Return its path."""
+    if not key.replace("-", "").replace("_", "").isalnum():
+        raise Invalid("a strategy name may only hold letters, digits, - and _")
+    try:
+        parse(key, tomllib.loads(text))
+    except tomllib.TOMLDecodeError as problem:
+        raise Invalid(f"not valid TOML: {problem}") from None
+    user_folder().mkdir(parents=True, exist_ok=True)
+    path = user_folder() / f"{key}.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
 def copy_to_user(key):
     """Copy a strategy into the user's folder for editing. Return the new path."""
     found = available()
