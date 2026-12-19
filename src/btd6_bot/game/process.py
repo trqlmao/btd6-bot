@@ -207,6 +207,10 @@ class Process:
         self.handle = k32.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, pid.value)
         if not self.handle:
             raise OSError(f"OpenProcess failed (error {ctypes.get_last_error()})")
+        self.forget()
+
+    def forget(self):
+        """Drop everything kept about the game's classes, as on a fresh start."""
         self._members = {}  # class address -> its declared fields, which never change
         self._object_members = {}  # class address -> instance fields, inherited ones included
         self._object_fields = {}  # the same, as {name: offset}

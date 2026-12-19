@@ -59,6 +59,7 @@ The repository is private for now, so these links need access to resolve.
 - [game/process.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/process.py): Read-only access to the BTD6 process: raw memory, IL2CPP classes and managed collections.
 - [game/inspector.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/inspector.py): Browse live game objects by path, read-only.
 - [game/bench.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/bench.py): Time each live reader and count its memory reads.
+- [game/snapshot.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/snapshot.py): Record the memory the readers touch and replay it without the game.
 - [game/reader/__init__.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/__init__.py): `Game`: what the bot reads from BTD6, composed of the mixins below.
 - [game/reader/base.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/base.py): GameBase: the process, class lookup by name, the game_data.json cache and the roots.
 - [game/reader/data.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/game/reader/data.py): Static game data: maps, round and income sets, bloon cash, heroes, paragons, prices.
@@ -118,6 +119,7 @@ The repository is private for now, so these links need access to resolve.
 - [test_reader.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader.py): reader.Game's cache keys: game_data.json by build, prices by match.
 - [test_reader_account.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader_account.py): Account reader decoding and caching: dates, inline floats, saves, medals, knowledge.
 - [test_discounts.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_discounts.py): Village discounts, against prices read from a Sandbox match.
+- [test_snapshot.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_snapshot.py): Replays every recording in tests/snapshots through the readers.
 - [test_reader_field.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader_field.py): The field reader on a fake heap: bloons, bananas, tower totals and buffs.
 - [test_reader_match.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader_match.py): The match reader on a fake heap: state, towers, selection, placement, abilities.
 - [test_reader_menus.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_reader_menus.py): Menu readers on fake memory: menu stack, selection, map page, popups and end screens.

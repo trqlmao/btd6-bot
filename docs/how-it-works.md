@@ -58,11 +58,13 @@ python -m btd6_bot.game look model.towers[0]
 python -m btd6_bot.game watch sim.bloonManager
 python -m btd6_bot.game tower DartMonkey-204
 python -m btd6_bot.game bench
+python -m btd6_bot.game snapshot my-match
 ```
 
 `look` shows an object's fields, `watch` prints them as they change, `tower`
 shows what a tower is built from, and `bench` times the readers. `sim` only
-exists during a match.
+exists during a match. `snapshot` records the memory the readers use, so
+`replay` can run them on it later without the game.
 
 ## Watchdogs
 

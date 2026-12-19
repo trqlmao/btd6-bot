@@ -28,7 +28,7 @@ class GameBase:
     def __init__(self):
         """Attach to the game and locate the InGame singleton."""
         self.process = Process()
-        self.failures = {}  # reader -> why it last returned None; see process.or_none
+        self._start_empty()
         self.build = self.process.build()
         # Where the type table sat on this build, checked before use.
         self.process.type_table_rva = self._stored().get("type_table_rva")
@@ -36,6 +36,19 @@ class GameBase:
         if "InGame" not in self.classes:
             raise LookupError("the game's InGame class was not found")
         self.instance_address = self._static("InGame", "instance")
+
+    @classmethod
+    def over(cls, process, classes, instance_address):
+        """Return a Game reading from `process`, whose classes and InGame static are known already."""
+        game = object.__new__(cls)
+        game.process, game.build = process, None
+        game.classes, game.instance_address = classes, instance_address
+        game._start_empty()
+        return game
+
+    def _start_empty(self):
+        """Set up what readers keep between calls."""
+        self.failures = {}  # reader -> why it last returned None; see process.or_none
         self.offsets = None  # field offsets of the match walk, resolved on first use
         self._knowledge = None
         self._price_key = None

@@ -146,6 +146,11 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   btd6_bot.game look sim.map` browses live objects by path. Read an object's
   fields together with `Process.values`, which is one memory read; check the
   cost with `python -m btd6_bot.game bench`.
+- **Readers are checked against recordings.** `python -m btd6_bot.game
+  snapshot NAME` saves the memory the readers touch; a copy in
+  `tests/snapshots/` is replayed by the tests. Changed a reader on purpose?
+  Record again, as a replay only has the bytes that were read then. Look at
+  the text in a recording before committing it.
 - **Tower models are plain trees.** `game.tower_model(name)` returns nested
   `{class, values, children}` dicts. Interpret them in `rules`, not in the
   reader.

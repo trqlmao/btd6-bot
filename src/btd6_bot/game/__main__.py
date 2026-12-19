@@ -4,6 +4,8 @@ python -m btd6_bot.game look PATH          show what is at a path, such as sim.b
 python -m btd6_bot.game watch PATH         print the fields at a path as they change
 python -m btd6_bot.game tower NAME         show what a tower is built from, such as DartMonkey-204
 python -m btd6_bot.game bench              time every live reader and count its memory reads
+python -m btd6_bot.game snapshot NAME      record what the readers see now, to replay without the game
+python -m btd6_bot.game replay FILE        run today's readers on a recording and show what changed
 python -m btd6_bot.game class InGame [ns]  list matching classes and their fields
 python -m btd6_bot.game state              print the live match state once per second
 python -m btd6_bot.game profile            print tower XP and the settings the bot reads
@@ -13,8 +15,10 @@ Paths are explained in inspector.py.
 
 import sys
 import time
+from pathlib import Path
 
-from . import bench, inspector
+from ..core import settings
+from . import bench, inspector, snapshot
 from .process import UNREADABLE, Process
 from .reader import Game
 
@@ -71,6 +75,29 @@ def run_bench():
     print("\n".join(bench.report([bench.measure(game, name) for name in bench.LIVE_READERS])))
 
 
+def take_snapshot(name):
+    """Record what the readers see now, and check that it replays."""
+    path = settings.home() / "snapshots" / f"{name}.json.gz"
+    if path.exists():
+        sys.exit(f"{path} exists already")
+    taken, failures = snapshot.save(Game(), path)
+    print(f"{path}: {len(taken.memory) // 1024} KB read, {path.stat().st_size // 1024} KB on disk")
+    for reader, why in failures.items():
+        print(f"  {reader} did not read: {why}")
+    replay(path)
+
+
+def replay(path):
+    """Run today's readers on the recording in `path` and show what changed."""
+    try:
+        changed = snapshot.differences(snapshot.load(Path(path)))
+    except (OSError, ValueError) as problem:
+        sys.exit(str(problem))
+    for call, (recorded, now, why) in changed.items():
+        print(f"{call}\n  recorded: {recorded}\n  now:      {now}{f'  ({why})' if why else ''}")
+    print(f"{len(changed)} readers differ" if changed else "every reader gives what was recorded")
+
+
 def state():
     """Print the match state once per second."""
     game = Game()
@@ -94,6 +121,8 @@ COMMANDS = {
     "watch": (watch, 1, 1),
     "tower": (tower, 1, 1),
     "bench": (run_bench, 0, 0),
+    "snapshot": (take_snapshot, 1, 1),
+    "replay": (replay, 1, 1),
     "class": (show_class, 1, 2),
     "state": (state, 0, 0),
     "profile": (profile, 0, 0),

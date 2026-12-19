@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stats, and the discounts villages give.
 - The price of a tower or upgrade near villages can be worked out
   (`rules/discounts.py`). The bot does not plan with it yet.
+- Debug commands `snapshot` and `replay`: record what the readers see and
+  run them on it later, without the game. The tests replay recordings.
 - `game.failures` keeps why a reader last returned nothing, and `bench`
   shows it.
 - Debug commands `look`, `watch`, `tower` and `bench` in

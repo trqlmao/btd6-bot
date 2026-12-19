@@ -16,4 +16,5 @@ gradlew text eol=lf
 *.ico  binary
 *.pdf  binary
 *.zip  binary
+*.gz   binary
 *.wasm binary
