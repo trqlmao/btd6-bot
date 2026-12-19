@@ -36,6 +36,17 @@ def test_buy_places_and_upgrades_to_the_towers_target(play):
     assert run.levels["wizard"] == [0, 2, 0]
 
 
+@pytest.mark.parametrize("wanted", [False, True])
+def test_start_tabs_out_only_when_asked(play, monkeypatch, wanted):
+    run, _ = play(0, [{"do": "start"}])
+    assert run.tab_out is False  # the game stays focused unless the user says otherwise
+    calls = []
+    monkeypatch.setattr(inputs, "tab_out", lambda: calls.append(True))
+    run.tab_out = wanted
+    run.do(run.strategy.steps[0])
+    assert bool(calls) is wanted
+
+
 def test_a_later_upgrade_buys_only_the_difference(play):
     run, game = play(5000, [{"do": "buy", "tower": "wizard"}, {"do": "upgrade", "tower": "wizard", "to": "0-3-2"}])
     for step in run.strategy.steps:

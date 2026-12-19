@@ -15,7 +15,6 @@ from ..rules import records, towers
 from .actions import parse_upgrades
 from .strategy import FARM
 
-AUTO_TAB_OUT = True  # alt+tab back to the previous window once the round runs
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
 STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
@@ -33,10 +32,11 @@ class Runner:
 
     `spots` maps spot names to points and `lists` maps list names to lists
     of points, both for the strategy's map. `farmed` is the rotation entry
-    that `$farm` stands for, or None.
+    that `$farm` stands for, or None. With `tab_out`, the bot switches back
+    to the previous window once the round runs.
     """
 
-    def __init__(self, actions, game, strategy, spots, lists, farmed=None, probes=None):
+    def __init__(self, actions, game, strategy, spots, lists, farmed=None, probes=None, tab_out=False):
         """Prepare a match; spot lists are used in a fresh random order."""
         self.actions = actions
         self.game = game
@@ -45,6 +45,7 @@ class Runner:
         self.queues = {name: rand.shuffled(points) for name, points in lists.items()}
         self.farmed = farmed
         self.probes = probes or {}
+        self.tab_out = tab_out
         self.placed = {}  # tower id -> where it stands
         self.levels = {}  # tower id -> upgrades bought per path
         self.level_ups = 0
@@ -110,7 +111,7 @@ class Runner:
         if not fast:
             inputs.press(towers.key("start"))
         inputs.release_user("round running, you can tab out")
-        if AUTO_TAB_OUT:
+        if self.tab_out:
             inputs.tab_out()
 
     def step_wait(self, step):

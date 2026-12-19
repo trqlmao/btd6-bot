@@ -54,8 +54,11 @@ takes about a second.
 
 The bot beeps and flashes the BTD6 taskbar button when it needs the game
 window: at the start of a match and when a match ends. Tab in; it does the
-rest and tabs back out once the round is running. It never takes focus by
-itself and never moves the mouse while you are in another window.
+rest. Leave the game focused and you can walk away: matches follow on by
+themselves. To use the PC meanwhile, turn on **Tab out** (menu **t**): the bot
+then switches back to your previous window once the round is running, and
+calls you for the next match. It never takes focus by itself and never moves
+the mouse while you are in another window.
 
 | Key | Effect |
 |-----|--------|

@@ -24,7 +24,8 @@ can leave the rotation once it reaches an XP target.
 
 It needs the mouse and the game window only while it is buying and resetting.
 It never takes focus: it beeps and flashes the taskbar button when it needs
-you to tab into the game, and it tabs back out when the round is running.
+you to tab into the game. Leave the game focused and matches follow on by
+themselves, or turn on tab out to get your window back while a round runs.
 
 ## What this is not
 

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The bot no longer tabs out of the game once the round runs, so it keeps
+  going unattended. The new `tab_out` setting (menu **t**) brings it back.
 - **Breaking for anyone importing the package:** modules moved into
   layered subpackages: `app`, `play`, `human`, `game`, `core` and `rules`.
   The command is now `btd6_bot.app.cli:main`; `btd6-bot` and

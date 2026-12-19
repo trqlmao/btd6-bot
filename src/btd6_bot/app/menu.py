@@ -17,6 +17,7 @@ IDLE_MENU = [
     ("m", "Medal run", "missing medals"),
     ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
     ("b", "Beeps on / off"),
+    ("t", "Tab out on / off", "off: walk away"),
     "Set up",
     ("2", "Towers to farm"),
     ("3", "Goals", "XP, money, instas"),
@@ -39,6 +40,7 @@ RUNNING_MENU = [
     ("s", "Stop now"),
     ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
     ("b", "Beeps on / off"),
+    ("t", "Tab out on / off", "off: walk away"),
     ("r", "Refresh"),
     "Next match and more",
     ("2", "Towers to farm"),
@@ -101,6 +103,15 @@ def toggle_beeps(controller):
     return ("ok", f"Beeps {'on' if controller.cfg['sound'] else 'off'}.")
 
 
+def toggle_tab_out(controller):
+    """Switch tabbing out of the game on or off and save it; it applies from the next match."""
+    controller.cfg["tab_out"] = not controller.cfg.get("tab_out", False)
+    settings.save(controller.cfg)
+    if controller.cfg["tab_out"]:
+        return ("ok", "Tab out on: the bot leaves the game once the round runs.")
+    return ("ok", "Tab out off: the game stays focused between matches.")
+
+
 def start_from_menu(controller, medals=False):
     """Start a session; keep the reason on screen if it could not start."""
     ui.clear()
@@ -128,7 +139,13 @@ def look(controller, page):
 # What each choice does. An action returns a notice (kind, text) to show under the panel, or None.
 EDIT_ACTIONS = {key: lambda c, change=change: edit(c, change) for key, change in EDITS.items()}
 RUNNING_EDITS = ("2", "3", "7")  # the rest record, or change the strategy the session plays
-SHARED = {"d": toggle_quiet, "b": toggle_beeps, "8": lambda c: look(c, "stats"), "9": lambda c: look(c, "account")}
+SHARED = {
+    "d": toggle_quiet,
+    "b": toggle_beeps,
+    "t": toggle_tab_out,
+    "8": lambda c: look(c, "stats"),
+    "9": lambda c: look(c, "account"),
+}
 IDLE_ACTIONS = {
     **SHARED,
     **EDIT_ACTIONS,

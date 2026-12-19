@@ -255,7 +255,16 @@ class Session:
         self.navigator.enter_match(plan.map, place, plan.difficulty, plan.mode)
         self.phase = "playing"
         actions = Actions(self.game, place["spots"]["safe"])
-        runner = Runner(actions, self.game, plan, place["spots"], place["lists"], farmed, self.cfg.get("probes"))
+        runner = Runner(
+            actions,
+            self.game,
+            plan,
+            place["spots"],
+            place["lists"],
+            farmed,
+            self.cfg.get("probes"),
+            tab_out=self.cfg.get("tab_out", False),
+        )
         result = runner.run()
         try:
             if result not in records.ABORTED:

@@ -291,7 +291,7 @@ def test_a_won_match_counts_when_the_user_stops_on_the_way_home(monkeypatch):
     class Won:
         level_ups = 0
 
-        def __init__(self, *args):
+        def __init__(self, *args, **kwargs):
             pass
 
         def run(self):
@@ -327,7 +327,7 @@ class FakeNavigator:
 
 
 def test_the_end_screen_summary_is_recorded(monkeypatch):
-    recorded = []
+    recorded, passed = [], []
     monkeypatch.setattr(settings, "record_run", recorded.append)
     for name in ("call_user", "pick_mood"):
         monkeypatch.setattr(inputs, name, lambda *args: None)
@@ -336,16 +336,17 @@ def test_the_end_screen_summary_is_recorded(monkeypatch):
         level_ups = 0
         summary = {"screen": "VictoryUI", "won": True, "final_round": 39, "freeplay": False, "monkey_money": 66}
 
-        def __init__(self, *args):
-            pass
+        def __init__(self, *args, tab_out):
+            passed.append(tab_out)
 
         def run(self):
             return "victory"
 
     monkeypatch.setattr(session, "Navigator", FakeNavigator)
     monkeypatch.setattr(session, "Runner", Won)
-    run = session.Session(config(), XpGame({}))
+    run = session.Session({**config(), "tab_out": True}, XpGame({}))
     assert run.run_once(None) == "victory"
+    assert passed == [True]  # the tab_out setting reaches the match
     assert run.navigator.calls == ["reach_home", "enter_match", "go_home"]
     assert recorded[0]["monkey_money"] == 66
     assert recorded[0]["final_round"] == 40 and recorded[0]["freeplay"] is False

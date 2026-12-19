@@ -71,6 +71,15 @@ def test_controls_on_an_ended_session_warn_instead_of_crashing():
     assert menu.RUNNING_ACTIONS["f"](Ended()) == ("warn", "No session is running.")
 
 
+def test_the_tab_out_toggle_is_off_by_default_and_saves():
+    holder = type("Holder", (), {"cfg": settings.load()})()
+    assert holder.cfg["tab_out"] is False
+    menu.toggle_tab_out(holder)
+    assert settings.load()["tab_out"] is True
+    menu.toggle_tab_out(holder)
+    assert settings.load()["tab_out"] is False
+
+
 def test_the_beeps_toggle_saves_and_silences(monkeypatch):
     from btd6_bot.human import inputs
 

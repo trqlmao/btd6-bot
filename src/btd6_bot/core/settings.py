@@ -53,6 +53,9 @@ DEFAULTS = {
     "safety": {},
     # Beep when the bot needs you. Off is silent; the taskbar still flashes.
     "sound": True,
+    # Alt+tab back to the previous window once the round runs. Off, the game
+    # stays focused, so matches follow on with nobody at the PC.
+    "tab_out": False,
     # Replace a save on the strategy's map that is of another difficulty or
     # mode without asking. Off, the bot asks you first. A save of the very
     # run the bot plays is always replaced.
