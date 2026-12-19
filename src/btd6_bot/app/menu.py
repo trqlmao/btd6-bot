@@ -16,8 +16,8 @@ IDLE_MENU = [
     ("1", "Start", "from the home screen"),
     ("m", "Medal run", "missing medals"),
     ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
-    ("b", "Beeps on / off"),
-    ("t", "Tab out on / off", "off: walk away"),
+    ("b", "Beeps", "switch"),
+    ("t", "Tab out", "switch"),
     "Set up",
     ("2", "Towers to farm"),
     ("3", "Goals", "XP, money, instas"),
@@ -39,8 +39,8 @@ RUNNING_MENU = [
     ("f", "Finish after this match"),
     ("s", "Stop now"),
     ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
-    ("b", "Beeps on / off"),
-    ("t", "Tab out on / off", "off: walk away"),
+    ("b", "Beeps", "switch"),
+    ("t", "Tab out", "switch"),
     ("r", "Refresh"),
     "Next match and more",
     ("2", "Towers to farm"),
@@ -59,6 +59,18 @@ EDITS = {
     "6": editors.record_screens,
     "7": editors.edit_limits,
 }
+
+
+def with_states(entries, cfg):
+    """Return menu entries with the on / off switches showing how they stand now."""
+    states = {"b": cfg.get("sound", True), "t": cfg.get("tab_out", False), "d": inputs.state.quiet}
+    labels = {"b": "Beeps", "t": "Tab out", "d": "Do not disturb"}
+    return [
+        (entry[0], f"{labels[entry[0]]}: {'on' if states[entry[0]] else 'off'}", *entry[2:])
+        if entry[0] in states and not isinstance(entry, str)
+        else entry
+        for entry in entries
+    ]
 
 
 def start(controller, runs=None, hours=None, plan=None, medals=False):
@@ -178,7 +190,9 @@ def menu(controller):
         reports.show_status(
             controller.cfg, ui.paint(controller.describe(), "" if running else "dim"), running, controller.game
         )
-        choice = ui.choose(RUNNING_MENU if running else IDLE_MENU, before_prompt=ui.recent_log)
+        choice = ui.choose(
+            with_states(RUNNING_MENU if running else IDLE_MENU, controller.cfg), before_prompt=ui.recent_log
+        )
         if choice == "q":
             controller.stop()
             return

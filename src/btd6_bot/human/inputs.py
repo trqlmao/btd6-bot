@@ -16,7 +16,20 @@ The work is split by concern: `state` (requests and session settings),
 
 from .alerts import ALERT_TONES, beep, release_user, snapshot, summon
 from .habits import IDLE_HABITS, MOODS, idle, pick_mood
-from .motion import CLICK_SPREAD, TREMOR, HandsOff, approach, click, move, on_target, press, tab_out, tap, tremor
+from .motion import (
+    CLICK_SPREAD,
+    TREMOR,
+    HandsOff,
+    approach,
+    click,
+    mouse_is_ours,
+    move,
+    on_target,
+    press,
+    tab_out,
+    tap,
+    tremor,
+)
 from .motion import take_mouse as call_user
 from .state import FINISH_KEY, KEYS_HELP, PAUSE_KEY, QUIET_KEY, STOP_KEY, Stop, check_stop, sleep, state
 
@@ -45,6 +58,7 @@ __all__ = [
     "check_stop",
     "click",
     "idle",
+    "mouse_is_ours",
     "move",
     "on_target",
     "pick_mood",

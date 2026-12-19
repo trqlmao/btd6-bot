@@ -16,6 +16,7 @@ pressing. They are never trusted over the cash or the panel, and every
 action works without them.
 """
 
+import math
 import random
 import time
 from collections import Counter
@@ -24,10 +25,14 @@ from ..core import rand
 from ..game import window
 from ..game.reader.match import STATUS_BUYABLE, STATUS_CLOSED, STATUS_TOO_EXPENSIVE
 from ..human import inputs
-from ..rules import knowledge, towers
+from ..rules import camera, knowledge, towers
 
 PLACE_SPREAD = 0.012  # tower placement scatter, as a share of window height
 SAFE_SPREAD = 0.02  # same, for the empty spot clicked to deselect
+SAFE_REACH = 0.05  # how far from the recorded safe spot another empty one is looked for, the same way
+TOWER_ROOM = 0.07  # distance kept from every tower, the same way
+SAFE_TRIES = 8  # random spots tried before the recorded one is used
+MAP_AREA = ((0.04, 0.83), (0.12, 0.88))  # window fractions clear of the buttons around the map
 SETTLE_SECONDS = 0.4  # how long the game may take to apply a purchase
 BATCH_SIZES = [1, 1, 1, 2, 3]  # towers placed by `spend` before upgrading them
 LEFTOVER_TOWERS = 3  # how many of the last towers `spend` offers its leftover cash to
@@ -135,7 +140,27 @@ class Actions:
 
     def deselect(self, delay=CLICK_DELAY):
         """Click empty map: deselects a tower and dismisses popups."""
-        inputs.click(self.safe, delay, spread=SAFE_SPREAD)
+        inputs.click(self.empty_spot(), delay, spread=SAFE_SPREAD)
+
+    def empty_spot(self):
+        """Return a random empty spot near the recorded safe one, or that one.
+
+        Only used where the towers can be read, so that none of them gets
+        clicked, and only on the map itself, away from the buttons.
+        """
+        placed = read_game(self.game, "towers")
+        if placed is None:
+            return self.safe
+        _, _, width, height = window.rect()
+        towers_at = [camera.world_to_fraction(*tower["position"]) for tower in placed]
+        for _ in range(SAFE_TRIES):
+            spot = window.near(self.safe, SAFE_REACH)
+            on_map = all(low <= spot[axis] <= high for axis, (low, high) in zip(("fx", "fy"), MAP_AREA, strict=True))
+            if on_map and all(
+                math.hypot((spot["fx"] - fx) * width / height, spot["fy"] - fy) >= TOWER_ROOM for fx, fy in towers_at
+            ):
+                return spot
+        return self.safe
 
     def select(self, target):
         """Click a placed tower, exactly where it was put."""

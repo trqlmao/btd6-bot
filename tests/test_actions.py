@@ -211,7 +211,7 @@ class MemoryGame(FakeGame):
         self.statuses = None  # forced panel status per path, else from cash and cost
 
     def towers(self):
-        return [dict(tower, tiers=list(tower["tiers"])) for tower in self.towers_list]
+        return [dict(tower, tiers=list(tower["tiers"]), position=(0.0, 0.0)) for tower in self.towers_list]
 
     def placement(self):
         if not self.held:
@@ -318,3 +318,25 @@ def test_leftover_cash_follows_the_panel(memory_game):
     Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
     assert len(game.upgrades) == 3
     assert game.cash == 10
+
+
+def test_the_safe_click_varies_but_keeps_off_towers_and_buttons(make_game):
+    from btd6_bot.rules import camera
+
+    safe = {"fx": 0.5, "fy": 0.5}
+    game = make_game(0)
+    tower = (0.52, 0.5)
+    game.towers = lambda: [{"position": camera.fraction_to_world(*tower)}]
+    spots = [Actions(game, safe).empty_spot() for _ in range(200)]
+    assert len({found["fx"] for found in spots}) > 50
+    for found in spots:
+        assert abs(found["fx"] - safe["fx"]) * 1600 <= 0.05 * 900 + 1 and abs(found["fy"] - safe["fy"]) <= 0.051
+        away = ((found["fx"] - tower[0]) ** 2 * (16 / 9) ** 2 + (found["fy"] - tower[1]) ** 2) ** 0.5
+        assert found == safe or away >= 0.07 - 1e-6
+
+
+def test_the_recorded_safe_spot_is_used_when_nothing_better_is_known(make_game):
+    game = make_game(0)
+    assert Actions(game, SAFE).empty_spot() == SAFE  # the towers cannot be read
+    game.towers = list
+    assert Actions(game, {"fx": 0.95, "fy": 0.5}).empty_spot() == {"fx": 0.95, "fy": 0.5}  # off the map

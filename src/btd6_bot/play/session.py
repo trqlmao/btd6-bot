@@ -272,6 +272,7 @@ class Session:
             farmed,
             self.cfg.get("probes"),
             tab_out=self.cfg.get("tab_out", False),
+            idle_moves=self.cfg.get("idle_moves", True),
         )
         with self.timed_phase("playing"):
             result = runner.run()

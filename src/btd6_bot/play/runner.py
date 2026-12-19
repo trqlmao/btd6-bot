@@ -19,6 +19,7 @@ GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
 STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
 POLL_DELAY = 2.0  # seconds between looks at the match while waiting
+WATCH_MOVE_CHANCE = 0.2  # share of those waits in which the idle cursor may move
 POPUP_DELAY = 0.3  # pause after each click that dismisses a popup
 PAUSE_LIMIT = 5 * 60  # the pause menu open this long: close it once, and if it is back the match is stuck
 RESUME_KEY = "esc"  # closes the pause menu
@@ -33,10 +34,14 @@ class Runner:
     `spots` maps spot names to points and `lists` maps list names to lists
     of points, both for the strategy's map. `farmed` is the rotation entry
     that `$farm` stands for, or None. With `tab_out`, the bot switches back
-    to the previous window once the round runs.
+    to the previous window once the round runs. With `idle_moves`, the
+    cursor sometimes moves while the rounds run, as long as nobody else
+    uses the mouse.
     """
 
-    def __init__(self, actions, game, strategy, spots, lists, farmed=None, probes=None, tab_out=False):
+    def __init__(
+        self, actions, game, strategy, spots, lists, farmed=None, probes=None, tab_out=False, idle_moves=False
+    ):
         """Prepare a match; spot lists are used in a fresh random order."""
         self.actions = actions
         self.game = game
@@ -46,6 +51,7 @@ class Runner:
         self.farmed = farmed
         self.probes = probes or {}
         self.tab_out = tab_out
+        self.idle_moves = idle_moves
         self.placed = {}  # tower id -> where it stands
         self.levels = {}  # tower id -> upgrades bought per path
         self.level_ups = 0
@@ -270,8 +276,8 @@ class Runner:
     def watch(self, done):
         """Poll the match until `done(state)`. Return the result if the match ends first.
 
-        The mouse stays the user's the whole time, except to click away a
-        popup that pauses the match.
+        The mouse stays the user's: the bot only clicks away a popup that
+        pauses the match, and see `rest` for the idle cursor.
         """
         while time.perf_counter() - self.started < GAME_TIMEOUT:
             state = self.game.state()
@@ -305,8 +311,19 @@ class Runner:
                     self.actions.deselect(POPUP_DELAY)
                     self.actions.deselect(POPUP_DELAY)
                     self.last_change = time.perf_counter()
-            inputs.sleep(POLL_DELAY)
+            self.rest()
         return records.TIMEOUT
+
+    def rest(self):
+        """Wait until the next look at the match, sometimes moving the cursor.
+
+        Only while it lies where the bot left it: once a hand has moved it,
+        it is left alone until the bot has to click again.
+        """
+        if self.idle_moves and rand.chance(WATCH_MOVE_CHANCE) and inputs.mouse_is_ours():
+            inputs.idle(POLL_DELAY)
+        else:
+            inputs.sleep(POLL_DELAY)
 
     def run(self):
         """Run every step, then wait for the match to end. Return its result."""

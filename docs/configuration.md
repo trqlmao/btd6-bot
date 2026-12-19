@@ -20,6 +20,7 @@ user data somewhere else.
 | `session` | `hours` per session and `daily_hours` per day. 0 means no limit. |
 | `overwrite_saves` | Replace a save on the strategy's map that has another difficulty or mode without asking. Off by default: the bot asks you. A save of the run the bot plays is always replaced. |
 | `sound` | Beep when the bot needs you. Off is silent; the taskbar still flashes. On by default. |
+| `idle_moves` | Let the cursor move now and then while the rounds run. On by default. Once you move the mouse yourself, the bot leaves it alone until its next click. |
 | `tab_out` | Alt+tab back to your previous window once the round is running. Off by default, so the game stays focused and matches follow on while you are away. Also menu **t**; applies from the next match. |
 | `screenshots` | Keep a picture of the game window when something goes wrong. Off by default. |
 | `delay_scale` | Multiplies every wait. Raise it on a slow machine. |

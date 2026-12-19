@@ -237,3 +237,16 @@ def test_a_menu_reader_that_stays_unreadable_falls_back_to_the_flags(menu_play, 
     game.lost = True
     assert run.run() == "defeat"
     assert run.summary is None
+
+
+@pytest.mark.parametrize(("wanted", "ours", "moves"), [(True, True, True), (True, False, False), (False, True, False)])
+def test_the_cursor_only_idles_in_a_match_when_nobody_uses_it(play, monkeypatch, wanted, ours, moves):
+    run, _ = play(0, [{"do": "start"}])
+    run.idle_moves = wanted
+    waits = []
+    monkeypatch.setattr(runner.rand, "chance", lambda share: True)
+    monkeypatch.setattr(inputs, "mouse_is_ours", lambda: ours)
+    monkeypatch.setattr(inputs, "idle", lambda seconds: waits.append("idle"))
+    monkeypatch.setattr(inputs, "sleep", lambda seconds: waits.append("sleep"))
+    run.rest()
+    assert waits == ["idle" if moves else "sleep"]

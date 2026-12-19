@@ -103,7 +103,9 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - **Never take focus, never move the mouse while unfocused.** The user works
   on the same PC. `inputs.idle` only moves the cursor when the game is
   focused and do not disturb is off, and stops mid-path (`HandsOff`) when
-  either changes. `Runner.watch` does not move it at all.
+  either changes. `Runner.rest` may move it between looks at a match, but
+  only while `inputs.mouse_is_ours()`: a hand on the mouse ends that until
+  the bot's next click.
 - **Only click on screens you can account for.** Menus and popups come
   from memory: `Navigator.step` clicks, then polls `look()` (menu,
   selection, map page, popups) until the expected screen settles. A click

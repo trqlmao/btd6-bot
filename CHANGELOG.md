@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The click that deselects lands on a different empty spot each time, near
+  the recorded safe one and clear of every tower.
+- The cursor moves now and then while the rounds run, unless you are using
+  the mouse. Turn it off with `idle_moves`.
+- The menu shows whether beeps, tabbing out and do not disturb are on.
 - The bot no longer tabs out of the game once the round runs, so it keeps
   going unattended. The new `tab_out` setting (menu **t**) brings it back.
 - **Breaking for anyone importing the package:** modules moved into

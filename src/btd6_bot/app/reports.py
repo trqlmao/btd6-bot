@@ -133,7 +133,7 @@ def show_timings(cfg):
         ui.table(["Slowest rounds", "Average>", "Longest>"], [
             [f"Round {row['round']}", f"{row['average']:.1f} s", f"{row['longest']:.1f} s"] for row in slowest
         ])  # fmt: skip
-        ui.say(ui.paint("Round times are good to about 2 seconds, as often as the bot looks.", "dim"))
+        ui.say(ui.paint("Round times are good to a few seconds: the bot looks about every 2.", "dim"))
 
 
 def show_strategies(copy=None):

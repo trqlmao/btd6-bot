@@ -72,6 +72,11 @@ def may_move():
     return not state.quiet and window.is_focused()
 
 
+def mouse_is_ours():
+    """Tell whether the bot may move and the cursor is still where the bot left it: no hand is using it."""
+    return may_move() and placed_at is not None and position() == placed_at
+
+
 def position():
     """Return the cursor's screen position."""
     return tuple(pyautogui.position())

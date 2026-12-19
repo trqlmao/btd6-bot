@@ -336,7 +336,7 @@ def test_the_end_screen_summary_is_recorded(monkeypatch):
         level_ups = 0
         summary = {"screen": "VictoryUI", "won": True, "final_round": 39, "freeplay": False, "monkey_money": 66}
 
-        def __init__(self, *args, tab_out):
+        def __init__(self, *args, tab_out, idle_moves):
             passed.append(tab_out)
 
         def run(self):
