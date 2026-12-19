@@ -256,6 +256,7 @@ class Maker:
         attacks = [node for node in damage.children(tree, "behaviors") if node["class"] in damage.ATTACKS]
         return {
             "weapons": profile["weapons"],
+            "tree": tree,
             "rates": {},  # kind of bloon -> damage per second, filled in as asked
             "footprint": size,
             "on": ("water",) if kind in ON_WATER else terrain.LAND,

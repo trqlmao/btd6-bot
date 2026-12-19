@@ -22,6 +22,7 @@ BLOON_FIELDS = {
     "base": "baseId",
     "health": "maxHealth",
     "speed": "speed",
+    "radius": "radius",
     "camo": "isCamo",
     "regrow": "isGrow",
     "fortified": "isFortified",

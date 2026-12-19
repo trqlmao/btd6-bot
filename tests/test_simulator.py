@@ -12,18 +12,28 @@ PROGRAM = Path(__file__).parent.parent / "sim" / "target" / "release" / "btd6-si
 built = pytest.mark.skipif(not PROGRAM.exists(), reason="the simulator is not built")
 
 
-def tower(damage=1.0, pierce=1, camo=False, immune=0, shots=10.0):
-    hit = {"damage": damage, "pierce": pierce, "count": 1, "times": 1, "bonus": {}, "immune": immune, "every": None}
-    build = {"weapons": [{"shots_per_second": shots, "sees_camo": camo, "hits": [hit]}], "reach": 40.0,
-             "through_walls": False}  # fmt: skip
+def node(kind, values=None, **children):
+    return {"class": kind, "values": values or {}, "children": children}
+
+
+def tower(damage=1.0, pierce=1, camo=False, immune=0, shots=10.0, extra=()):
+    """A tower that shoots straight, as a Maker's team has it."""
+    blind = [] if camo else [node("FilterInvisibleModel", {"isActive": True})]
+    dart = node("ProjectileModel", {"pierce": pierce, "radius": 2.0}, behaviors=[
+        node("DamageModel", {"damage": damage, "immuneBloonProperties": immune}),
+        node("TravelStraitModel", {"speed": 300.0, "lifespan": 0.3}), *extra], filters=blind)  # fmt: skip
+    weapon = node("WeaponModel", {"rate": 1 / shots}, emission=[node("SingleEmissionModel")], projectile=[dart])
+    tree = node("TowerModel", {"range": 40.0}, behaviors=[node("AttackModel", {"range": 40.0}, weapons=[weapon])])
+    build = {"tree": tree, "weapons": [], "reach": 40.0, "through_walls": False}
     return {"id": "dart1", "type": "dart", "position": (0, 20), "build": build}
 
 
 def simulate(rounds, *plans):
     world = simulator.world_lines(MAP["tracks"], rounds, BLOONS, 1.0, 1, len(rounds))
-    lines = [line for team in plans
-             for line in simulator.plan_lines(MAP, dict.fromkeys(range(1, len(rounds) + 1), team), {})]  # fmt: skip
-    out = subprocess.run([PROGRAM], input="\n".join([*world, *lines]), capture_output=True, text=True, check=True)
+    arsenal, last = simulator.Arsenal(), len(rounds) + 1
+    plans = [simulator.plan_lines(MAP, dict.fromkeys(range(1, last), team), {}, arsenal) for team in plans]
+    lines = [*world, *arsenal.lines(), *(line for plan in plans for line in plan)]
+    out = subprocess.run([PROGRAM], input="\n".join(lines), capture_output=True, text=True, check=True)
     return simulator.results(out.stdout)
 
 
@@ -34,8 +44,8 @@ def test_a_tower_sees_one_stretch_of_a_straight_track():
 
 def test_a_tower_that_stays_the_same_is_one_unit():
     same, better = tower(), tower(damage=2.0)
-    lines = simulator.plan_lines(MAP, {1: [same], 2: [same], 3: [better]}, {})
-    assert [line for line in lines if line.startswith("unit")] == ["unit 1 2", "unit 3 3"]
+    lines = simulator.plan_lines(MAP, {1: [same], 2: [same], 3: [better]}, {}, simulator.Arsenal())
+    assert [line for line in lines if line.startswith("unit")] == ["unit 1 2 0 20 40.0", "unit 3 3 0 20 40.0"]
 
 
 def test_results_are_read_per_plan():
@@ -59,3 +69,24 @@ def test_pierce_hits_a_bunch_at_once():
     rounds = [[("Red", 20, 0.0, 0.0)]]
     one, many = simulate(rounds, [tower(shots=5.0)], [tower(shots=5.0, pierce=20)])
     assert one[1] > 0 and many[1] == 0
+
+
+@built
+def test_a_tower_that_strips_camo_lets_the_blind_ones_shoot():
+    rounds = [[("Camo", 1, 0.0, 0.0)]]
+    stripper = tower(damage=0.0, camo=True, extra=[node("RemoveBloonModifiersModel", {"cleanseCamo": True})])
+    helped = [{**stripper, "id": "dart2"}, tower()]
+    assert simulate(rounds, [tower()], helped) == [{1: 10}, {1: 0}]
+
+
+def test_a_projectile_is_kept_once_with_what_it_makes():
+    boom = node(
+        "CreateProjectileOnContactModel",
+        projectile=[
+            node("ProjectileModel", {"radius": 12.0, "pierce": 22.0}, behaviors=[node("DamageModel", {"damage": 1.0})])
+        ],
+    )
+    arsenal, bomb = simulator.Arsenal(), tower(damage=0.0, extra=[boom])["build"]["tree"]
+    arsenal.of(bomb)
+    arsenal.of(tower(damage=0.0, extra=[boom])["build"]["tree"])
+    assert len(arsenal.shots) == 2 and arsenal.shots[1][-1].startswith(f"makes {simulator.TOUCH} 0 1")

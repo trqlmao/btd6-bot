@@ -1,7 +1,8 @@
 """What the simulator in `sim/` reads and prints: a map, its rounds and many defences as lines of numbers.
 
-The format is described at the top of sim/src/main.rs. Pure: app.simulate
-starts the program.
+The format is described at the top of sim/src/input.rs. Attacks come from
+the tower models the game uses, so what monkey knowledge changed in a
+model counts too. What is not simulated is listed in LEFT_OUT. Pure.
 """
 
 import math
@@ -9,9 +10,29 @@ from itertools import pairwise
 
 from . import damage, maker, terrain
 
-SPAN = 10.0  # world units of track around its target that one shot can spread over
 BLIMPS, CERAMICS = "Moabs", "Ceramic"  # tags of damage bonuses
+BLOON_RADIUS = 8.0  # where the game gives none
 FAR = 1e9
+LONGEST_RANGE = 400.0  # world units; a sniper's is endless
+ONE_STEP = 1 / 60  # seconds
+STILL, STRAIGHT, HOMING, LOBBED, INSTANT, RETURNING = range(6)  # how a projectile moves, as input.rs numbers it
+TOUCH, END, INTERVAL = range(3)  # when a projectile makes others
+MAKES = {
+    "CreateProjectileOnContactModel": TOUCH,
+    "CreateProjectileOnExhaustFractionModel": END,
+    "CreateProjectileOnExpireModel": END,
+    "CreateProjectileOnIntervalModel": INTERVAL,
+}
+STOPS = ("FreezeModel", "SlowModel")
+LEFT_OUT = (
+    "WindModel",
+    "KnockbackModel",
+    "LightningModel",
+    "AcidPoolModel",
+    "DamageModifierForBloonStateModel",
+    "CreateProjectileOnExhaustPierceModel",
+    "AlternateProjectileModel",
+)
 
 
 def world_lines(tracks, rounds, bloons, speed, first, last):
@@ -21,15 +42,21 @@ def world_lines(tracks, rounds, bloons, speed, first, last):
     `bloons` is bloon_models(base=True), `speed` what the difficulty makes of theirs.
     """
     index = {bloon_id: number for number, bloon_id in enumerate(bloons)}
-    lines = [f"span {SPAN}"]
+    lines = []
     for bloon_id, bloon in bloons.items():
         children = " ".join(str(index[child]) for child in bloon["children"] if child in index)
-        lines.append(f"bloon {bloon['health']} {bloon['speed'] * speed} {int(bloon['camo'])} {bloon['properties']} "
-                     f"{int(bloon['moab'])} {int('Ceramic' in bloon_id)} {children}")  # fmt: skip
-    lines += [f"path {sum(math.dist(a, b) for a, b in pairwise(track))}" for track in tracks]
-    lines += [f"group {number} {index[bloon_id]} {count} {start} {end}"
-              for number in range(first, last + 1)
-              for bloon_id, count, start, end in rounds[number - 1] if bloon_id in index]  # fmt: skip
+        lines.append(
+            f"bloon {bloon['health']} {bloon['speed'] * speed} {int(bloon['camo'])} {bloon['properties']} "
+            f"{int(bloon['moab'])} {int(CERAMICS in bloon_id)} {bloon.get('radius') or BLOON_RADIUS} {children}"
+        )
+    for track in tracks:
+        lines += ["path", *(f"point {x} {y}" for x, y in track)]
+    lines += [
+        f"group {number} {index[bloon_id]} {count} {start} {end}"
+        for number in range(first, last + 1)
+        for bloon_id, count, start, end in rounds[number - 1]
+        if bloon_id in index
+    ]
     return lines
 
 
@@ -52,40 +79,176 @@ def sight(now, position, reach, through_walls):
     return found
 
 
-def weapon_lines(entry, aid):
-    """Return the lines of one weapon (see damage.weapon) with what villages add (see Maker.aid)."""
-    speed, sees, pops_all = aid
-    lines = [f"weapon {1 / (entry['shots_per_second'] * speed)} {int(entry['sees_camo'] or sees)}"]
-    for hit in entry["hits"]:
-        if hit["damage"] < damage.INSTANT:
-            targets = min(max(round(hit["pierce"] * hit["count"] * hit["times"]), 1), 10_000)
-            lines.append(f"hit {hit['damage']} {hit['bonus'].get(BLIMPS, 0)} {hit['bonus'].get(CERAMICS, 0)} {targets} "
-                         f"{0 if pops_all else hit['immune']} {hit['every'] or 0}")  # fmt: skip
-    return lines
+def emission_of(node):
+    """Return (how many projectiles `node` sends out at once, the angle they spread over in degrees)."""
+    for emission in damage.children(node, "emission"):
+        values = emission["values"]
+        count = values.get("Count") or values.get("count") or values.get("projectileCount") or 1
+        return int(count), values.get("angle") or values.get("randomAngle") or 0
+    return 1, 0
 
 
-def plan_lines(now, teams, seen):
+def flight(named, tower_range):
+    """Return (how a projectile moves, its speed, how long it lasts, how fast it turns).
+
+    `named` is {class: values} of its behaviours.
+    """
+    straight = named.get("TravelStraitModel") or {}
+    life = straight.get("lifespan") or (named.get("AgeModel") or {}).get("lifespan") or ONE_STEP
+    speed = straight.get("speed") or 0
+    if "InstantModel" in named:
+        return INSTANT, 0, 0, 0
+    if "FollowPathModel" in named:  # a boomerang: its curve is taken for a way out and back
+        return RETURNING, named["FollowPathModel"].get("speed") or tower_range, life, 0
+    if "ArriveAtTargetModel" in named:
+        return LOBBED, 0, named["ArriveAtTargetModel"].get("timeToTake") or ONE_STEP, 0
+    if "TrackTargetModel" in named and speed:
+        return HOMING, speed, life, named["TrackTargetModel"].get("turnRate") or 360
+    return (STRAIGHT if speed else STILL), speed, life, 0
+
+
+class Arsenal:
+    """Turns the attacks of tower models into the simulator's projectiles, each kept once."""
+
+    def __init__(self):
+        """Start with no projectiles."""
+        self.shots = []  # the lines of each
+        self.known = {}  # its lines -> its number
+        self.weapons = {}  # id of a model tree -> (the tree, its weapons)
+        self.left_out = set()  # classes in LEFT_OUT that came up
+
+    def lines(self):
+        """Return the lines of every projectile."""
+        return [line for shot in self.shots for line in shot]
+
+    def add(self, projectile, tower_range):
+        """Return the number of a projectile, or None if neither it nor what it makes does anything."""
+        parts = damage.children(projectile, "behaviors")
+        named = {part["class"]: part["values"] for part in parts}
+        effects = [line for part in parts for line in self.effects(part, parts)]
+        makes = [line for part in parts if part["class"] in MAKES for line in self.makes(part, tower_range)]
+        self.left_out.update(name for name in named if name in LEFT_OUT)
+        if not effects and not makes:
+            return None
+        move, speed, life, turn = flight(named, tower_range)
+        radius = projectile["values"].get("radius") or 0
+        linked = named.get("LinkProjectileRadiusToTowerRangeModel")
+        if linked is not None:
+            radius = tower_range + (linked.get("projectileRadiusOffset") or 0)
+        rehit = (named.get("ClearHitBloonsModel") or {}).get("interval") or 0
+        pierce = max(projectile["values"].get("pierce") or 1, 1)
+        lines = (f"shot {move} {speed} {life} {radius} {pierce} {turn} {rehit}", *effects, *makes)
+        if lines not in self.known:
+            self.known[lines] = len(self.shots)
+            self.shots.append(lines)
+        return self.known[lines]
+
+    @staticmethod
+    def effects(part, parts):
+        """Return the lines for what behaviour `part` of a projectile does to a bloon it touches."""
+        name, values = part["class"], part["values"]
+        tagged = {
+            one["values"].get("tag"): one["values"] for one in parts if one["class"] == "DamageModifierForTagModel"
+        }
+        if name == "DamageModel":
+            base = values.get("damage") or 0
+            if base >= damage.INSTANT:
+                return []
+            more = [
+                base * (bonus.get("damageMultiplier", 1) - 1) + bonus.get("damageAddative", 0)
+                for bonus in (tagged.get(BLIMPS, {}), tagged.get(CERAMICS, {}))
+            ]
+            immune = values.get("immuneBloonProperties") or 0
+            return [f"hurt {base} {more[0]} {more[1]} {immune}"] if base or any(more) else []
+        if name == "AddBehaviorToBloonModel":
+            lasts = values.get("lifespan") or FAR
+            return [
+                f"burn {tick['values'].get('damage') or 0} {tick['values']['interval']} {lasts} "
+                f"{tick['values'].get('immuneBloonProperties') or 0}"
+                for tick in damage.children(part, "behaviors")
+                if tick["class"] == "DamageOverTimeModel" and tick["values"].get("interval")
+            ]
+        if name == "RemoveBloonModifiersModel":
+            return ["strip"] if values.get("cleanseCamo") else []
+        if name in STOPS:
+            spared = any(
+                one["class"] == "SlowModifierForTagModel"
+                and one["values"].get("tag") == BLIMPS
+                and one["values"].get("preventMutation")
+                for one in parts
+            )
+            blimps = int(name == "SlowModel" and not spared)
+            return [f"slow {values.get('multiplier') or 0} {values.get('lifespan') or 0} {blimps}"]
+        return []
+
+    def makes(self, part, tower_range):
+        """Return the lines for the projectiles that behaviour `part` makes."""
+        count, angle = emission_of(part)
+        every = part["values"].get("interval") or (part["values"].get("intervalFrames") or 60) * ONE_STEP
+        numbers = [self.add(made, tower_range) for made in damage.children(part, "projectile")]
+        return [f"makes {MAKES[part['class']]} {one} {count} {angle} {every}" for one in numbers if one is not None]
+
+    def of(self, tree):
+        """Return the weapons of a tower model as [(cooldown, whether it sees camo, the rest of its line)]."""
+        if id(tree) not in self.weapons:
+            self.weapons[id(tree)] = (tree, list(self.weapons_in(tree)))  # kept, so that its id stays its own
+        return self.weapons[id(tree)][1]
+
+    def weapons_in(self, tree):
+        """Yield the weapons for of()."""
+        for attack in damage.children(tree, "behaviors"):
+            if attack["class"] not in damage.ATTACKS:
+                continue
+            reach = min(attack["values"].get("range") or tree["values"].get("range") or 0, LONGEST_RANGE)
+            for node in damage.children(attack, "weapons"):
+                parts = damage.children(node, "behaviors")
+                self.left_out.update(part["class"] for part in parts if part["class"] in LEFT_OUT)
+                crit = next((part["values"] for part in parts if part["class"] == "CritMultiplierModel"), None)
+                critical = f"{round((crit['lower'] + crit['upper']) / 2)} {crit['damage']}" if crit else "0 0"
+                count, angle = emission_of(node)
+                for made in damage.children(node, "projectile"):
+                    number = self.add(made, reach)
+                    if number is not None and node["values"].get("rate"):
+                        filters = [*damage.children(attack, "behaviors"), made, *damage.children(made, "behaviors")]
+                        rest = f"{number} {count} {angle} {critical}"
+                        yield node["values"]["rate"], not damage.blind(filters), rest
+
+
+def plan_lines(now, teams, seen, arsenal):
     """Return the lines of one defence, given as {round: team} with teams as Maker.team.
 
-    `seen` keeps what sight() found between calls.
+    `seen` keeps what sight() found between calls. The projectiles go into
+    `arsenal`, whose lines() have to be sent before those of the plans.
     """
-    spans = {}  # (tower, what it is then) -> [first round, last round, lines]
+    units = {}  # (tower, what it is then) -> [first round, last round, its place, its lines]
     for number, team in sorted(teams.items()):
         for tower in team:
             build = maker.Maker.at_round(tower, number)
-            if "support" in build or not build["weapons"]:
+            if "support" in build:
                 continue
-            aid = maker.Maker.aid(team, tower["position"])
+            speed, sees, pops_all = aid = maker.Maker.aid(team, tower["position"])
             key = (tower["id"], id(build), aid)
-            if key in spans and spans[key][1] == number - 1:
-                spans[key][1] = number
+            if key in units and units[key][1] == number - 1:
+                units[key][1] = number
                 continue
-            where = (tower["position"], min(build["reach"], FAR), build["through_walls"] or build["reach"] > 1000)
+            where = (tower["position"], build["reach"], build["through_walls"] or build["reach"] > maker.EVERYWHERE)
             if where not in seen:
                 seen[where] = [f"sees {path} {a} {b}" for path, a, b in sight(now, *where)]
-            lines = [line for entry in build["weapons"] for line in weapon_lines(entry, aid)]
-            spans[(*key, number) if key in spans else key] = [number, number, [*seen[where], *lines]]
-    return ["plan", *(line for first, last, lines in spans.values() for line in (f"unit {first} {last}", *lines))]
+            weapons = [
+                f"weapon {rate / speed} {int(camo or sees)} {int(pops_all)} {rest}"
+                for rate, camo, rest in arsenal.of(build["tree"])
+            ]
+            (x, y), reach = tower["position"], min(build["reach"], LONGEST_RANGE)
+            units[(*key, number) if key in units else key] = [
+                number,
+                number,
+                f"{x} {y} {reach}",
+                [*seen[where], *weapons],
+            ]
+    return [
+        "plan",
+        *(line for first, last, at, lines in units.values() for line in (f"unit {first} {last} {at}", *lines)),
+    ]
 
 
 def results(text):
