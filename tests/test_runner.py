@@ -3,9 +3,11 @@
 import pytest
 from conftest import SAFE, FakeGame, spot
 
+from btd6_bot.game import window
 from btd6_bot.human import inputs
 from btd6_bot.play import runner, strategy
 from btd6_bot.play.actions import Actions
+from btd6_bot.rules import bananas, camera
 
 BASE = {"map": "monkey_meadow", "difficulty": "easy", "mode": "deflation"}
 TOWERS = {
@@ -260,3 +262,81 @@ def test_the_cursor_only_idles_in_a_match_when_nobody_uses_it(play, monkeypatch,
     monkeypatch.setattr(inputs, "sleep", lambda seconds: waits.append("sleep"))
     run.rest()
     assert waits == ["idle" if moves else "sleep"]
+
+
+# -- bananas ------------------------------------------------------------------
+
+
+def banana(number, x=0.0, left=20.0):
+    """A banana worth $20 at world position (x, 0)."""
+    return {"id": number, "tower": 1, "cash": 20.0, "seconds_left": left, "position": (x, 0.0)}
+
+
+@pytest.fixture
+def farm(play, monkeypatch):
+    """Build (run, ground, visited): moving over a banana in `ground` picks up all within `reach`."""
+
+    def build(*found, reach=10):
+        run, game = play(0, [{"do": "start"}])
+        run.collect = True
+        ground, visited = list(found), []
+
+        def move(fx, fy):
+            x = camera.fraction_to_world(fx, fy)[0]
+            visited.append(round(x))
+            ground[:] = [one for one in ground if abs(one["position"][0] - x) > reach]
+
+        game.bananas = lambda: list(ground)
+        monkeypatch.setattr(window, "to_screen", lambda point: (point["fx"], point["fy"]))
+        monkeypatch.setattr(window, "near", lambda point, spread: point)
+        monkeypatch.setattr(inputs, "mouse_is_ours", lambda: True)
+        monkeypatch.setattr(inputs, "move", move)
+        return run, ground, visited
+
+    return build
+
+
+def test_bananas_are_collected_nearest_next_starting_with_the_most_urgent(farm):
+    run, ground, visited = farm(banana(1, 100), banana(2, 0, left=3), banana(3, 5), banana(4, 40))
+    run.rest()
+    assert visited == [0, 40, 100]  # the third went with the second
+    assert ground == [] and run.collected == 80
+
+
+def test_a_few_fresh_bananas_can_wait(farm):
+    run, ground, visited = farm(banana(1), banana(2, 50))
+    run.rest()
+    assert visited == [] and len(ground) == 2
+
+
+def test_a_banana_out_of_reach_is_tried_once(farm):
+    run, _, visited = farm(banana(1, left=2), reach=-1)
+    run.rest()
+    run.rest()
+    assert visited == [0] and run.collected == 0
+
+
+def test_bananas_are_left_alone_when_switched_off_or_a_hand_has_the_mouse(farm, monkeypatch):
+    run, _, visited = farm(banana(1, left=2))
+    run.collect = False
+    run.rest()
+    run.collect = True
+    monkeypatch.setattr(inputs, "mouse_is_ours", lambda: False)
+    run.rest()
+    assert visited == []
+
+
+def test_tabbing_out_ends_the_trip_and_the_banana_is_tried_again(farm, monkeypatch):
+    run, _, _ = farm(banana(1, left=2))
+
+    def move(*_):
+        raise inputs.HandsOff
+
+    monkeypatch.setattr(inputs, "move", move)
+    run.rest()
+    assert run.tried == set()
+
+
+def test_a_banana_in_the_corner_does_not_send_the_cursor_into_it():
+    corner = {**banana(1), "position": camera.fraction_to_world(0.0, 0.0)}
+    assert min(bananas.spot(corner).values()) == bananas.MARGIN

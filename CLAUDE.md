@@ -41,7 +41,7 @@ game    reader.Game: what the game knows (.state(), prices, profile...),
         window.py (position, focus), screens.py (probes)
 core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py,
         timing.py (where a match's time goes)
-rules   pure: abilities, towers, maps, camera, knowledge, discounts, costs, damage, needs, live,
+rules   pure: abilities, bananas, towers, maps, camera, knowledge, discounts, costs, damage, needs, live,
         paragon, rounds, progress,
         records
 ```
@@ -104,7 +104,8 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   finish, pause) live on `inputs.state` and are thread-safe.
 - **Never take focus, never move the mouse while unfocused.** The user works
   on the same PC. `inputs.idle` only moves the cursor when the game is
-  focused, and stops mid-path (`HandsOff`) when it loses focus. `Runner.rest` may move it between looks at a match, but
+  focused, and stops mid-path (`HandsOff`) when it loses focus. `Runner.rest` may move it between looks at a match, to
+  idle or to collect bananas, but
   only while `inputs.mouse_is_ours()`: a hand on the mouse ends that until
   the cursor has lain still for `motion.HAND_GONE` with the game focused.
 - **Only click on screens you can account for.** Menus and popups come

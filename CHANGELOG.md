@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The bot picks up bananas with the cursor while the rounds run
+  (`collect_bananas`, on by default).
 - Tower and bloon models are read in full: attacks, projectiles, damage,
   buffs, banana output, abilities and bloon traits.
 - `btd6-bot live` (menu **v**) follows a match you play yourself: damage per

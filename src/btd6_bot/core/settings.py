@@ -59,6 +59,7 @@ DEFAULTS = {
     # Let the cursor move now and then while the rounds run. It is left alone
     # while you are tabbed out or using it, until it has lain still for a bit.
     "idle_moves": True,
+    "collect_bananas": True,
     # Replace a save on the strategy's map that is of another difficulty or
     # mode without asking. Off, the bot asks you first. A save of the very
     # run the bot plays is always replaced.

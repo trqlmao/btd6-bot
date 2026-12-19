@@ -11,8 +11,8 @@ import time
 from ..core import rand, timing, ui
 from ..game import screens, window
 from ..human import inputs
-from ..rules import records, towers
-from .actions import parse_upgrades
+from ..rules import bananas, records, towers
+from .actions import parse_upgrades, read_game
 from .strategy import FARM
 
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
@@ -20,6 +20,9 @@ STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
 POLL_DELAY = 2.0  # seconds between looks at the match while waiting
 WATCH_MOVE_CHANCE = 0.2  # share of those waits in which the idle cursor may move
+TRIP_SECONDS = 6  # longest the cursor collects bananas before the match is looked at again
+BANANA_SPREAD = 0.008  # scatter around a banana, as a share of window height
+BANANA_PAUSE = 0.08  # seconds over a banana, for the game to count it
 POPUP_DELAY = 0.3  # pause after each click that dismisses a popup
 PAUSE_LIMIT = 5 * 60  # the pause menu open this long: close it once, and if it is back the match is stuck
 RESUME_KEY = "esc"  # closes the pause menu
@@ -36,11 +39,21 @@ class Runner:
     that `$farm` stands for, or None. With `tab_out`, the bot switches back
     to the previous window once the round runs. With `idle_moves`, the
     cursor sometimes moves while the rounds run, as long as nobody else
-    uses the mouse.
+    uses the mouse. `collect` lets it pick up bananas on the same terms.
     """
 
     def __init__(
-        self, actions, game, strategy, spots, lists, farmed=None, probes=None, tab_out=False, idle_moves=False
+        self,
+        actions,
+        game,
+        strategy,
+        spots,
+        lists,
+        farmed=None,
+        probes=None,
+        tab_out=False,
+        idle_moves=False,
+        collect=False,
     ):
         """Prepare a match; spot lists are used in a fresh random order."""
         self.actions = actions
@@ -52,6 +65,9 @@ class Runner:
         self.probes = probes or {}
         self.tab_out = tab_out
         self.idle_moves = idle_moves
+        self.collect = collect
+        self.tried = set()  # ids of the bananas the cursor went to, so none is tried twice
+        self.collected = 0  # cash of the bananas picked up
         self.placed = {}  # tower id -> where it stands
         self.levels = {}  # tower id -> upgrades bought per path
         self.level_ups = 0
@@ -320,20 +336,55 @@ class Runner:
         return records.TIMEOUT
 
     def rest(self):
-        """Wait until the next look at the match, sometimes moving the cursor.
+        """Wait until the next look at the match, collecting bananas or sometimes moving the cursor.
 
         Only while no hand uses it (see motion.mouse_is_ours), so never
         while the user is tabbed out, which is timed here too.
         """
         timing.match.mark_focus(window.is_focused())
-        free = self.idle_moves and inputs.mouse_is_ours()  # asked every time, as it watches the hand
-        if free and rand.chance(WATCH_MOVE_CHANCE):
+        free = (self.idle_moves or self.collect) and inputs.mouse_is_ours()  # asked every time: it watches the hand
+        if free and self.collect and self.collect_bananas():
+            return
+        if free and self.idle_moves and rand.chance(WATCH_MOVE_CHANCE):
             inputs.idle(POLL_DELAY)
         else:
             inputs.sleep(POLL_DELAY)
+
+    def waiting_bananas(self):
+        """Return the bananas on the ground the cursor has not been to, [] if they cannot be read."""
+        return [found for found in read_game(self.game, "bananas") or [] if found["id"] not in self.tried]
+
+    def collect_bananas(self):
+        """Move over the bananas on the ground when it is worth a trip. Return True if it was.
+
+        Reads them again after each move, as one pass picks up several.
+        Ends early when a hand takes the mouse or the game loses focus.
+        """
+        waiting = self.waiting_bananas()
+        if not waiting or not bananas.worth_a_trip(waiting):
+            return False
+        end, last = time.perf_counter() + TRIP_SECONDS, None
+        with timing.match.span(timing.WAIT, "collecting bananas"):
+            while waiting and time.perf_counter() < end and inputs.mouse_is_ours():
+                last = bananas.next_one(waiting, last)
+                try:
+                    inputs.move(*window.to_screen(window.near(bananas.spot(last), BANANA_SPREAD)))
+                except inputs.HandsOff:
+                    break
+                self.tried.add(last["id"])
+                inputs.sleep(BANANA_PAUSE, exact=True)
+                left = read_game(self.game, "bananas")
+                if left is None:
+                    break
+                still = {found["id"] for found in left}
+                self.collected += sum(found["cash"] for found in waiting if found["id"] not in still)
+                waiting = [found for found in left if found["id"] not in self.tried]
+        return True
 
     def run(self):
         """Run every step, then wait for the match to end. Return its result."""
         result = next(filter(None, map(self.do, self.strategy.steps)), None) or self.watch(lambda state: False)
         timing.match.end_round()
+        if self.collected:
+            ui.detail(f"bananas: picked up about ${self.collected:,.0f}")
         return result

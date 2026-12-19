@@ -21,6 +21,7 @@ user data somewhere else.
 | `overwrite_saves` | Replace a save on the strategy's map that has another difficulty or mode without asking. Off by default: the bot asks you. A save of the run the bot plays is always replaced. |
 | `sound` | Beep when the bot needs you. Off is silent; the taskbar still flashes. On by default. |
 | `idle_moves` | Let the cursor move now and then while the rounds run. On by default. The bot leaves the mouse alone while you are tabbed out or using it, and takes it up again once it has lain still for 15 seconds in the game. |
+| `collect_bananas` | Pick up bananas with the cursor while the rounds run, before they run out. On by default, on the same terms as `idle_moves`: never while you are tabbed out or using the mouse. |
 | `tab_out` | Alt+tab back to your previous window once the round is running. Off by default, so the game stays focused and matches follow on while you are away. Also menu **t**; applies from the next match. |
 | `screenshots` | Keep a picture of the game window when something goes wrong. Off by default. |
 | `delay_scale` | Multiplies every wait. Raise it on a slow machine. |
