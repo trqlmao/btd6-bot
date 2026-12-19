@@ -16,6 +16,7 @@ CASH_BEHAVIOR = "Cash"
 AGE_BEHAVIOR = "Age"
 PERMANENT = -1  # TimedMutator.removeAt of a buff that does not run out
 TOWER_CLASS = "Tower"
+BANK_BEHAVIOR = "Bank"
 # tower_stats() key -> field of the simulation's Tower.
 TOWER_STATS = {
     "damage": "damageDealt",
@@ -51,10 +52,9 @@ class FieldReader:
             raise problem
         return [item for item in found if item is not None]
 
-    def _now(self, use_round_time=False):
-        """Return the simulation's frame count, or that of time spent in rounds."""
-        clock = self.process.follow(self._simulation(), "roundTime" if use_round_time else "time")
-        return self._int(clock, "elapsed")
+    def _now(self):
+        """Return the simulation's frame count."""
+        return self._int(self.process.follow(self._simulation(), "time"), "elapsed")
 
     @or_none
     def bloons(self):
@@ -147,7 +147,8 @@ class FieldReader:
     def tower_stats(self):
         """Return {tower id: totals and buffs} of the placed towers, or None when they cannot be read.
 
-        Each has damage, pops, cash_earned, sees_camo, stunned and buffs.
+        Each has damage, pops, cash_earned, sees_camo, stunned, buffs and
+        bank: the {cash, capacity} of a banana farm's bank, else None.
         """
         entries = self._tower_entries()
         if entries is None:
@@ -161,17 +162,31 @@ class FieldReader:
         return self._int(entry, "Id"), {
             **{key: values[field] for key, field in TOWER_STATS.items()},
             "buffs": self._each(self._buff, self.process.items(values["mutators"])),
+            "bank": self._bank(tower),
         }
 
+    def _bank(self, tower):
+        """Return {cash, capacity} of a tower's bank, or None if it has none."""
+        for behavior in self._locked(tower, "towerBehaviors"):
+            if self.process.class_name(behavior) == BANK_BEHAVIOR:
+                capacity = self._float(self.process.follow(behavior, "bankModel"), "capacity")
+                return {"cash": self._float(behavior, "cash"), "capacity": capacity}
+        return None
+
     def _buff(self, timed):
-        """Return {id, multiplier, additive, seconds_left} of a buff; None where it has no such number."""
-        values = self.process.values(timed, "mutator", "removeAt", "useRoundTime")
-        effect = self.process.values(values["mutator"], "id", "multiplier", "additive", optional=True)
-        left = None
-        if values["removeAt"] != PERMANENT:
-            left = (values["removeAt"] - self._now(values["useRoundTime"])) / FRAMES_PER_SECOND
+        """Return {id, stacks, multiplier, additive, seconds_left} of a buff; None where it has no such number.
+
+        A stacking buff such as Ultraboost is one buff with a stack count.
+        """
+        values = self.process.values(timed, "mutator", "removeAt")
+        effect = self.process.values(
+            values["mutator"], "id", "stacks", "stackCount", "multiplier", "additive", optional=True
+        )
+        # Despite its name, removeAt counts down the frames that are left.
+        left = None if values["removeAt"] == PERMANENT else values["removeAt"] / FRAMES_PER_SECOND
         return {
             "id": effect["id"],
+            "stacks": effect.get("stacks", effect.get("stackCount")),  # the name depends on the buff
             "multiplier": effect.get("multiplier"),
             "additive": effect.get("additive"),
             "seconds_left": left,

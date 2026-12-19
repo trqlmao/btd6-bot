@@ -40,12 +40,16 @@ def field():
     heap = Heap()
     buff = heap.new("RateSupportMutator", id="Village:Rate", multiplier=0.85)
     boost = heap.new("Boost", id="Boost")
+    ultra = heap.new("OverclockPermanentMutator", id="Ultraboost", stacks=10)
     timed = [
-        heap.new("TimedMutator", mutator=buff, removeAt=-1, useRoundTime=False),
-        heap.new("TimedMutator", mutator=boost, removeAt=NOW + 120, useRoundTime=False),
+        heap.new("TimedMutator", mutator=buff, removeAt=-1),
+        heap.new("TimedMutator", mutator=boost, removeAt=120),
+        heap.new("TimedMutator", mutator=ultra, removeAt=-1),
     ]
+    bank = heap.new("Bank", cash=500.0, bankModel=heap.new("BankModel", capacity=9500.0))
     farm = heap.new(
         "Tower", damageDealt=7, pops=5, cashEarned=80.0, canTargetCamo=True, mutators=heap.new_list(timed),
+        towerBehaviors=locked(heap, [heap.new("Display"), bank]),
         **{"<IsStunned>k__BackingField": False, "<Id>k__BackingField": 546},
     )  # fmt: skip
     kind = heap.new("ProjectileModel", behaviors=heap.new_list([heap.new("CashModel")]))
@@ -127,11 +131,18 @@ def test_tower_stats_lists_totals_and_buffs(field):
         546: {
             "damage": 7, "pops": 5, "cash_earned": 80.0, "sees_camo": True, "stunned": False,
             "buffs": [
-                {"id": "Village:Rate", "multiplier": 0.85, "additive": None, "seconds_left": None},
-                {"id": "Boost", "multiplier": None, "additive": None, "seconds_left": 2.0},
+                {"id": "Village:Rate", "stacks": None, "multiplier": 0.85, "additive": None, "seconds_left": None},
+                {"id": "Boost", "stacks": None, "multiplier": None, "additive": None, "seconds_left": 2.0},
+                {"id": "Ultraboost", "stacks": 10, "multiplier": None, "additive": None, "seconds_left": None},
             ],
+            "bank": {"cash": 500.0, "capacity": 9500.0},
         }
     }  # fmt: skip
+
+
+def test_stacks_are_read_under_either_name(field):
+    poplust = field.heap.new("PoplustMutator", id="Poplust", stackCount=5)
+    assert field.game._buff(field.heap.new("TimedMutator", mutator=poplust, removeAt=-1))["stacks"] == 5
 
 
 def test_everything_is_none_outside_a_match(field):

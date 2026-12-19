@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tower and bloon models are read in full: attacks, projectiles, damage,
   buffs, banana output, abilities and bloon traits.
-- Live bloons, uncollected bananas, and every tower's damage, pops, income
-  and buffs are read during a match. The bot does not act on them yet.
+- Live bloons, uncollected bananas, and every tower's damage, pops, income,
+  bank balance and buffs (time left and stacks) are read during a match. The bot does not act on them yet.
 - `game.failures` keeps why a reader last returned nothing, and `bench`
   shows it.
 - Debug commands `look`, `watch`, `tower` and `bench` in
