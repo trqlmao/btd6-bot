@@ -43,6 +43,7 @@ ANY_UPGRADE = [5, 5, 5]  # as far as the cash and the game allow, on every path
 PRICE_MARGIN = 0.85
 CLICK_DELAY = 0.5
 PLACE_SPREADS = (PLACE_SPREAD, PLACE_SPREAD / 2, 0)  # placement tries, closer each time, the last exact
+EXACT_SPREADS = (0, 0)  # the same where a tower has to fit between others, such as in a grid of farms
 SETTLE_POLL = 0.03  # seconds between reads while a purchase settles
 STATE_GRACE = 1.0  # seconds the match state may be unreadable before the match counts as lost
 HOLD_DELAY = 0.3  # pause after a right-click that drops a held tower
@@ -304,7 +305,7 @@ class Actions:
 
     # -- buying ---------------------------------------------------------------
 
-    def place(self, kind, spot, price=None):
+    def place(self, kind, spot, price=None, exact=False):
         """Place a tower of type `kind` near `spot`. Return (where, cost), or (None, 0).
 
         Each try lands closer to, and the last exactly on, the spot. Where
@@ -312,11 +313,12 @@ class Actions:
         spot is skipped without a click, and the tower list confirms the
         placement (a free tower leaves the cash as it was). Otherwise cash
         not dropping means the spot was invalid. With a known `price`, too
-        little cash is recognised as such and not retried.
+        little cash is recognised as such and not retried. With `exact`,
+        every try lands on the spot itself.
         """
         before = self.cash()
         known = self.standing()
-        for spread in PLACE_SPREADS:
+        for spread in EXACT_SPREADS if exact else PLACE_SPREADS:
             if price and before < price:
                 break
             target = window.near(spot, spread)

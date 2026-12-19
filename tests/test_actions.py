@@ -20,6 +20,12 @@ def test_place_reports_the_cost(make_game):
     assert actions.spent == {"druid": 400}
 
 
+def test_an_exact_placement_lands_on_the_spot_itself(make_game):
+    game = make_game(1000)
+    target, _ = Actions(game, SAFE).place("druid", spot(0), exact=True)
+    assert target == spot(0)
+
+
 def test_place_gives_up_on_a_blocked_spot_after_three_tries(make_game):
     game = make_game(1000, blocked=[spot(0)])
     assert Actions(game, SAFE).place("druid", spot(0)) == (None, 0)
