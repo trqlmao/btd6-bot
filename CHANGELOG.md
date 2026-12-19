@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the recorded safe one and clear of every tower.
 - The cursor moves now and then while the rounds run, unless you are using
   the mouse. Turn it off with `idle_moves`.
-- The menu shows whether beeps, tabbing out and do not disturb are on.
+- The menu shows whether beeps and tabbing out are on.
 - The bot no longer tabs out of the game once the round runs, so it keeps
   going unattended. The new `tab_out` setting (menu **t**) brings it back.
 - **Breaking for anyone importing the package:** modules moved into
@@ -61,8 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dictionary, list and set reads check their array and its length;
   `first_value` skips removed entries; strings up to 4096 characters read.
 
-- The idle cursor and mouse paths stop at once when the game loses focus
-  or do not disturb is switched on, instead of finishing the move.
+- The idle cursor and mouse paths stop at once when the game loses focus,
+  instead of finishing the move.
 - Waits in menus were scaled by the delay scale twice.
 - MCP: starting a session needs live input; clicks and keys need a loaded
   match; limits can only be tightened; `--live` is never saved; the HTTP
@@ -99,7 +99,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sound` setting (menu 7): off makes the bot silent.
 - Menu clicks head for the next button while the screen changes, and
   menu waits are shorter.
-- Do not disturb (F7, menu d): no alerts, and no input until switched off.
 - `screenshots` setting, off by default.
 - Key bindings are read from the game; a session refuses to start when a
   key it needs is unbound or needs a modifier.

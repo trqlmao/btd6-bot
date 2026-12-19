@@ -30,8 +30,8 @@ play    session.Session(cfg, game).farm()   rotation, goals, safety.Guard
                │                   ends on the VictoryUI / DefeatUI screen
                └─ actions.Actions  place / upgrade / sell, checked by the
                                    tower list and panel, cash as fallback
-human   inputs.py: the one entry point for input. state.py (stop, pause,
-        do not disturb), motion.py (cursor, clicks, keys), alerts.py,
+human   inputs.py: the one entry point for input. state.py (stop, finish,
+        pause), motion.py (cursor, clicks, keys), alerts.py,
         habits.py (idle cursor)
 game    reader.Game: what the game knows (.state(), prices, profile...),
           one mixin per area in reader/: base (classes, cache, roots),
@@ -99,11 +99,10 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - **All input goes through `human.inputs`.** `click`, `press` and `tap` call
   `call_user` first, which blocks until BTD6 is focused. Never call
   `pyautogui` or `keyboard` directly from match code. Request flags (stop,
-  finish, pause, do not disturb) live on `inputs.state` and are thread-safe.
+  finish, pause) live on `inputs.state` and are thread-safe.
 - **Never take focus, never move the mouse while unfocused.** The user works
   on the same PC. `inputs.idle` only moves the cursor when the game is
-  focused and do not disturb is off, and stops mid-path (`HandsOff`) when
-  either changes. `Runner.rest` may move it between looks at a match, but
+  focused, and stops mid-path (`HandsOff`) when it loses focus. `Runner.rest` may move it between looks at a match, but
   only while `inputs.mouse_is_ours()`: a hand on the mouse ends that until
   the bot's next click.
 - **Only click on screens you can account for.** Menus and popups come

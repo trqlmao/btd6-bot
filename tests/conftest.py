@@ -369,7 +369,6 @@ def reset_input_state(monkeypatch):
     """Start every test with no requests, default input settings and no real key reads."""
     inputs.state.reset()
     inputs.state.configure(sound=True, screenshots=False, delay_scale=1.0)
-    inputs.state.quiet = False
     monkeypatch.setattr(human_state.keyboard, "is_pressed", lambda key: False)
 
 

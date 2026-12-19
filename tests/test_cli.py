@@ -115,5 +115,5 @@ def test_utf8_streams_survive_a_cp1252_redirect(monkeypatch):
 def test_the_menu_shows_how_its_switches_stand():
     entries = menu.with_states(menu.IDLE_MENU, {"sound": False, "tab_out": True})
     labels = [entry[1] for entry in entries if not isinstance(entry, str)]
-    assert {"Beeps: off", "Tab out: on", "Do not disturb: off"} <= set(labels)
+    assert {"Beeps: off", "Tab out: on"} <= set(labels)
     assert len(entries) == len(menu.IDLE_MENU)

@@ -51,7 +51,7 @@ The repository is private for now, so these links need access to resolve.
 - [human/habits.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/human/habits.py): What the cursor does while the bot waits: idle habits picked by a per-run mood.
 - [human/inputs.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/human/inputs.py): Human-like mouse and keyboard input, sent only while BTD6 is focused: the one door to the mouse and keys.
 - [human/motion.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/human/motion.py): Cursor motion, clicks and key presses that look like a hand on a mouse.
-- [human/state.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/human/state.py): The bot's run state: stop, finish, pause and do-not-disturb requests, and session-wide input settings.
+- [human/state.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/human/state.py): The bot's run state: stop, finish and pause requests, and session-wide input settings.
 
 ### Reading the game (game)
 

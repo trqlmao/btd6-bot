@@ -1,7 +1,7 @@
 """Getting the user's attention: beeps, taskbar flashes, and pictures of what went wrong.
 
-Nothing here touches the mouse or keyboard. With sound off nothing beeps;
-with do-not-disturb on nothing beeps or flashes, and the bot only waits.
+Nothing here touches the mouse or keyboard. With sound off nothing beeps,
+and the taskbar still flashes.
 """
 
 import time
@@ -21,8 +21,8 @@ DONE_POLL = 0.25
 
 
 def beep(*tones):
-    """Play (frequency, milliseconds) tones, unless sound is off or do-not-disturb is on."""
-    if state.sound and not state.quiet:
+    """Play (frequency, milliseconds) tones, unless sound is off."""
+    if state.sound:
         for frequency, length in tones:
             winsound.Beep(frequency, length)
 
@@ -30,7 +30,7 @@ def beep(*tones):
 def nag(still_needed, poll):
     """Beep and flash every NAG_INTERVAL while `still_needed()` and the game is not focused.
 
-    Silent while do-not-disturb is on. Returns once `still_needed()` is False.
+    Returns once `still_needed()` is False.
     """
     with timing.match.span(timing.WAIT, "for you"):
         _nag(still_needed, poll)
@@ -39,7 +39,7 @@ def nag(still_needed, poll):
 def _nag(still_needed, poll):
     """Do what `nag` describes."""
     while still_needed():
-        if not state.quiet and not window.is_focused():
+        if not window.is_focused():
             beep(*ALERT_TONES)
             window.flash()
         deadline = time.perf_counter() + NAG_INTERVAL
@@ -48,17 +48,11 @@ def _nag(still_needed, poll):
 
 
 def wait_for_window(reason):
-    """Return once BTD6 is focused and do-not-disturb is off, calling the user meanwhile."""
-
-    def blocked():
-        """Tell whether the bot may not act yet."""
-        return state.quiet or not window.is_focused()
-
-    if not blocked():
+    """Return once BTD6 is focused, calling the user meanwhile."""
+    if window.is_focused():
         return
-    if not state.quiet:
-        ui.alert(f"TAB INTO BTD6: {reason}")
-    nag(blocked, WINDOW_POLL)
+    ui.alert(f"TAB INTO BTD6: {reason}")
+    nag(lambda: not window.is_focused(), WINDOW_POLL)
 
 
 def summon(reason, done):

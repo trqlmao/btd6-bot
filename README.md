@@ -30,7 +30,6 @@ The first run needs a few positions recorded from the menu.
 | F10, or the mouse in the top-left screen corner | Stop now |
 | F9 | Stop after this match |
 | F8 | Pause or resume |
-| F7 | Do not disturb |
 
 ## How it works
 

@@ -15,7 +15,6 @@ IDLE_MENU = [
     "Play",
     ("1", "Start", "from the home screen"),
     ("m", "Medal run", "missing medals"),
-    ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
     ("b", "Beeps", "switch"),
     ("t", "Tab out", "switch"),
     "Set up",
@@ -38,7 +37,6 @@ RUNNING_MENU = [
     ("p", "Pause / resume"),
     ("f", "Finish after this match"),
     ("s", "Stop now"),
-    ("d", "Do not disturb", f"{inputs.QUIET_KEY.upper()} · hands off"),
     ("b", "Beeps", "switch"),
     ("t", "Tab out", "switch"),
     ("r", "Refresh"),
@@ -63,8 +61,8 @@ EDITS = {
 
 def with_states(entries, cfg):
     """Return menu entries with the on / off switches showing how they stand now."""
-    states = {"b": cfg.get("sound", True), "t": cfg.get("tab_out", False), "d": inputs.state.quiet}
-    labels = {"b": "Beeps", "t": "Tab out", "d": "Do not disturb"}
+    states = {"b": cfg.get("sound", True), "t": cfg.get("tab_out", False)}
+    labels = {"b": "Beeps", "t": "Tab out"}
     return [
         (entry[0], f"{labels[entry[0]]}: {'on' if states[entry[0]] else 'off'}", *entry[2:])
         if entry[0] in states and not isinstance(entry, str)
@@ -100,11 +98,6 @@ def control_session(controller, action):
     except ControlError as problem:  # the session ended while the menu was showing
         return ("warn", str(problem))
     return None
-
-
-def toggle_quiet(_controller):
-    """Switch do not disturb on or off."""
-    inputs.set_quiet(not inputs.state.quiet)
 
 
 def toggle_beeps(controller):
@@ -153,7 +146,6 @@ def look(controller, page):
 EDIT_ACTIONS = {key: lambda c, change=change: edit(c, change) for key, change in EDITS.items()}
 RUNNING_EDITS = ("2", "3", "7")  # the rest record, or change the strategy the session plays
 SHARED = {
-    "d": toggle_quiet,
     "b": toggle_beeps,
     "t": toggle_tab_out,
     "8": lambda c: look(c, "stats"),

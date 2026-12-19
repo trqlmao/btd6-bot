@@ -141,7 +141,7 @@ IDLE_HABITS = {  # what each mood tends to do, with weights
 
 
 def idle(seconds):
-    """Wait about `seconds`, sometimes moving the cursor; never while tabbed out or on do not disturb."""
+    """Wait about `seconds`, sometimes moving the cursor; never while tabbed out."""
     with timing.match.span(timing.WAIT, "idling"):
         _idle(seconds)
 
@@ -151,6 +151,6 @@ def _idle(seconds):
     end = time.perf_counter() + rand.jittered(seconds) * state.delay_scale
     while time.perf_counter() < end:
         if state.mood != "still" and rand.chance(HABIT_CHANCE) and may_move():
-            with contextlib.suppress(HandsOff):  # the user tabbed out or asked for quiet mid-habit
+            with contextlib.suppress(HandsOff):  # the user tabbed out mid-habit
                 rand.weighted_pick(IDLE_HABITS.get(state.mood, IDLE_HABITS["wander"]))()
         sleep(min(max(end - time.perf_counter(), 0), random.uniform(*IDLE_BEAT)), exact=True, scaled=False)

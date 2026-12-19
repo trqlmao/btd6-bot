@@ -1,8 +1,8 @@
 """Cursor motion, clicks and key presses that look like a hand on a mouse.
 
-Every click and key press waits until BTD6 is focused and do-not-disturb is
-off (`alerts.call_user`). A cursor path that is under way stops the moment
-either changes, by raising HandsOff, so the bot never drags the cursor
+Every click and key press waits until BTD6 is focused
+(`alerts.wait_for_window`). A cursor path that is under way stops the moment
+the game loses focus, by raising HandsOff, so the bot never drags the cursor
 across a window the user tabbed to.
 """
 
@@ -64,12 +64,12 @@ placed_at = None  # where the bot last put the cursor; anything else means a han
 
 
 class HandsOff(Exception):
-    """The game lost focus, or do-not-disturb came on, while the cursor was travelling."""
+    """The game lost focus while the cursor was travelling."""
 
 
 def may_move():
-    """Tell whether the bot may touch the mouse now: the game is focused and do-not-disturb is off."""
-    return not state.quiet and window.is_focused()
+    """Tell whether the bot may touch the mouse now: only while the game is focused."""
+    return window.is_focused()
 
 
 def mouse_is_ours():
@@ -185,7 +185,7 @@ def wait_for_still_mouse():
 
 
 def take_mouse(reason=NEEDS_WINDOW):
-    """Block until the bot may act: the game focused, do-not-disturb off, the user's hand at rest."""
+    """Block until the bot may act: the game focused and the user's hand at rest."""
     alerts.wait_for_window(reason)
     wait_for_still_mouse()
 

@@ -1,4 +1,4 @@
-"""The bot's run state: stop, finish, pause and do-not-disturb requests, and session-wide input settings.
+"""The bot's run state: stop, finish and pause requests, and session-wide input settings.
 
 The keys set the requests, and so can the menu or an MCP client from
 another thread; the bot notices at its next wait. Everything lives on one
@@ -18,14 +18,12 @@ from ..core import rand, ui
 STOP_KEY = "f10"  # hold to stop now
 FINISH_KEY = "f9"  # hold to stop once the current match is over
 PAUSE_KEY = "f8"  # press to pause, and again to resume
-QUIET_KEY = "f7"  # press for do not disturb: no alerts, and the bot keeps its hands off
 STOP_CORNER = (0, 0)  # the cursor in this screen corner also stops the bot
 KEY_POLL_INTERVAL = 0.03  # seconds between reads of the keys; stop requests are seen at once
 PAUSE_POLL = 0.05  # how often a paused bot looks for resume
 SLEEP_SLICE = 0.03  # longest single sleep, so a stop is noticed quickly
 KEYS_HELP = " · ".join(
-    f"{key.upper()} {action}"
-    for key, action in ((STOP_KEY, "stop"), (FINISH_KEY, "finish"), (PAUSE_KEY, "pause"), (QUIET_KEY, "do not disturb"))
+    f"{key.upper()} {action}" for key, action in ((STOP_KEY, "stop"), (FINISH_KEY, "finish"), (PAUSE_KEY, "pause"))
 )
 
 
@@ -40,14 +38,12 @@ class State:
     stop_requested: bool = False
     finish_requested: bool = False
     paused: bool = False
-    quiet: bool = False  # do not disturb
     sound: bool = True  # beep for attention; the taskbar flash stays either way
     screenshots: bool = False  # keep pictures of failures
     delay_scale: float = 1.0  # multiplies every wait: the config's delay scale times the session's tempo
     mood: str = "wander"  # how the cursor behaves while waiting; see habits.MOODS
     _lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
     _pause_was_down: bool = False
-    _quiet_was_down: bool = False
     _last_key_poll: float = 0.0
 
     def configure(self, sound=None, screenshots=None, delay_scale=None):
@@ -88,21 +84,6 @@ class State:
         else:
             ui.ok("resumed")
 
-    def set_quiet(self, value):
-        """Turn do-not-disturb on or off.
-
-        While it is on the bot makes no sound, flashes nothing, and does not
-        touch the mouse or keyboard; a match already running carries on.
-        """
-        with self._lock:
-            if value == self.quiet:
-                return
-            self.quiet = value
-        if value:
-            ui.info(f"Do not disturb: the bot keeps its hands off until {QUIET_KEY.upper()}")
-        else:
-            ui.ok("Do not disturb off")
-
     def poll(self):
         """Read the control keys at most every KEY_POLL_INTERVAL. Raise Stop if the bot should stop now."""
         if self.stop_requested:
@@ -120,10 +101,6 @@ class State:
             if down and not self._pause_was_down:
                 self.set_paused(not self.paused)
             self._pause_was_down = down
-            down = keyboard.is_pressed(QUIET_KEY)
-            if down and not self._quiet_was_down:
-                self.set_quiet(not self.quiet)
-            self._quiet_was_down = down
 
 
 state = State()
