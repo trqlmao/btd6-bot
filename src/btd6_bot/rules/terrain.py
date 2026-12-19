@@ -128,10 +128,14 @@ def fits(terrain, position, footprint, taken=(), on=LAND):
     return all(ground_at(near, point) in on for point in footprint_points(position, footprint))
 
 
+def over_map(fx, fy):
+    """Tell whether a window point lies on the map, clear of the shop and the bars."""
+    return PLACE_X[0] <= fx <= PLACE_X[1] and PLACE_Y[0] <= fy <= PLACE_Y[1]
+
+
 def on_window(position):
     """Tell whether a tower at `position` can be clicked: in the window, clear of the shop and the bars."""
-    fx, fy = camera.world_to_fraction(*position)
-    return PLACE_X[0] <= fx <= PLACE_X[1] and PLACE_Y[0] <= fy <= PLACE_Y[1]
+    return over_map(*camera.world_to_fraction(*position))
 
 
 def sees(terrain, position, target):

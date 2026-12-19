@@ -16,6 +16,7 @@ pressing. They are never trusted over the cash or the panel, and every
 action works without them.
 """
 
+import contextlib
 import math
 import random
 import time
@@ -25,7 +26,7 @@ from ..core import rand, ui
 from ..game import window
 from ..game.reader.match import STATUS_BUYABLE, STATUS_CLOSED, STATUS_TOO_EXPENSIVE
 from ..human import inputs
-from ..rules import camera, costs, discounts, knowledge, towers
+from ..rules import camera, costs, discounts, knowledge, terrain, towers
 
 PLACE_SPREAD = 0.012  # tower placement scatter, as a share of window height
 SAFE_SPREAD = 0.02  # same, for the empty spot clicked to deselect
@@ -322,6 +323,7 @@ class Actions:
                 break
             target = window.near(spot, spread)
             if not (known is not None and self.holding()):
+                self.leave_shop(target)
                 inputs.press(towers.key(kind))  # a held tower stays held: pressing again could drop it
             if self.spot_valid(target) is False:
                 continue  # the game shows the spot as blocked: try the next one, still holding
@@ -339,6 +341,15 @@ class Actions:
         if known is not None and self.holding() is not False:
             self.drop_held_tower()  # once, after the last try
         return None, 0
+
+    @staticmethod
+    def leave_shop(target):
+        """Move the cursor to `target` if it is not over the map: the game holds no tower while it is over the shop."""
+        cursor = window.cursor_point()
+        if cursor and terrain.over_map(cursor["fx"], cursor["fy"]):
+            return
+        with contextlib.suppress(inputs.HandsOff):  # the press waits for the user to be done
+            inputs.move(*window.to_screen(target))
 
     def paid_for(self, kind, before, after):
         """Book a placed tower's cost from the cash `before` and `after`; return it."""

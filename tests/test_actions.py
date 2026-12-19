@@ -422,3 +422,14 @@ def test_the_recorded_safe_spot_is_used_when_nothing_better_is_known(make_game):
     assert Actions(game, SAFE).empty_spot() == SAFE  # the towers cannot be read
     game.towers = list
     assert Actions(game, {"fx": 0.95, "fy": 0.5}).empty_spot() == {"fx": 0.95, "fy": 0.5}  # off the map
+
+
+@pytest.mark.parametrize(("cursor", "moves"), [({"fx": 0.9, "fy": 0.95}, 1), (None, 1), ({"fx": 0.4, "fy": 0.5}, 0)])
+def test_the_cursor_leaves_the_shop_before_a_tower_is_picked_up(make_game, monkeypatch, cursor, moves):
+    game, order = make_game(1000), []
+    monkeypatch.setattr(window, "cursor_point", lambda: cursor)
+    monkeypatch.setattr(inputs, "move", lambda *_: order.append("move"))
+    press = inputs.press
+    monkeypatch.setattr(inputs, "press", lambda key: (order.append("press"), press(key)))
+    Actions(game, SAFE).place("druid", spot(0))
+    assert order[: moves + 1] == ["move"] * moves + ["press"]

@@ -382,6 +382,7 @@ def reset_input_state(monkeypatch):
 def game_window(monkeypatch):
     """A 1600x900 game window at (100, 50), without a running game."""
     monkeypatch.setattr(window, "rect", lambda: (100, 50, 1600, 900))
+    monkeypatch.setattr(window, "cursor_point", lambda: {"fx": 0.5, "fy": 0.5})
 
 
 @pytest.fixture

@@ -104,6 +104,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A tower picked up while the cursor was over the shop was placed without
+  checking its spot first, and sometimes not at all.
 - In a match, upgrade discounts from monkey knowledge were taken off twice
   when planning purchases.
 - The history recorded matches as ending on round 1.
