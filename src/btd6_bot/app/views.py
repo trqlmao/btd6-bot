@@ -207,7 +207,7 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     """Propose a strategy for the loaded map (see rules.maker), save it as `name` and its spots in `cfg`, or raise.
 
     Replaces only a strategy made this way before. Returns {"strategy",
-    "path", "map", "gaps" (rounds without an answer), "buys", "cash_left",
+    "path", "rounds" ([first, last]), "map", "gaps" (rounds without an answer), "buys", "cash_left",
     "no_key" (towers left out because the bot cannot press their key)}.
     """
     if difficulty not in maps.MODES or mode not in maps.MODES[difficulty]:
@@ -224,7 +224,7 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     entry = settings.map_entry(cfg, map_name)
     if entry is None:
         raise ControlError(f"The menu location of {map_name} is not known.")
-    numbers, sets, bloons = match_numbers(game, difficulty, mode), game.round_sets(), game.bloon_models()
+    numbers, sets, bloons = match_numbers(game, difficulty, mode), game.round_sets(), game.bloon_models(base=True)
     if not sets or not bloons:
         raise ControlError("Round data cannot be read.")
     bindings = game.hotkeys()
@@ -253,8 +253,28 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
             entry["spots"]["safe"] = safe
     settings.save(cfg)
     no_key = [kind for kind in maker.SHOOTERS if kind in unusable]
-    return {"strategy": name, "path": str(path), "map": map_name, "gaps": found["gaps"], "buys": found["buys"],
+    rounds_played = [numbers[0]["first"], numbers[0]["last"]]
+    return {"strategy": name, "path": str(path), "rounds": rounds_played, "map": map_name,
+            "gaps": found["gaps"], "buys": found["buys"],
             "cash_left": found["cash_left"], "no_key": no_key}  # fmt: skip
+
+
+def copy_made(cfg, name, map_name):
+    """Return what make_strategy saved as `name`: its text and its spots, for put_back."""
+    spots = cfg["maps"][map_name]["spots"]
+    text = strategy.available()[name].read_text(encoding="utf-8")
+    return text, {spot: at for spot, at in spots.items() if spot.startswith(f"{name}-")}
+
+
+def put_back(cfg, name, map_name, copied):
+    """Save again what copy_made returned."""
+    text, spots = copied
+    strategy.save_user(name, text)
+    with settings.config_lock:
+        entry = cfg["maps"][map_name]
+        kept = {spot: at for spot, at in entry["spots"].items() if not spot.startswith(f"{name}-")}
+        entry["spots"] = {**kept, **spots}
+    settings.save(cfg)
 
 
 def match_numbers(game, difficulty, mode):

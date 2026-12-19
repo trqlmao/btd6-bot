@@ -48,6 +48,7 @@ DIFFICULTIES = {"easy": at(840, 550, LARGE), "medium": at(1280, 550, LARGE), "ha
 # bottom rows are assumed to share the hard positions: not measured.
 MODE_SLOTS = {
     "standard": at(850, 780, MEDIUM),
+    "far_left": at(416, 580, MEDIUM),
     "top_left": at(1280, 600, MEDIUM),
     "top_middle": at(1710, 600, MEDIUM),
     "top_right": at(2140, 600, MEDIUM),
@@ -55,8 +56,8 @@ MODE_SLOTS = {
     "bottom_middle": at(1710, 980, MEDIUM),
     "bottom_right": at(2140, 980, MEDIUM),
 }
-# Which slot each mode sits in, per difficulty. Easy Sandbox in bottom_left
-# is not measured (the hard Sandbox button sits apart, at 416,580).
+# Which slot each mode sits in, per difficulty. Where Medium has Sandbox is
+# not known.
 MODES = {
     "easy": {"standard": "standard", "primary_only": "top_left", "deflation": "top_middle", "sandbox": "bottom_left"},
     "medium": {
@@ -73,6 +74,7 @@ MODES = {
         "alternate_rounds": "bottom_left",
         "impoppable": "bottom_middle",
         "chimps": "bottom_right",
+        "sandbox": "far_left",
     },
 }
 # What the game itself calls a mode, where that differs from the name here

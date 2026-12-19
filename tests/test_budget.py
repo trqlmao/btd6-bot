@@ -26,6 +26,7 @@ MODES = {
         {"kind": "StartingCashModModel", "changeBase": 650.0, "addition": 0.0, "multiplier": 0.0},
         {"kind": "SellMultiplierModModel", "multiplier": 0.0, "addition": 0.699999988079071},
         {"kind": "GlobalCostModModel", "multiplier": 1.0800000429153442},
+        {"kind": "GlobalSpeedModModel", "multiplier": 1.25, "addition": 0.0},
         {"kind": "StartingRoundModModel", "round": 3},
         {"kind": "EndRoundModModel", "round": 80},
     ],
@@ -155,7 +156,7 @@ def test_obstacles_get_dearer_one_after_the_other():
     [
         ("easy", "standard", {"cash": 650, "first": 1, "last": 40, "price": 0.85, "sell": 0.7, "income": 1}),
         ("easy", "deflation", {"cash": 20_000, "first": 31, "last": 60, "income": 0, "locked": ["BananaFarm"]}),
-        ("hard", "half_cash", {"cash": 325, "first": 3, "last": 80, "income": 0.5}),
+        ("hard", "half_cash", {"cash": 325, "first": 3, "last": 80, "income": 0.5, "speed": 1.25}),
         ("hard", "impoppable", {"first": 6, "last": 100, "price": 1.2, "knowledge": True}),
         ("hard", "chimps", {"first": 6, "last": 100, "price": 1.08, "sell": 0, "knowledge": False}),
     ],

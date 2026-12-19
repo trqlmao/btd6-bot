@@ -7,7 +7,7 @@ its difficulty first and those of its mode after them.
 
 from .maps import MEDAL_IDS
 
-START = {"cash": 0.0, "first": 1, "last": 0, "price": 1.0, "sell": 0.0, "income": 1.0,
+START = {"cash": 0.0, "first": 1, "last": 0, "price": 1.0, "sell": 0.0, "income": 1.0, "speed": 1.0,
          "knowledge": True, "locked": [], "round_set": "DefaultRoundSet"}  # fmt: skip
 
 
@@ -24,6 +24,8 @@ def apply(setup, change):
         setup["last"] = change["round"]
     elif kind == "GlobalCostModModel":  # these add up: Impoppable is Hard's 8% and 12% more
         setup["price"] = round(setup["price"] + change["multiplier"] - 1, 4)
+    elif kind == "GlobalSpeedModModel":  # of the bloons
+        setup["speed"] *= change["multiplier"]
     elif kind == "SellMultiplierModModel":
         setup["sell"] = round(setup["sell"] * change["multiplier"] + change["addition"], 4)
     elif kind == "ModifyAllCashModModel":

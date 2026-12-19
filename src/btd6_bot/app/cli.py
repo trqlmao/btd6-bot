@@ -12,6 +12,7 @@ btd6-bot timings            where the time of the last matches went
 btd6-bot results            how well each strategy did: wins, leaks, cost
 btd6-bot test --rounds 1-40 send rounds at a strategy in Sandbox and see what leaks
 btd6-bot make --strategy N  propose a strategy for the open map and save it as N
+btd6-bot solve --strategy N --map M  make, test in Sandbox and improve until nothing leaks
 btd6-bot budget             whether the strategy can pay for its steps in time
 btd6-bot live               damage, income and XP of the match you are playing
 btd6-bot account            the account overview and every account page
@@ -27,7 +28,7 @@ import argparse
 from ..core import settings, ui
 from ..human import inputs
 from ..rules import maps, towers
-from . import editors, mcp_server, pages, reports
+from . import editors, mcp_server, pages, reports, solving
 from .control import ControlError, Controller
 from .menu import menu, start
 
@@ -44,6 +45,7 @@ COMMANDS = [
     "test",
     "budget",
     "make",
+    "solve",
     "live",
     "account",
     "config",
@@ -77,6 +79,28 @@ def test_strategy(controller, rounds):
         reports.show_test(controller.test(controller.cfg["strategy"], int(first), int(last or first)))
     except inputs.Stop:
         ui.warn("Stopped by you.")
+    except (ControlError, RuntimeError) as problem:
+        ui.error(str(problem))
+
+
+def solve(controller, args):
+    """Make, test and improve a strategy for the `solve` command."""
+
+    def report(attempt, made, found):
+        ui.heading(f"Attempt {attempt}: {len(made['buys'])} buys")
+        reports.show_test(found)
+
+    try:
+        if not args.strategy or not args.map:
+            raise ControlError("Give --strategy NAME and --map MAP.")
+        found = solving.solve(
+            controller, args.strategy, args.map, args.difficulty, args.mode, max(args.passes, 1), report
+        )
+        held = found["best"]["holds_to"]
+        how = f"holds to round {held}" if held else "leaks at once"
+        (ui.ok if found["solved"] else ui.warn)(f"{len(found['attempts'])} attempts; the best one {how}")
+    except inputs.Stop:
+        ui.warn("Stopped by you. The best attempt so far is kept.")
     except (ControlError, RuntimeError) as problem:
         ui.error(str(problem))
 
@@ -116,8 +140,10 @@ def parser():
     found.add_argument("--hours", type=float, help="run: stop after this many hours (overrides the saved limit)")
     found.add_argument("--towers", type=towers.parse_plan, help='run: towers to farm, e.g. "druid:2-0-5 ace:2-0-5"')
     found.add_argument("--strategy", help="run, calibrate, test, budget: use this strategy instead of the saved one")
-    found.add_argument("--difficulty", default="easy", choices=list(maps.MODES), help="make: the difficulty")
-    found.add_argument("--mode", default="standard", help="make: the mode, such as deflation")
+    found.add_argument("--difficulty", default="easy", choices=list(maps.MODES), help="make, solve: the difficulty")
+    found.add_argument("--map", help="solve: the map, such as end_of_the_road")
+    found.add_argument("--passes", type=int, default=5, help="solve: attempts at most")
+    found.add_argument("--mode", default="standard", help="make, solve: the mode, such as deflation")
     found.add_argument("--rounds", default="1-40", metavar="FIRST-LAST", help="test: the rounds to send")
     found.add_argument("--copy", metavar="NAME", help="strategies: copy NAME into your folder to edit it")
     found.add_argument("--mcp", metavar="PORT", type=int, nargs="?", const=mcp_server.DEFAULT_PORT,
@@ -155,6 +181,7 @@ def main(argv=None):
         "stats": reports.show_stats,
         "timings": lambda: reports.show_timings(cfg),
         "results": reports.show_results,
+        "solve": lambda: solve(controller, args),
         "make": lambda: reports.make_strategy(controller, args.strategy, args.difficulty, args.mode),
         "budget": lambda: reports.show_budget(controller),
         "test": lambda: test_strategy(controller, args.rounds),

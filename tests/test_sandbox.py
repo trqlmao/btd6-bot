@@ -130,6 +130,13 @@ def test_a_round_that_never_ends_stops_the_test(test_it, monkeypatch):
     assert found["holds_to"] == 20 and "did not end" in found["notes"][-1]  # what was found before is kept
 
 
+def test_enough_leaks_end_the_test_early(test_it, monkeypatch):
+    game = FakeSandbox(leaks=dict.fromkeys(range(20, 30), 5))
+    make = sandbox.test
+    monkeypatch.setattr(sandbox, "test", lambda *args: make(*args, most_leaks=2))
+    assert test_it(game, 20, 29)["leaks"] == [20, 21]
+
+
 def test_a_tower_page_over_the_match_is_closed(test_it):
     game = FakeSandbox()
     game.page = "TowerUpgradesUI"

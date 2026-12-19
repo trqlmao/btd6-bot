@@ -81,14 +81,18 @@ class Sandbox:
 
     def clear(self, actions):
         """Close a tower's info page and deselect the tower, which would lie over the round controls."""
+        self.close_page()
+        if actions.tower_selected():
+            actions.deselect()
+
+    def close_page(self):
+        """Close a tower's info page; raise if any other screen is open over the match."""
         for _ in range(TRIES):
             if self.screen() == INFO_PAGE:
                 inputs.press("esc")
                 self.settled(lambda: self.screen() is None)
         if self.screen() is not None:
             raise RuntimeError(f"The screen {self.screen()} is open over the match.")
-        if actions.tower_selected():
-            actions.deselect()
 
     def screen(self):
         """Return the name of the screen over the match, or None."""
@@ -163,13 +167,14 @@ class Sandbox:
         return trial.damage
 
 
-def test(game, runner, first, last):
+def test(game, runner, first, last, most_leaks=None):
     """Test the strategy of `runner` on rounds `first` to `last`. Return what happened.
 
     {"strategy", "rounds" (see Sandbox.play_round), "leaks" ([round]),
     "holds_to" (the last round before anything got through, None if the
     first one leaked), "notes"}. A round that never ends, or cannot be
-    started, stops the test; what was found until then is kept.
+    started, stops the test; what was found until then is kept. So do
+    `most_leaks` rounds that leaked.
     """
     sandbox = Sandbox(game)
     if game.towers():
@@ -194,6 +199,8 @@ def test(game, runner, first, last):
                 (ui.warn if lost else ui.ok)(f"round {number}: {f'{lost:,} lives lost' if lost else 'held'}")
                 if not row["finished"]:
                     raise RuntimeError(f"Round {number} did not end.")
+                if most_leaks and sum(bool(one["lives_lost"]) for one in rows) >= most_leaks:
+                    raise RuntimeError(f"{most_leaks} rounds leaked.")
     except RuntimeError as problem:
         if not rows:
             raise

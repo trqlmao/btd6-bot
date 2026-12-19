@@ -134,6 +134,17 @@ strategy and its spots under the name you give.
 This is an estimate. Slows, buffs, abilities and heroes are left out, and so
 are towers that need aiming or have no hotkey in the game. Test the result in Sandbox before playing it.
 
+`solve` does the rounds of making, testing and improving by itself:
+
+```powershell
+btd6-bot solve --strategy my-plan --map end_of_the_road --difficulty hard
+```
+
+After each test it plans more strength for the rounds that leaked, up to
+`--passes` times (5 by default), and keeps the best attempt. It leaves a
+Sandbox match that is open, but no other. On Hard one pass can take half an
+hour or more.
+
 ## Testing a strategy in Sandbox
 
 ```powershell

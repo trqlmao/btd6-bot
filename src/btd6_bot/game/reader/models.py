@@ -103,8 +103,11 @@ class ModelReader:
         return None
 
     @or_none
-    def bloon_models(self):
+    def bloon_models(self, base=False):
         """Return {bloon id: traits} for every bloon, or None.
+
+        As they are in the loaded match, or with `base` before any
+        difficulty, mode or knowledge changed them.
 
         Traits are the keys of BLOON_FIELDS plus tags and children (the
         bloon ids it spawns when popped). `properties` is the game's bit
@@ -112,7 +115,7 @@ class ModelReader:
         """
         process = self.process
         found = {}
-        for address in process.pointers(process.follow(self._current_model(), "bloons")):
+        for address in process.pointers(process.follow(self._model() if base else self._current_model(), "bloons")):
             values = process.values(address)
             found[values["id"]] = {
                 **{key: values[field] for key, field in BLOON_FIELDS.items()},

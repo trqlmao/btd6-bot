@@ -46,7 +46,7 @@ core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py,
 rules   pure: abilities, bananas, terrain, towers, maps, camera, knowledge, discounts, costs, damage, needs, live,
         paragon, rounds, progress,
         records, trials, budget,
-        modes, maker
+        modes, maker, solver
 ```
 
 `reader.Game.state()` returns `{cash, health, lives, round, won, lost,

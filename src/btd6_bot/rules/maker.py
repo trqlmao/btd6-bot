@@ -24,6 +24,7 @@ UNSUPPORTED = ("sandbox", "double_hp_moabs", "reverse", "apopalypse")  # modes w
 
 SPREAD_SECONDS = 8.0  # for how long a round's bloons keep coming past one place
 ENOUGH = 3.0  # times as strong as needed is strong enough to stop buying
+SAVE_ROUNDS = 8  # how far ahead it may save for something better
 CROWD = 4  # bloons one shot is taken to hit at most, whatever its pierce
 MARGIN = 1.5  # times the health of a round that the towers should be able to take off
 SCATTER = 3.0  # world units a placed tower may lie off its spot, kept free around each
@@ -139,11 +140,11 @@ class Maker:
 
         numbers    (setup, effects, income, tables, locked) as budget.Walk takes them
         rounds     the round set, [[(bloon id, count)]]
-        bloons     reader.Game.bloon_models()
+        bloons     reader.Game.bloon_models(base=True)
         now        reader.Game.terrain()
         model      function from a tower's name to its model tree or None
         footprint  function from a model tree to its footprint or None
-        margins    {round: factor} to raise MARGIN by from that round on
+        margins    {round: factor} to raise MARGIN by for that round
         """
         self.setup, self.effects, self.income, self.tables, self.locked = numbers
         self.model, self.footprint = model, footprint
@@ -198,7 +199,7 @@ class Maker:
 
     def margin(self, number):
         """Return how many times a round's health the defence needs."""
-        return MARGIN * math.prod(factor for start, factor in self.margins.items() if number >= start)
+        return MARGIN * self.margins.get(number, 1.0)
 
     def strength(self, number, team):
         """Return how well `team` handles round `number`: 1 or more is enough.
@@ -209,7 +210,7 @@ class Maker:
         """
         load = 0.0
         for kind, need in self.demands[number].items():
-            speed = max(need["travel"] / need["health"], 1.0)
+            speed = max(need["travel"] / need["health"], 1.0) * self.setup["speed"]
             power = sum(self.power(tower["build"], tower["position"], kind, speed) for tower in team)
             if not power:
                 return 0.0
@@ -366,11 +367,15 @@ class Maker:
         before = self.strength(weakest, self.team)
         if before >= ENOUGH:
             return False
-        gains = [((min(self.strength(weakest, option["team"]), ENOUGH) - before) / option["cost"], index, option)
-                 for index, option in enumerate(self.options(spare))]  # fmt: skip
+        until = min(self.round + SAVE_ROUNDS, weakest)
+        coming = sum(self.income[number] + self.earnings() for number in range(self.round, until))
+        gains = []
+        for index, option in enumerate(self.options(spare + coming)):
+            gained = min(self.strength(weakest, option["team"]), ENOUGH) - before
+            gains.append((gained / math.sqrt(option["cost"]), index, option))
         gain, _, option = max(gains, default=(0, 0, None))
-        if gain <= 0:
-            return False
+        if gain <= 0 or option["cost"] > spare:
+            return False  # worth saving for
         self.buy(option)
         return True
 

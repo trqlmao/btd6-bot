@@ -136,12 +136,12 @@ class Controller:
             f"Session: {self.session.summary()}. Bot time today: {ui.hours(records.seconds_today(settings.history()))}"
         )
 
-    def test(self, name, first, last):
+    def test(self, name, first, last, most_leaks=None, fresh=False):
         """Test strategy `name` in Sandbox on rounds `first` to `last`, in the calling thread (see play.sandbox).
 
         Uses the Sandbox match that is loaded if it is empty and on the
-        right map, or starts one from the home screen. Raise ControlError if
-        it cannot start.
+        right map, or starts one from the home screen; with `fresh` it
+        leaves the loaded one first. Raise ControlError if it cannot start.
         """
         try:
             plan = strategy.load(name)
@@ -156,22 +156,44 @@ class Controller:
             raise ControlError("A session is running.")
         game, place = self.attach(), settings.map_entry(self.cfg, plan.map)
         with driving():
-            tester = session.Session(self.cfg, game)
-            unusable = tester.load_keys()
+            unusable = self.open_sandbox(plan.map, plan.difficulty, fresh)
             unbound = {tower["type"]: unusable[tower["type"]] for tower in plan.towers.values()
                        if tower["type"] in unusable}  # fmt: skip
             if unbound:
                 listed = "; ".join(f"{kind}: {why}" for kind, why in unbound.items())
                 raise ControlError(f"Towers the strategy needs cannot be picked up ({listed}).")
-            info = game.match_info()
-            if info is None:
-                difficulty = plan.difficulty if "sandbox" in maps.MODES[plan.difficulty] else "easy"
-                tester.navigator.reach_home()
-                tester.navigator.enter_match(plan.map, place, difficulty, "sandbox")
-            elif info["map"] != place["game_name"]:
-                raise ControlError(f"The match that is loaded is on {info['map']}, not on {plan.map}.")
             moves = Runner(Actions(game, place["spots"]["safe"]), game, plan, place["spots"], place["lists"])
-            return sandbox.test(game, moves, first, last)
+            found = sandbox.test(game, moves, first, last, most_leaks)
+        tested_on = (game.match_info() or {}).get("difficulty")
+        if tested_on and not maps.is_named(plan.difficulty, tested_on):
+            found["notes"].append(f"tested on {tested_on}: bloons move at another speed on {plan.difficulty}")
+        return found
+
+    def open_sandbox(self, map_name, difficulty, fresh=False):
+        """Have a Sandbox match loaded on a map; the caller holds driving(). Return the keys that cannot be pressed.
+
+        On the strategy's difficulty where the place of its Sandbox button
+        is known, else on Easy. Only a Sandbox match is ever left for it.
+        """
+        game, place = self.attach(), settings.map_entry(self.cfg, map_name)
+        if place is None:
+            raise ControlError(f"The menu location of {map_name} is not known.")
+        tester = session.Session(self.cfg, game)
+        unusable = tester.load_keys()
+        info = game.match_info()
+        if info and info["mode"] != sandbox.SANDBOX:
+            raise ControlError("A match is loaded that is not Sandbox. Leave it first.")
+        if info and fresh:
+            sandbox.Sandbox(game).close_page()
+            tester.navigator.reach_home(leave_match=True)
+            info = None
+        if info is None:
+            tester.navigator.reach_home()
+            on = difficulty if "sandbox" in maps.MODES[difficulty] else "easy"
+            tester.navigator.enter_match(map_name, place, on, "sandbox")
+        elif not maps.is_map(map_name, info["map"], place.get("game_name")):
+            raise ControlError(f"The match that is loaded is on {info['map']}, not on {map_name}.")
+        return unusable
 
     def wait(self):
         """Block until the session ends, staying responsive to Ctrl+C."""
