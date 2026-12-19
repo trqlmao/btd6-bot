@@ -9,7 +9,7 @@ import math
 import random
 import time
 
-from ..core import rand
+from ..core import rand, timing
 from ..game import window
 from .motion import HandsOff, glide, may_move, move, position
 from .state import sleep, state
@@ -142,6 +142,12 @@ IDLE_HABITS = {  # what each mood tends to do, with weights
 
 def idle(seconds):
     """Wait about `seconds`, sometimes moving the cursor; never while tabbed out or on do not disturb."""
+    with timing.match.span(timing.WAIT, "idling"):
+        _idle(seconds)
+
+
+def _idle(seconds):
+    """Do what `idle` describes."""
     end = time.perf_counter() + rand.jittered(seconds) * state.delay_scale
     while time.perf_counter() < end:
         if state.mood != "still" and rand.chance(HABIT_CHANCE) and may_move():

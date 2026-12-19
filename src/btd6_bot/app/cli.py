@@ -8,6 +8,7 @@ btd6-bot calibrate          record the map positions of the current strategy
 btd6-bot screens            record screen probes
 btd6-bot strategies         list strategies; --copy NAME to get one to edit
 btd6-bot stats              what the bot has done so far
+btd6-bot timings            where the time of the last matches went
 btd6-bot account            the account overview and every account page
 btd6-bot config             show the settings and where they are stored
 btd6-bot mcp [--live]       serve MCP on stdin/stdout, for an agent's client to start
@@ -25,7 +26,7 @@ from .control import Controller
 from .menu import menu, start
 
 MCP_MISSING = 'The MCP server needs an extra package: pip install "btd6-bot[mcp]"'
-COMMANDS = ["menu", "run", "calibrate", "screens", "strategies", "stats", "account", "config", "mcp"]
+COMMANDS = ["menu", "run", "calibrate", "screens", "strategies", "stats", "timings", "account", "config", "mcp"]
 
 
 def run_to_the_end(controller, runs, hours, plan):
@@ -106,6 +107,7 @@ def main(argv=None):
         "screens": lambda: editors.record_screens(cfg),
         "strategies": lambda: reports.show_strategies(args.copy),
         "stats": reports.show_stats,
+        "timings": lambda: reports.show_timings(cfg),
         "account": lambda: pages.show_everything(controller),
         "config": lambda: show_config(cfg),
     }

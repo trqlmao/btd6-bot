@@ -254,6 +254,15 @@ def match_view(game):
     return {"towers": placed, "selected": game.selected_tower(), "placement": game.placement()}
 
 
+def timings(cfg):
+    """Return where the time of the strategy's last matches went (see records.timings), or raise."""
+    key = cfg["strategy"]
+    found = records.timings([entry for entry in settings.history() if entry.get("strategy") == key])
+    if found is None:
+        raise ControlError(f"No timed match of {key} yet. Timings come with the next one it finishes.")
+    return {"strategy": key, **found}
+
+
 def safety_view(game, cfg):
     """Return the account flag, the safety rules, today's and this week's play, and what blocks play now."""
     rules = safety.policy(cfg)

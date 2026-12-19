@@ -87,6 +87,7 @@ The repository is private for now, so these links need access to resolve.
 
 - [core/rand.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/core/rand.py): Small random helpers shared by the humanised parts of the bot.
 - [core/settings.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/core/settings.py): User settings and run history, kept outside the repository.
+- [core/timing.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/core/timing.py): Where a match's time goes, and the bot's CPU and memory use.
 - [core/ui.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/core/ui.py): Terminal output and prompts, drawn with rich.
 
 ## Tests
@@ -110,6 +111,7 @@ The repository is private for now, so these links need access to resolve.
 - [test_rules_edges.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_rules_edges.py): Edge cases of the pure rules: bad reads and odd input never reach the arithmetic.
 - [test_screens.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_screens.py): Screen probes against made-up pictures.
 - [test_settings.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_settings.py): Config defaults, migration of older layouts, and the run history.
+- [test_timing.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_timing.py): Match timings, their averages and the timings page.
 - [test_towers.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_towers.py): Tower names, upgrade notation, game ids and key bindings.
 - [test_views.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_views.py): The shared views behind the menu pages and the MCP tools.
 - [test_camera.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_camera.py): rules.camera: world units against window fractions.

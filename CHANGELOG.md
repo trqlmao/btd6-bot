@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tower and bloon models are read in full: attacks, projectiles, damage,
   buffs, banana output, abilities and bloon traits.
+- Match timings: time per phase, menu step, strategy step and round, and
+  the bot's own processor and memory use. See them with `btd6-bot timings`,
+  on the statistics page or with the MCP tool `timings`.
 - Live bloons, uncollected bananas, and every tower's damage, pops, income,
   range, bank balance and buffs (time left and stacks) are read during a match. The bot does not act on them yet.
 - A placed tower's real stats with its buffs applied, next to its base

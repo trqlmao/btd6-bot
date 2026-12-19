@@ -8,7 +8,7 @@ lost flags.
 
 import time
 
-from ..core import rand, ui
+from ..core import rand, timing, ui
 from ..game import screens
 from ..human import inputs
 from ..rules import records, towers
@@ -105,6 +105,7 @@ class Runner:
     def step_start(self, step):
         """Start the round on fast-forward and hand the PC back to the user."""
         inputs.press(towers.key("start"))  # start
+        timing.match.start_round()
         # The same key toggles fast-forward, which the game remembers between
         # matches. Where its state can be read it is only pressed when needed.
         fast = self.game.fast_forward()  # None when unread: press, as a match starts without it
@@ -159,7 +160,11 @@ class Runner:
 
     def do(self, step):
         """Run one step. Return the match result if the match ended during it."""
-        return getattr(self, f"step_{step['do']}")(step)
+        run = getattr(self, f"step_{step['do']}")
+        if step["do"] == "shuffle":
+            return run(step)  # its inner steps are timed instead
+        with timing.match.span(timing.STEP, step["do"]):
+            return run(step)
 
     # -- waiting --------------------------------------------------------------
 
@@ -274,6 +279,7 @@ class Runner:
             if result:
                 return result
             if state is not None:
+                timing.match.mark_round(state["round"])
                 if done(state):
                     return None
                 if self.ending(state):
@@ -304,8 +310,6 @@ class Runner:
 
     def run(self):
         """Run every step, then wait for the match to end. Return its result."""
-        for step in self.strategy.steps:
-            result = self.do(step)
-            if result:
-                return result
-        return self.watch(lambda state: False)
+        result = next(filter(None, map(self.do, self.strategy.steps)), None) or self.watch(lambda state: False)
+        timing.match.end_round()
+        return result

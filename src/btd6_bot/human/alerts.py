@@ -9,7 +9,7 @@ import winsound
 
 import pyautogui
 
-from ..core import settings, ui
+from ..core import settings, timing, ui
 from ..game import window
 from .state import sleep, state
 
@@ -32,6 +32,12 @@ def nag(still_needed, poll):
 
     Silent while do-not-disturb is on. Returns once `still_needed()` is False.
     """
+    with timing.match.span(timing.WAIT, "for you"):
+        _nag(still_needed, poll)
+
+
+def _nag(still_needed, poll):
+    """Do what `nag` describes."""
     while still_needed():
         if not state.quiet and not window.is_focused():
             beep(*ALERT_TONES)

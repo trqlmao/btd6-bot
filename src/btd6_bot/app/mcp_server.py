@@ -353,6 +353,11 @@ def build(controller):
         return views.account_progress(controller.attach())
 
     @tool
+    def timings() -> dict:
+        """Return where the time of the strategy's last matches went, by round and menu step, and the bot's CPU use."""
+        return views.timings(controller.cfg)
+
+    @tool
     def lifetime_stats() -> dict:
         """Return the game's lifetime counters (games played, bloons popped, cash earned...)."""
         return views.lifetime_stats(controller.attach())

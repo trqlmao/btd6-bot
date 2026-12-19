@@ -2,7 +2,7 @@
 
 A record is one dict per finished match, as `settings.record_run` writes it:
 {"day": "YYYY-MM-DD", "strategy", "tower", "result", "seconds", "spent",
-"level_ups", "xp", "monkey_money"}. Nothing here reads files.
+"level_ups", "xp", "monkey_money", "timing"}. Nothing here reads files.
 """
 
 import datetime
@@ -12,6 +12,8 @@ from collections import Counter
 DAY_FORMAT = "%Y-%m-%d"
 SECONDS_PER_HOUR = 3600
 RECENT_MATCHES = 10  # matches averaged for "about +N per match"
+TIMED_MATCHES = 20  # matches averaged for where the time goes
+TIMED_GROUPS = ("phase", "menu", "step", "wait")  # as core/timing.py names them
 
 # How a match can end.
 VICTORY = "victory"
@@ -74,6 +76,60 @@ def expected_xp(records, strategy_key, tower):
 def expected_money(records, strategy_key):
     """Return the average monkey money of a strategy's last won matches, or None."""
     return average_gain(records, "monkey_money", strategy=strategy_key)
+
+
+def timings(entries, recent=TIMED_MATCHES):
+    """Average the timings of the last `recent` finished matches that have them, or None.
+
+    Returns {"matches", "seconds" (per match), "spans" ({group: [{"name",
+    "times", "seconds", "average", "longest"}]}, times and seconds per
+    match, most time first), "rounds" ([{"round", "average", "longest"}] by
+    round), "cpu_share" (of one processor core) and "memory_mb" (the most
+    seen, or None)}.
+    """
+    timed = [entry["timing"] for entry in entries if entry.get("timing") and entry.get("result") not in ABORTED]
+    timed = timed[-recent:]
+    if not timed:
+        return None
+    spans, rounds = {}, {}
+    for timing in timed:
+        for group in TIMED_GROUPS:
+            for name, (times, seconds, longest) in timing.get(group, {}).items():
+                spans.setdefault(group, {}).setdefault(name, []).append((times, seconds, longest))
+        for number, seconds in timing.get("rounds", []):
+            rounds.setdefault(number, []).append(seconds)
+    total = sum(timing["seconds"] for timing in timed)
+    return {
+        "matches": len(timed),
+        "seconds": total / len(timed),
+        "spans": {
+            group: sorted((span_average(name, seen, len(timed)) for name, seen in names.items()), key=_most_time)
+            for group, names in spans.items()
+        },
+        "rounds": [
+            {"round": number, "average": sum(seen) / len(seen), "longest": max(seen)}
+            for number, seen in sorted(rounds.items())
+        ],
+        "cpu_share": sum(timing["cpu"] for timing in timed) / total if total else 0,
+        "memory_mb": max((timing["memory_mb"] for timing in timed if timing.get("memory_mb")), default=None),
+    }
+
+
+def span_average(name, seen, matches):
+    """Return one row of timings() from the (times, seconds, longest) of a span in each match."""
+    times, seconds = sum(entry[0] for entry in seen), sum(entry[1] for entry in seen)
+    return {
+        "name": name,
+        "times": times / matches,
+        "seconds": seconds / matches,
+        "average": seconds / times,
+        "longest": max(entry[2] for entry in seen),
+    }
+
+
+def _most_time(row):
+    """Sort key: the row that took the most time first."""
+    return -row["seconds"]
 
 
 def totals(entries):

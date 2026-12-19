@@ -350,3 +350,5 @@ def test_the_end_screen_summary_is_recorded(monkeypatch):
     assert run.navigator.calls == ["reach_home", "enter_match", "go_home"]
     assert recorded[0]["monkey_money"] == 66
     assert recorded[0]["final_round"] == 40 and recorded[0]["freeplay"] is False
+    assert list(recorded[0]["timing"]["phase"]) == ["entering the match", "playing", "returning home"]
+    assert list(recorded[0]["timing"]["phase"]) == ["entering the match", "playing", "returning home"]

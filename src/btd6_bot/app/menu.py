@@ -131,6 +131,7 @@ def look(controller, page):
     ui.clear()
     if page == "stats":
         reports.show_stats(controller.game)
+        reports.show_timings(controller.cfg)
         ui.back()
     else:
         pages.account_menu(controller)

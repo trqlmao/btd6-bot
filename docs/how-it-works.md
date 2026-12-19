@@ -198,4 +198,8 @@ makes sure only one thing drives the mouse at a time, across processes.
 
 Each finished match is appended to `%APPDATA%\btd6-bot\history.jsonl`: the
 result, time taken, cash spent per tower, tower XP gained, monkey money
-gained and level-ups. Forecasts and statistics come from that file.
+gained, level-ups and timings. Forecasts and statistics come from that file.
+
+`btd6-bot timings` averages the last 20 matches of your strategy: time per
+phase, menu step, strategy step and round, and the processor time and memory
+the bot itself used.

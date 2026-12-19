@@ -39,7 +39,8 @@ game    reader.Game: what the game knows (.state(), prices, profile...),
           on process.Process: read-only memory, IL2CPP classes by name
           from the type-definition table, fields by name
         window.py (position, focus), screens.py (probes)
-core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py
+core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py,
+        timing.py (where a match's time goes)
 rules   pure: towers, maps, camera, knowledge, discounts, paragon, rounds, progress,
         records
 ```
@@ -134,6 +135,8 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
 - **Front ends share views.** A figure shown both in the menu and over MCP
   is computed once in `app/views.py` as plain data; `pages.py` paints it.
   A view that cannot be read raises `ControlError` with a user message.
+- **Time what can be slow.** Wrap it in `timing.match.span(group, name)`;
+  the session resets it per match and keeps the summary in the history.
 - **Randomness goes through `core.rand`** (`weighted_pick`, `shuffled`,
   `jittered`, `chance`), so humanised choices have one home.
 - **Memory offsets are resolved by name.** `reader.Game` and

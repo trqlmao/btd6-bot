@@ -91,6 +91,7 @@ btd6-bot run --runs 10 --towers "druid:2-0-5 ace:2-0-5"
 btd6-bot calibrate      # record positions
 btd6-bot screens        # record screen probes
 btd6-bot stats          # what the bot has done
+btd6-bot timings        # where the time of the last matches went
 btd6-bot account        # every account page in a row
 btd6-bot config         # settings and where they are stored
 ```

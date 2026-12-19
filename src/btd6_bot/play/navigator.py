@@ -16,7 +16,7 @@ overwrite prompt fall back to their probes in `screens.py`.
 import random
 import time
 
-from ..core import rand, ui
+from ..core import rand, timing, ui
 from ..game import screens
 from ..human import inputs
 from ..rules import maps
@@ -177,6 +177,11 @@ class Navigator:
         the whole step (the reader is broken; the step then waited the old
         timed way instead).
         """
+        with timing.match.span(timing.MENU, name):
+            return self._step(action, expect, name, following, timeout, floor)
+
+    def _step(self, action, expect, name, following, timeout, floor):
+        """Do what `step` describes."""
         before = self.look()
         for attempt in range(1 + RETRIES):
             self.act(action, following)
@@ -454,10 +459,11 @@ class Navigator:
     def wait_for_load(self):
         """Wait for the match to load; raise Lost if it does not."""
         deadline = time.perf_counter() + LOAD_TIMEOUT
-        while self.game.state() is None:
-            if time.perf_counter() > deadline:
-                raise Lost("no match loaded")
-            inputs.idle(0.5)
+        with timing.match.span(timing.MENU, "loading"):
+            while self.game.state() is None:
+                if time.perf_counter() > deadline:
+                    raise Lost("no match loaded")
+                inputs.idle(0.5)
 
     def dismiss_notice(self):
         """Close the first-time panel a match opens with, if one comes, checked by memory.

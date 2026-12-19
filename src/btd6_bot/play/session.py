@@ -9,12 +9,13 @@ from the menu or an MCP client (rotation, XP targets, limits) apply from
 its next decision, normally the next match.
 """
 
+import contextlib
 import random
 import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from ..core import rand, settings, ui
+from ..core import rand, settings, timing, ui
 from ..human import inputs
 from ..rules import progress, records, towers
 from . import safety, strategy
@@ -242,18 +243,25 @@ class Session:
 
     # -- one match ------------------------------------------------------------
 
+    @contextlib.contextmanager
+    def timed_phase(self, name):
+        """Say what the bot is doing, and time it."""
+        self.phase = name
+        with timing.match.span(timing.PHASE, name):
+            yield
+
     def run_once(self, farmed):
         """Play one match. Return its result."""
         plan = self.strategy
         place = settings.map_entry(self.cfg, plan.map)
         tower = farmed["tower"] if farmed else None
         record = MatchRecord(plan.key, tower, self.tower_xp(tower) if tower else None, self.monkey_money())
-        self.phase = "entering the match"
-        inputs.call_user("starting a match")
-        inputs.pick_mood()
-        self.navigator.reach_home()
-        self.navigator.enter_match(plan.map, place, plan.difficulty, plan.mode)
-        self.phase = "playing"
+        timing.match.reset()
+        with self.timed_phase("entering the match"):
+            inputs.call_user("starting a match")
+            inputs.pick_mood()
+            self.navigator.reach_home()
+            self.navigator.enter_match(plan.map, place, plan.difficulty, plan.mode)
         actions = Actions(self.game, place["spots"]["safe"])
         runner = Runner(
             actions,
@@ -265,11 +273,12 @@ class Session:
             self.cfg.get("probes"),
             tab_out=self.cfg.get("tab_out", False),
         )
-        result = runner.run()
+        with self.timed_phase("playing"):
+            result = runner.run()
         try:
             if result not in records.ABORTED:
-                self.phase = "returning home"
-                self.navigator.go_home(result)
+                with self.timed_phase("returning home"):
+                    self.navigator.go_home(result)
         finally:  # a match that ended counts, even when the user stops the bot on the way home
             summary = getattr(runner, "summary", None)
             self.finish_match(record, result, actions.spent, runner.level_ups, summary)
@@ -299,6 +308,7 @@ class Session:
             "xp": xp,
             "monkey_money": money,
             **end_details(summary),
+            "timing": timing.match.summary(),
         })  # fmt: skip
         if xp:
             ui.detail(f"{record.tower} +{xp:,} XP")

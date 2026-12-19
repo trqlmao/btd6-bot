@@ -7,6 +7,7 @@ from ..human import inputs
 from ..play import strategy
 from ..rules import records, towers
 from . import views
+from .control import ControlError
 from .editors import load_plan
 
 
@@ -102,6 +103,37 @@ def show_stats(game=None):
     where = views.screen_name(game) if game is not None else None
     if where:
         ui.say(ui.paint("Game screen: ", "label") + ui.paint(where))
+
+
+SLOWEST_ROUNDS = 8  # rounds listed, the longest first
+SPAN_TITLES = {"phase": "Where a match goes", "menu": "Menu steps", "step": "Strategy steps", "wait": "Waiting"}
+
+
+def show_timings(cfg):
+    """Print where the time of the strategy's last matches went, and what the bot costs the PC."""
+    try:
+        found = views.timings(cfg)
+    except ControlError as problem:
+        ui.say(ui.paint(str(problem), "dim"))
+        return
+    ui.heading("Timings")
+    memory = f" · {found['memory_mb']:.0f} MB of memory" if found["memory_mb"] else ""
+    ui.say(escape(f"{found['strategy']}, last {found['matches']} matches: {found['seconds'] / 60:.1f} min each"))
+    ui.say(ui.paint(f"The bot used {found['cpu_share']:.1%} of one processor core{memory}", "dim"))
+    for group, title in SPAN_TITLES.items():
+        rows = found["spans"].get(group)
+        if rows:
+            ui.table([title, "Per match>", "Times>", "Each>", "Longest>"], [
+                [escape(row["name"]), f"{row['seconds']:.1f} s", f"{row['times']:.1f}", f"{row['average']:.1f} s",
+                 f"{row['longest']:.1f} s"]
+                for row in rows
+            ])  # fmt: skip
+    slowest = sorted(found["rounds"], key=lambda row: -row["average"])[:SLOWEST_ROUNDS]
+    if slowest:
+        ui.table(["Slowest rounds", "Average>", "Longest>"], [
+            [f"Round {row['round']}", f"{row['average']:.1f} s", f"{row['longest']:.1f} s"] for row in slowest
+        ])  # fmt: skip
+        ui.say(ui.paint("Round times are good to about 2 seconds, as often as the bot looks.", "dim"))
 
 
 def show_strategies(copy=None):
