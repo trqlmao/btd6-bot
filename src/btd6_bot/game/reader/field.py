@@ -17,6 +17,7 @@ AGE_BEHAVIOR = "Age"
 PERMANENT = -1  # TimedMutator.removeAt of a buff that does not run out
 TOWER_CLASS = "Tower"
 BANK_BEHAVIOR = "Bank"
+DISCOUNT_BEHAVIOR = "DiscountZone"
 # tower_stats() key -> field of the simulation's Tower.
 TOWER_STATS = {
     "damage": "damageDealt",
@@ -33,6 +34,26 @@ class FieldReader:
     def _locked(self, holder, name):
         """Return the pointers in the LockList in field `name` of `holder`."""
         return self.process.items(self.process.follow(holder, name, "list") or 0)
+
+    def _behaviors(self, tower, wanted):
+        """Return the behaviours of class `wanted` on a tower.
+
+        A tower has some fifteen, mostly of classes seen on the last tower,
+        so each class is named once: its address is kept for as long as
+        this game process is attached.
+        """
+        known = self.__dict__.setdefault("_behavior_classes", {})
+        found = []
+        for behavior in self._locked(tower, "towerBehaviors"):
+            klass = self.process.u64(behavior)
+            if klass not in known:
+                name = self.process.class_name(behavior)
+                if not klass or name is None:
+                    continue
+                known[klass] = name
+            if known[klass] == wanted:
+                found.append(behavior)
+        return found
 
     @staticmethod
     def _each(read, objects):
@@ -147,7 +168,8 @@ class FieldReader:
     def tower_stats(self):
         """Return {tower id: totals and buffs} of the placed towers, or None when they cannot be read.
 
-        Each has damage, pops, cash_earned, sees_camo, stunned, buffs and
+        Each has damage, pops, cash_earned, sees_camo, stunned, range (in
+        world units, buffs included), base_range (without them), buffs and
         bank: the {cash, capacity} of a banana farm's bank, else None.
         """
         entries = self._tower_entries()
@@ -161,16 +183,69 @@ class FieldReader:
         values = self.process.values(tower, "mutators", *TOWER_STATS.values())
         return self._int(entry, "Id"), {
             **{key: values[field] for key, field in TOWER_STATS.items()},
+            "range": self._float(self.process.follow(tower, "towerModel"), "range"),
+            "base_range": self._float(self.process.follow(tower, "rootModel"), "range"),
             "buffs": self._each(self._buff, self.process.items(values["mutators"])),
             "bank": self._bank(tower),
         }
 
+    @or_none
+    def placed_model(self, tower_id):
+        """Return {now, base} model trees of a placed tower, as tower_model() has them, or None.
+
+        The game applies buffs to a copy of the tower's model, so `now`
+        has the damage, pierce, attack delay and range the tower really
+        has, and what differs from `base` is what its buffs do. Takes up to
+        about 50 ms, so call it when the buffs change, not in a loop.
+        """
+        for entry in self._tower_entries() or []:
+            if self._int(entry, "Id") == tower_id:
+                tower = self.process.follow(entry, "tower")
+                models = {"now": "towerModel", "base": "rootModel"}
+                return {key: self._node(self.process.follow(tower, field)) for key, field in models.items()}
+        return None
+
+    @or_none
+    def discount_zones(self):
+        """Return the discounts villages give around them, or None when they cannot be read.
+
+        Each is {tower, position, range, discount (a share of the price),
+        stack, stack_limit, highest_tier}. Zones with the same `stack` name
+        add up to stack_limit of them, for upgrades up to highest_tier.
+        """
+        entries = self._tower_entries()
+        if entries is None:
+            return None
+        found = []
+        for zones in self._each(self._zones, entries):
+            found.extend(zones)
+        return found
+
+    def _zones(self, entry):
+        """Return the discounts of one TowerToSimulation, as discount_zones() lists them."""
+        process, found = self.process, []
+        tower = process.follow(entry, "tower")
+        for behavior in self._behaviors(tower, DISCOUNT_BEHAVIOR):
+            model = process.follow(behavior, "discountZoneModel")
+            values = process.values(model, "discountMultiplier", "stackName", "stackLimit", "tierCap")
+            found.append(
+                {
+                    "tower": self._int(entry, "Id"),
+                    "position": self._position(tower),
+                    "range": self._float(process.follow(tower, "towerModel"), "range"),
+                    "discount": values["discountMultiplier"],
+                    "stack": values["stackName"],
+                    "stack_limit": values["stackLimit"],
+                    "highest_tier": values["tierCap"],
+                }
+            )
+        return found
+
     def _bank(self, tower):
         """Return {cash, capacity} of a tower's bank, or None if it has none."""
-        for behavior in self._locked(tower, "towerBehaviors"):
-            if self.process.class_name(behavior) == BANK_BEHAVIOR:
-                capacity = self._float(self.process.follow(behavior, "bankModel"), "capacity")
-                return {"cash": self._float(behavior, "cash"), "capacity": capacity}
+        for behavior in self._behaviors(tower, BANK_BEHAVIOR):
+            capacity = self._float(self.process.follow(behavior, "bankModel"), "capacity")
+            return {"cash": self._float(behavior, "cash"), "capacity": capacity}
         return None
 
     def _buff(self, timed):

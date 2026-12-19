@@ -30,6 +30,7 @@ class Heap(process_module.Process):
             offsets[name] = FIELD_STEP * (index + 2)
             self.memory[address + offsets[name]] = value
         self.objects[address] = (class_name, offsets)
+        self.memory[address] = class_name  # stands in for the class pointer
         return address
 
     def new_list(self, pointers, class_name="List"):

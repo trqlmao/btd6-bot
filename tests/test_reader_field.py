@@ -46,11 +46,17 @@ def field():
         heap.new("TimedMutator", mutator=boost, removeAt=120),
         heap.new("TimedMutator", mutator=ultra, removeAt=-1),
     ]
+    discount = heap.new(
+        "DiscountZoneModel", discountMultiplier=0.05, stackName="DiscountZoneMinor", stackLimit=3, tierCap=3
+    )
+    zone = heap.new("DiscountZone", discountZoneModel=discount)
     bank = heap.new("Bank", cash=500.0, bankModel=heap.new("BankModel", capacity=9500.0))
     farm = heap.new(
         "Tower", damageDealt=7, pops=5, cashEarned=80.0, canTargetCamo=True, mutators=heap.new_list(timed),
-        towerBehaviors=locked(heap, [heap.new("Display"), bank]),
-        **{"<IsStunned>k__BackingField": False, "<Id>k__BackingField": 546},
+        towerBehaviors=locked(heap, [heap.new("Display"), bank, zone]), towerModel=heap.new("TowerModel", range=44.0),
+        rootModel=heap.new("TowerModel", range=40.0),
+        **{"<IsStunned>k__BackingField": False, "<Id>k__BackingField": 546,
+           "<Transform>k__BackingField": transform(heap, 5.0, 6.0)},
     )  # fmt: skip
     kind = heap.new("ProjectileModel", behaviors=heap.new_list([heap.new("CashModel")]))
     dart_kind = heap.new("ProjectileModel", behaviors=heap.new_list([heap.new("DamageModel")]))
@@ -130,6 +136,7 @@ def test_tower_stats_lists_totals_and_buffs(field):
     assert field.game.tower_stats() == {
         546: {
             "damage": 7, "pops": 5, "cash_earned": 80.0, "sees_camo": True, "stunned": False,
+            "range": 44.0, "base_range": 40.0,
             "buffs": [
                 {"id": "Village:Rate", "stacks": None, "multiplier": 0.85, "additive": None, "seconds_left": None},
                 {"id": "Boost", "stacks": None, "multiplier": None, "additive": None, "seconds_left": 2.0},
@@ -140,6 +147,21 @@ def test_tower_stats_lists_totals_and_buffs(field):
     }  # fmt: skip
 
 
+def test_discount_zones_say_where_and_how_much(field):
+    assert field.game.discount_zones() == [
+        {
+            "tower": 546, "position": (5.0, 6.0), "range": 44.0, "discount": 0.05, "stack": "DiscountZoneMinor",
+            "stack_limit": 3, "highest_tier": 3,
+        }
+    ]  # fmt: skip
+
+
+def test_placed_model_gives_the_tower_with_and_without_its_buffs(field):
+    field.game._node = lambda model: field.game._float(model, "range")
+    assert field.game.placed_model(546) == {"now": 44.0, "base": 40.0}
+    assert field.game.placed_model(1) is None
+
+
 def test_stacks_are_read_under_either_name(field):
     poplust = field.heap.new("PoplustMutator", id="Poplust", stackCount=5)
     assert field.game._buff(field.heap.new("TimedMutator", mutator=poplust, removeAt=-1))["stacks"] == 5
@@ -147,5 +169,6 @@ def test_stacks_are_read_under_either_name(field):
 
 def test_everything_is_none_outside_a_match(field):
     field.game._simulation = field.game._tower_entries = lambda: None
-    assert field.game.bloons() is field.game.bananas() is field.game.tower_stats() is None
+    readers = (field.game.bloons, field.game.bananas, field.game.tower_stats, field.game.discount_zones)
+    assert [read() for read in readers] == [None] * 4
     assert field.game.failures == {}

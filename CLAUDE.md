@@ -52,8 +52,9 @@ screen's name, transitioning, load lock, in_game), `selection()`,
 `selected_tower()` and `placement()`. Each returns None when it cannot
 read, and every caller has a fallback for None.
 
-What is on the map comes from `reader/field.py`: `bloons()`, `bananas()` and
-`tower_stats()`. An empty list means there is nothing there; None means it did
+What is on the map comes from `reader/field.py`: `bloons()`, `bananas()`,
+`tower_stats()` and `discount_zones()`. `placed_model(id)` has a tower's real
+stats: the game applies buffs to its model, so do not add them up yourself. An empty list means there is nothing there; None means it did
 not read, and `game.failures[reader]` says why.
 
 Positions are never pixels. A point is `{"fx", "fy"}`, fractions of the game
