@@ -227,7 +227,7 @@ def test_a_pause_menu_left_open_is_closed_once_then_the_match_is_stuck(menu_play
 
 def test_a_level_up_is_clicked_away_at_once_and_counted_once(menu_play, monkeypatch):
     run, game = menu_play([])
-    game.paused, game.menu_name = True, runner.LEVEL_UP_SCREEN
+    game.paused, game.menu_name = True, "LevelUpUI"
     click = inputs.click
 
     def click_twice_to_close(*args, **kwargs):
@@ -240,9 +240,27 @@ def test_a_level_up_is_clicked_away_at_once_and_counted_once(menu_play, monkeypa
     assert len(game.clicks) == 4 and run.level_ups == 1 and run.stalls == 0
 
 
+def test_the_knowledge_screen_after_a_level_up_is_cleared_and_not_counted_again(menu_play, monkeypatch):
+    run, game = menu_play([])
+    shown = ["LevelUpUI", "LevelUpKnowledgeUnlockUI", "LevelUpMonkeyMoneyUI", None]
+    game.paused, game.menu_name = True, shown.pop(0)
+    click = inputs.click
+
+    def next_screen(*args, **kwargs):
+        click(*args, **kwargs)
+        if len(game.clicks) % 2 == 0 and shown:
+            game.menu_name = shown.pop(0)
+            if not shown:
+                game.paused, game.screen_after = False, 2
+
+    monkeypatch.setattr(inputs, "click", next_screen)
+    assert run.run() == "victory"
+    assert len(game.clicks) == 6 and run.level_ups == 1
+
+
 def test_a_level_up_over_the_end_of_a_won_match_is_clicked_away(menu_play, monkeypatch):
     run, game = menu_play([])
-    game.won, game.menu_name = True, runner.LEVEL_UP_SCREEN
+    game.won, game.menu_name = True, "LevelUpUI"
     click = inputs.click
 
     def close(*args, **kwargs):
