@@ -76,3 +76,13 @@ def test_the_timings_command_prints_what_was_recorded(capsys):
     cli.main(["timings"])
     shown = capsys.readouterr().out
     assert "Round 1" in shown and "playing" in shown and "processor core" in shown
+
+
+def test_time_tabbed_out_is_counted_per_stretch(clock):
+    times = timing.Timings()
+    for passed, focused in ((0, True), (2, False), (2, False), (6, True), (1, False)):
+        clock[0] += passed
+        times.mark_focus(focused)
+    clock[0] += 3
+    times.end_round()  # the match ended while the user was away
+    assert times.summary()["wait"] == {"tabbed out": [2, 11.0, 8.0]}

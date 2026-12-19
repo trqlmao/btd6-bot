@@ -9,7 +9,7 @@ lost flags.
 import time
 
 from ..core import rand, timing, ui
-from ..game import screens
+from ..game import screens, window
 from ..human import inputs
 from ..rules import records, towers
 from .actions import parse_upgrades
@@ -317,10 +317,12 @@ class Runner:
     def rest(self):
         """Wait until the next look at the match, sometimes moving the cursor.
 
-        Only while it lies where the bot left it: once a hand has moved it,
-        it is left alone until the bot has to click again.
+        Only while no hand uses it (see motion.mouse_is_ours), so never
+        while the user is tabbed out, which is timed here too.
         """
-        if self.idle_moves and rand.chance(WATCH_MOVE_CHANCE) and inputs.mouse_is_ours():
+        timing.match.mark_focus(window.is_focused())
+        free = self.idle_moves and inputs.mouse_is_ours()  # asked every time, as it watches the hand
+        if free and rand.chance(WATCH_MOVE_CHANCE):
             inputs.idle(POLL_DELAY)
         else:
             inputs.sleep(POLL_DELAY)

@@ -172,3 +172,26 @@ def test_a_limit_lowered_mid_session_applies_at_the_next_check():
     assert guard.blocked() is None
     cfg["session"]["daily_hours"] = 1
     assert "limit" in guard.blocked()
+
+
+def test_the_mouse_is_free_again_once_a_hand_has_left_it_alone_in_the_game(monkeypatch):
+    from btd6_bot.human import motion
+
+    now, place, focused = [100.0], [(5, 5)], [True]
+    monkeypatch.setattr(motion.time, "perf_counter", lambda: now[0])
+    monkeypatch.setattr(motion, "position", lambda: place[0])
+    monkeypatch.setattr(motion.window, "is_focused", lambda: focused[0])
+    monkeypatch.setattr(motion, "placed_at", (5, 5))
+    monkeypatch.setattr(motion, "_resting", (None, 0.0))
+    assert motion.mouse_is_ours()
+    place[0] = (9, 9)  # a hand moved it
+    assert not motion.mouse_is_ours()
+    now[0] += motion.HAND_GONE - 1
+    assert not motion.mouse_is_ours()
+    focused[0] = False  # tabbed out: the wait starts over
+    assert not motion.mouse_is_ours()
+    focused[0] = True
+    now[0] += 5
+    assert not motion.mouse_is_ours()
+    now[0] += motion.HAND_GONE
+    assert motion.mouse_is_ours()

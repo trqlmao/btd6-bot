@@ -57,7 +57,7 @@ DEFAULTS = {
     # stays focused, so matches follow on with nobody at the PC.
     "tab_out": False,
     # Let the cursor move now and then while the rounds run. It is left alone
-    # once you have moved it yourself, until the bot's next click.
+    # while you are tabbed out or using it, until it has lain still for a bit.
     "idle_moves": True,
     # Replace a save on the strategy's map that is of another difficulty or
     # mode without asking. Off, the bot asks you first. A save of the very

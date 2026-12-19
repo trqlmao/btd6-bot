@@ -16,6 +16,7 @@ PHASE = "phase"  # entering the match, playing, returning home
 MENU = "menu"  # one checked menu click, until its screen has settled
 STEP = "step"  # one kind of strategy step
 WAIT = "wait"  # waiting for the user, and idling on purpose
+TABBED_OUT = "tabbed out"  # the game was not focused while the rounds ran
 MEGABYTE = 1024 * 1024
 DECIMALS = 2
 
@@ -63,6 +64,7 @@ class Timings:
             self._spans = {}  # group -> {name: [times, seconds, longest]}
             self._rounds = []  # [round, seconds] of every round seen from start to end
             self._round = None  # (round or None, when it started) of the round being played
+            self._away = None  # when the user tabbed out, while they are
             self._started, self._cpu = time.perf_counter(), time.process_time()
 
     @contextlib.contextmanager
@@ -103,8 +105,18 @@ class Timings:
                 self._rounds.append([shown, round(now - since, DECIMALS)])
             self._round = (number, now)
 
+    def mark_focus(self, focused):
+        """Note whether the game has the focus. Coming back ends a stretch of being tabbed out."""
+        now = time.perf_counter()
+        if not focused:
+            self._away = self._away or now
+        elif self._away is not None:
+            self.add(WAIT, TABBED_OUT, now - self._away)
+            self._away = None
+
     def end_round(self):
         """Note that the match ended during the round being played."""
+        self.mark_focus(True)
         with self._lock:
             if self._round and self._round[0] is not None:
                 self._rounds.append([self._round[0], round(time.perf_counter() - self._round[1], DECIMALS)])

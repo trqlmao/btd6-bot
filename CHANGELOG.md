@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the upgrades that would leave the least cash in the open match.
 - Match timings: time per phase, menu step, strategy step and round, and
   the bot's own processor and memory use. See them with `btd6-bot timings`,
-  on the statistics page or with the MCP tool `timings`.
+  on the statistics page or with the MCP tool `timings`. Time spent tabbed
+  out during a match is listed too.
 - Live bloons, uncollected bananas, and every tower's damage, pops, income,
   range, bank balance and buffs (time left and stacks) are read during a match. The bot does not act on them yet.
 - A placed tower's real stats with its buffs applied, next to its base
@@ -36,8 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Knowledge discounts are rounded to the nearest $5, as the game does.
 - The click that deselects lands on a different empty spot each time, near
   the recorded safe one and clear of every tower.
-- The cursor moves now and then while the rounds run, unless you are using
-  the mouse. Turn it off with `idle_moves`.
+- The cursor moves now and then while the rounds run, unless you are tabbed
+  out or using the mouse. Turn it off with `idle_moves`.
 - The menu shows whether beeps and tabbing out are on.
 - The bot no longer tabs out of the game once the round runs, so it keeps
   going unattended. The new `tab_out` setting (menu **t**) brings it back.
@@ -60,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The history recorded Deflation matches as ending on round 1.
 - Match prices are no longer reused when a new match's model lands at the
   last one's address.
 - Dictionary, list and set reads check their array and its length;

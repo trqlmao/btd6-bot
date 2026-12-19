@@ -60,6 +60,7 @@ _set_cursor = ctypes.windll.user32.SetCursorPos
 ctypes.windll.winmm.timeBeginPeriod(1)  # 1 ms sleeps, for smooth cursor motion
 atexit.register(ctypes.windll.winmm.timeEndPeriod, 1)
 
+HAND_GONE = 15  # seconds the cursor has to lie still, with the game focused, before it counts as free again
 placed_at = None  # where the bot last put the cursor; anything else means a hand moved it
 
 
@@ -72,9 +73,26 @@ def may_move():
     return window.is_focused()
 
 
+_resting = (None, 0.0)  # where a hand left the cursor, and when it was first seen there
+
+
 def mouse_is_ours():
-    """Tell whether the bot may move and the cursor is still where the bot left it: no hand is using it."""
-    return may_move() and placed_at is not None and position() == placed_at
+    """Tell whether the bot may move the cursor without fighting a hand.
+
+    It may while the cursor lies where the bot left it, or once it has not
+    moved for HAND_GONE with the game focused, as after tabbing back in.
+    Call it regularly: it only knows what it saw at each call.
+    """
+    global _resting
+    if not may_move():
+        _resting = (None, 0.0)
+        return False
+    here, now = position(), time.perf_counter()
+    if here == placed_at:
+        return True
+    if here != _resting[0]:
+        _resting = (here, now)
+    return now - _resting[1] >= HAND_GONE
 
 
 def position():
