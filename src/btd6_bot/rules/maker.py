@@ -44,7 +44,9 @@ PAYBACK = 1.5  # times its price a farm has to bring in before the last round
 
 
 def demand(groups, bloons):
-    """Return {(camo, immunity bits, blimp): {"health", "travel", "toughest"}} of a round, with what is inside the bloons.
+    """Return {(camo, immunity bits, blimp): {"health", "travel", "toughest"}} of a round.
+
+    What is inside the bloons is counted too.
 
     "travel" is the health times speed, so that travel / health is the mean
     speed. "toughest" is the most health one bloon has.

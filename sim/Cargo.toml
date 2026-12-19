@@ -1,0 +1,12 @@
+[package]
+name = "btd6-sim"
+version = "0.1.0"
+edition = "2024"
+description = "Plays rounds of Bloons TD 6 in plain arithmetic, to compare defences without the game"
+license = "MIT"
+publish = false
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
