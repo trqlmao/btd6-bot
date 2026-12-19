@@ -532,3 +532,15 @@ def test_tabbing_out_ends_the_trip_and_the_banana_is_tried_again(farm, monkeypat
 def test_a_banana_in_the_corner_does_not_send_the_cursor_into_it():
     corner = {**banana(1), "position": camera.fraction_to_world(0.0, 0.0)}
     assert min(bananas.spot(corner).values()) == bananas.MARGIN
+
+
+def test_a_match_is_measured_while_it_is_watched(menu_play):
+    run, game = menu_play([])
+    game.screen_after = 6
+    state, lives = game.state, iter([100, 100, 93])
+    game.state = lambda: {**state(), "lives": next(lives, 93)}
+    game.towers = lambda: [{"id": 1, "base": "Druid"}]
+    game.tower_stats = lambda: {1: {"damage": 50.0}}
+    assert run.run() == "victory"
+    found = run.trial.report()
+    assert found["leaks"] == [[1, 7]] and found["damage"] == {"Druid": 50}

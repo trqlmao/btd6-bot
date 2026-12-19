@@ -11,11 +11,12 @@ import time
 from ..core import rand, timing, ui
 from ..game import screens, window
 from ..human import inputs
-from ..rules import bananas, records, towers
+from ..rules import bananas, records, towers, trials
 from .actions import parse_upgrades, point_key, read_game
 from .strategy import FARM
 
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
+MEASURE_SECONDS = 10  # between two reads of what the towers did, besides one per round
 STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
 POLL_DELAY = 2.0  # seconds between looks at the match while waiting
@@ -80,6 +81,8 @@ class Runner:
         self.placed = {}  # tower id -> where it stands
         self.levels = {}  # tower id -> upgrades bought per path
         self.level_ups = 0
+        self.trial = trials.Trial()  # how well the strategy does
+        self.measured = None  # when the towers were last read for it
         self.repeated = []  # (tower id, ability name) used whenever ready
         self.levelling = None  # what a level-up showed at the last look
         self.started = time.perf_counter()
@@ -375,6 +378,7 @@ class Runner:
                 return result
             if state is not None:
                 timing.match.mark_round(state["round"])
+                self.measure(state)
                 if done(state):
                     return None
                 if not self.level_up() and self.ending(state):  # a level-up can cover the end screen
@@ -404,6 +408,14 @@ class Runner:
                     self.use_repeated(state)
             self.rest()
         return records.TIMEOUT
+
+    def measure(self, state):
+        """Note how the match goes: lives and cash at every look, the towers' damage now and then."""
+        now, new_round = time.perf_counter(), state["round"] != self.trial.round
+        self.trial.look(state)
+        if new_round or self.measured is None or now - self.measured >= MEASURE_SECONDS:
+            self.measured = now
+            self.trial.look_at_towers(read_game(self.game, "towers"), read_game(self.game, "tower_stats"))
 
     def rest(self):
         """Wait until the next look at the match, collecting bananas or sometimes moving the cursor.

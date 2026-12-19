@@ -289,16 +289,18 @@ class Session:
                     self.navigator.go_home(result)
         finally:  # a match that ended counts, even when the user stops the bot on the way home
             summary = getattr(runner, "summary", None)
-            self.finish_match(record, result, actions.spent, runner.level_ups, summary, runner.last_round)
+            trial = runner.trial.report()
+            self.finish_match(record, result, actions.spent, runner.level_ups, summary, runner.last_round, trial)
         return result
 
-    def finish_match(self, record, result, spent, level_ups, summary=None, last_round=None):
+    def finish_match(self, record, result, spent, level_ups, summary=None, last_round=None, trial=None):
         """Write a match that has ended to the history, report what it earned, and update the session.
 
         Besides the history line this counts the result, the play time
         towards the next rest and the session's fatigue, the cash spent and
         the level-ups. `summary` is the end screen's reading: its monkey
         money is what the match paid out, and wins over the balance change.
+        `trial` is how well the strategy did, as trials.Trial reports it.
         """
         xp_after = self.tower_xp(record.tower) if record.tower else None
         money_after = self.monkey_money()
@@ -317,6 +319,7 @@ class Session:
             "monkey_money": money,
             **end_details(summary, last_round),
             "timing": timing.match.summary(),
+            **({"trial": trial} if trial else {}),
         })  # fmt: skip
         if xp:
             ui.detail(f"{record.tower} +{xp:,} XP")

@@ -105,6 +105,7 @@ def show_stats(game=None):
         ui.say(ui.paint("Game screen: ", "label") + ui.paint(where))
 
 
+LEAKS_SHOWN = 4  # rounds named per strategy, the leakiest first
 SLOWEST_ROUNDS = 8  # rounds listed, the longest first
 SPAN_TITLES = {"phase": "Where a match goes", "menu": "Menu steps", "step": "Strategy steps", "wait": "Waiting"}
 
@@ -134,6 +135,25 @@ def show_timings(cfg):
             [f"Round {row['round']}", f"{row['average']:.1f} s", f"{row['longest']:.1f} s"] for row in slowest
         ])  # fmt: skip
         ui.say(ui.paint("Round times are good to a few seconds: the bot looks about every 2.", "dim"))
+
+
+def show_results():
+    """Print how well each strategy did in its last matches, best first for the same map and mode."""
+    try:
+        found = views.strategy_results()
+    except ControlError as problem:
+        ui.say(ui.paint(str(problem), "dim"))
+        return
+    ui.heading("Results")
+    ui.table(["Strategy", "Plays", "Won>", "Lives lost>", "Leaks at", "Spent>", "Time>"], [
+        [escape(row["strategy"]), escape(row["plays"]), f"{row['wins']}/{row['matches'] - row['unfinished']}",
+         "-" if row["lives_lost"] is None else f"{row['lives_lost']:.1f}",
+         ", ".join(str(leak["round"]) for leak in row["leaks"][:LEAKS_SHOWN]) or "-",
+         "-" if row["cash_spent"] is None else f"${row['cash_spent']:,.0f}",
+         "-" if row["seconds"] is None else f"{row['seconds'] / 60:.1f} min"]
+        for row in found
+    ])  # fmt: skip
+    ui.say(ui.paint("Averages per finished match. Lives are seen about every 2 seconds.", "dim"))
 
 
 def show_strategies(copy=None):

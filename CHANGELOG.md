@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rules/discounts.py`).
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
+- Every match is measured: lives lost per round, cash per round and damage
+  per tower type. `btd6-bot results` and the MCP tool `strategy_results`
+  compare strategies.
 - MCP tools for the map and abilities: `map_ground`, `farm_spots`,
   `check_spot`, `match_abilities`, and, with live input on, `use_ability`,
   `remove_obstacle` and `set_targeting`. `place_tower` can be exact.

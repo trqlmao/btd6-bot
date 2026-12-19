@@ -23,6 +23,7 @@ from ..rules import (
     rounds,
     terrain,
     towers,
+    trials,
 )
 from .control import ControlError
 
@@ -486,6 +487,23 @@ def timings(cfg):
     if found is None:
         raise ControlError(f"No timed match of {key} yet. Timings come with the next one it finishes.")
     return {"strategy": key, **found}
+
+
+def strategy_results(names=()):
+    """Return [{"strategy", "plays", **trials.summary}] of the strategies measured so far, or raise.
+
+    Strategies for the same map, difficulty and mode stand together, best
+    first. `names` limits it to those strategies.
+    """
+    plays = strategies()
+    found = [
+        {"strategy": key, "plays": plays.get(key, "no longer there"), **summary}
+        for key, summary in trials.compare(settings.history())
+        if not names or key in names
+    ]
+    if not found:
+        raise ControlError("No measured match yet. Every match from now on is measured.")
+    return sorted(found, key=lambda row: row["plays"])
 
 
 def safety_view(game, cfg):

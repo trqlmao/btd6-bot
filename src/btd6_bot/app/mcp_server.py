@@ -386,6 +386,14 @@ def build(controller):
         return views.timings(controller.cfg)
 
     @tool
+    def strategy_results(strategy_names: list[str] | None = None) -> list:
+        """Return how strategies did: win rate, lives lost, rounds that leak, cash spent and each tower's damage share.
+
+        Best first among those for the same map, difficulty and mode.
+        """
+        return views.strategy_results(strategy_names or ())
+
+    @tool
     def lifetime_stats() -> dict:
         """Return the game's lifetime counters (games played, bloons popped, cash earned...)."""
         return views.lifetime_stats(controller.attach())

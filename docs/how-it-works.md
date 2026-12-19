@@ -203,3 +203,7 @@ gained, level-ups and timings. Forecasts and statistics come from that file.
 `btd6-bot timings` averages the last 20 matches of your strategy: time per
 phase, menu step, strategy step and round, and the processor time and memory
 the bot itself used.
+
+`btd6-bot results` shows how well each strategy did in its last 20 measured
+matches: wins, lives lost, the rounds that leak, cash spent and time. The
+history also keeps the cash at each round and the damage per tower type.

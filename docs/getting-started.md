@@ -92,6 +92,7 @@ btd6-bot screens        # record screen probes
 btd6-bot stats          # what the bot has done
 btd6-bot live           # damage, income and XP of the match you are playing
 btd6-bot timings        # where the time of the last matches went
+btd6-bot results        # how well each strategy did
 btd6-bot account        # every account page in a row
 btd6-bot config         # settings and where they are stored
 ```

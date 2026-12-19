@@ -6,6 +6,7 @@ from conftest import SAFE, spot
 from btd6_bot.core import settings
 from btd6_bot.human import inputs
 from btd6_bot.play import session
+from btd6_bot.rules import trials
 
 ROTATION = [{"tower": "druid", "upgrades": "0-0-0"}, {"tower": "ace", "upgrades": "0-0-0"}]
 
@@ -291,6 +292,7 @@ def test_a_won_match_counts_when_the_user_stops_on_the_way_home(monkeypatch):
     class Won:
         level_ups = 0
         last_round = None
+        trial = trials.Trial()
 
         def __init__(self, *args, **kwargs):
             pass
@@ -336,6 +338,7 @@ def test_the_end_screen_summary_is_recorded(monkeypatch):
     class Won:
         level_ups = 0
         last_round = None
+        trial = trials.Trial()
         summary = {"screen": "VictoryUI", "won": True, "final_round": 39, "freeplay": False, "monkey_money": 66}
 
         def __init__(self, *args, tab_out, idle_moves, collect):
