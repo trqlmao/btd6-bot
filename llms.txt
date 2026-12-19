@@ -78,6 +78,7 @@ The repository is private for now, so these links need access to resolve.
 - [rules/damage.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/damage.py): What a tower's attacks do, from its model tree.
 - [rules/abilities.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/abilities.py): Cooldowns and use limits of a tower's abilities, from its model.
 - [rules/bananas.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/bananas.py): Which bananas to pick up, and in what order.
+- [rules/terrain.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/terrain.py): Where towers fit, what blocks their sight, and where a farm grid goes.
 - [rules/live.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/live.py): Damage per second, income, bananas and tower XP from looks at a match.
 - [rules/needs.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/needs.py): Which rounds need camo detection, lead popping and the like.
 - [rules/discounts.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/discounts.py): What village discounts do to a price.

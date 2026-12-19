@@ -12,6 +12,7 @@ the bot. `Game` composes one mixin per area:
     menus.py    MenuReader: menu screens
     match.py    MatchReader: match state, match info, fast-forward
     field.py    FieldReader: bloons, bananas, tower totals and buffs
+    terrain.py  TerrainReader: land, water, blocked sight, obstacles, track
 """
 
 from ..process import CLASS_NAME
@@ -22,9 +23,10 @@ from .field import FieldReader
 from .match import MatchReader
 from .menus import MenuReader
 from .models import ModelReader
+from .terrain import TerrainReader
 
 
-class Game(FieldReader, MatchReader, MenuReader, AccountReader, ModelReader, DataReader, GameBase):
+class Game(TerrainReader, FieldReader, MatchReader, MenuReader, AccountReader, ModelReader, DataReader, GameBase):
     """The running game: match state from the InGame singleton, the rest from the profile and model."""
 
 

@@ -35,13 +35,14 @@ human   inputs.py: the one entry point for input. state.py (stop, finish,
         habits.py (idle cursor)
 game    reader.Game: what the game knows (.state(), prices, profile...),
           one mixin per area in reader/: base (classes, cache, roots),
-          data, models, account, menus, match, field
+          data, models, account, menus, match, field,
+          terrain
           on process.Process: read-only memory, IL2CPP classes by name
           from the type-definition table, fields by name
         window.py (position, focus), screens.py (probes)
 core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py,
         timing.py (where a match's time goes)
-rules   pure: abilities, bananas, towers, maps, camera, knowledge, discounts, costs, damage, needs, live,
+rules   pure: abilities, bananas, terrain, towers, maps, camera, knowledge, discounts, costs, damage, needs, live,
         paragon, rounds, progress,
         records
 ```
