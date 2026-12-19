@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Leftover cash goes into the upgrades that together leave the least, instead
+  of the dearest first. Village discounts count in every price the bot plans
+  with.
 - Knowledge discounts are rounded to the nearest $5, as the game does.
 - The click that deselects lands on a different empty spot each time, near
   the recorded safe one and clear of every tower.

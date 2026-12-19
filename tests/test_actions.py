@@ -320,6 +320,52 @@ def test_leftover_cash_follows_the_panel(memory_game):
     assert game.cash == 10
 
 
+ZONE = {"tower": 99, "position": (0.0, 0.0), "range": 40, "discount": 0.1, "stack": "shop", "stack_limit": 1,
+        "highest_tier": 3}  # fmt: skip
+
+
+def priced_game(memory_game, cash):
+    """Return a game whose price list matches what it charges: 300, 170 and 90 per upgrade."""
+    game = memory_game(cash)
+    game.costs = {",": 300, ".": 170, "/": 90}
+    game.listed = named(300, 170, 90)
+    return game
+
+
+def test_leftover_cash_buys_the_upgrades_that_leave_the_least(memory_game):
+    game = priced_game(memory_game, 400 + 520)
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
+    assert sorted(game.upgrades) == [".", ".", "/", "/"] and game.cash == 0  # dearest first would leave 50
+
+
+def test_the_panels_take_over_when_the_plan_does_not_hold(memory_game):
+    game = priced_game(memory_game, 400 + 520)
+    game.costs["/"] = 150  # dearer than listed
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
+    assert game.cash < 150 and game.upgrades
+
+
+def test_village_discounts_count_for_the_towers_in_reach(memory_game):
+    game = priced_game(memory_game, 1000)
+    actions = Actions(game, SAFE)
+    actions.place("druid", spot(0))
+    assert actions.village_share(0, 1) == 0.0  # the zones cannot be read
+    game.discount_zones = lambda: [ZONE]
+    assert actions.village_share(0, 3) == 0.1 and actions.village_share(0, 4) == 0.0
+    assert actions.village_share(None, 1) == 0.0
+    assert actions.upgrade_price("druid", 0, 0, 0.1) == 270 and actions.upgrade_price("druid", 0, 0) == 300
+
+
+def test_a_discounted_price_is_not_taken_for_a_tower_without_the_discount(memory_game):
+    game = priced_game(memory_game, 1000)
+    game.discount_zones = lambda: [ZONE]
+    game.costs[","] = 270
+    actions = Actions(game, SAFE)
+    target, _ = actions.place("druid", spot(0))
+    assert actions.upgrade_at("druid", target, [1, 0, 0], [0, 0, 0]) == [1, 0, 0]
+    assert actions.upgrade_price("druid", 0, 0, 0.1) == 270 and actions.upgrade_price("druid", 0, 0) == 300
+
+
 def test_the_safe_click_varies_but_keeps_off_towers_and_buttons(make_game):
     from btd6_bot.rules import camera
 

@@ -25,7 +25,7 @@ from ..core import rand
 from ..game import window
 from ..game.reader.match import STATUS_BUYABLE, STATUS_CLOSED, STATUS_TOO_EXPENSIVE
 from ..human import inputs
-from ..rules import camera, knowledge, towers
+from ..rules import camera, costs, discounts, knowledge, towers
 
 PLACE_SPREAD = 0.012  # tower placement scatter, as a share of window height
 SAFE_SPREAD = 0.02  # same, for the empty spot clicked to deselect
@@ -35,6 +35,7 @@ SAFE_TRIES = 8  # random spots tried before the recorded one is used
 MAP_AREA = ((0.04, 0.83), (0.12, 0.88))  # window fractions clear of the buttons around the map
 SETTLE_SECONDS = 0.4  # how long the game may take to apply a purchase
 BATCH_SIZES = [1, 1, 1, 2, 3]  # towers placed by `spend` before upgrading them
+PLAN_TRIES = 3  # leftover plans made before the plain sweep takes over, as a price may be off
 LEFTOVER_TOWERS = 3  # how many of the last towers `spend` offers its leftover cash to
 ANY_UPGRADE = [5, 5, 5]  # as far as the cash and the game allow, on every path
 # The game's price list leaves out the player's own discounts, so a purchase is
@@ -82,7 +83,8 @@ class Actions:
         self.safe = safe
         self.spent = Counter()  # cash spent per tower type this match
         self.tables = {}  # tower type -> the game's price table, or None
-        self.paid = {}  # (type, path, tier) -> what that upgrade really cost
+        self.listed = {}  # tower type -> the same before knowledge
+        self.paid = {}  # (type, path, tier, village share) -> what that upgrade really cost
         self.locked = set()  # (type, path, tier) the game refused, or the player has not unlocked
         self.refused = {}  # (type, path, tier) -> presses that bought nothing with the cash there
         self.charges = {}  # knowledge name -> limited discounts used this match
@@ -323,7 +325,8 @@ class Actions:
                 continue
             before = self.cash()
             tier = tiers[path] if tiers else None
-            cost = self.upgrade_price(kind, path, tier) if tiers else None
+            share = self.village_share(tower_id, tier + 1) if tiers else 0.0
+            cost = self.upgrade_price(kind, path, tier, share) if tiers else None
             unknown = status != STATUS_BUYABLE  # without the panel's word, the prices decide
             if (
                 unknown
@@ -356,7 +359,7 @@ class Actions:
             bought[path] += 1
             if tiers:
                 if before > after:
-                    self.paid[kind, path, tier] = before - after
+                    self.paid[kind, path, tier, share] = before - after
                 tiers[path] += 1
             remaining[path] -= 1
             if not remaining[path]:
@@ -395,7 +398,7 @@ class Actions:
         """
         if kind not in self.tables:
             read = getattr(self.game, "prices", None)
-            table = read(towers.game_id(kind)) if read else None
+            table = self.listed[kind] = read(towers.game_id(kind)) if read else None
             if table and table.get("names"):
                 unlocked = getattr(self.game, "unlocked_upgrades", lambda: None)()
                 paths = [list(path) for path in table["paths"]]
@@ -410,25 +413,41 @@ class Actions:
             self.tables[kind] = table
         return self.tables[kind]
 
-    def tower_price(self, kind):
-        """Return what the next tower of type `kind` costs after knowledge, or None."""
+    def village_share(self, tower_id, tier):
+        """Return the share villages take off when the tower `tower_id` is upgraded to `tier`; 0.0 if unknown."""
+        tower = (self.standing() or {}).get(tower_id) if tower_id is not None else None
+        zones = self.read("discount_zones") if tower else None
+        return discounts.share_at(zones, tower["position"], tier, tower_id) if zones else 0.0
+
+    def tower_price(self, kind, spot=None):
+        """Return what the next tower of type `kind` costs after knowledge and villages around `spot`, or None."""
         table = self.prices(kind)
         if not table:
             return None
-        return knowledge.tower_price(table["tower"], towers.game_id(kind), self.effects(), self.charges)
+        zones = self.read("discount_zones") if spot else None
+        share = discounts.share_at(zones, camera.fraction_to_world(spot["fx"], spot["fy"])) if zones else 0.0
+        return knowledge.tower_price(table["tower"], towers.game_id(kind), self.effects(), self.charges, share)
 
-    def upgrade_price(self, kind, path, tier):
+    def upgrade_price(self, kind, path, tier, share=0.0):
         """Return what the next upgrade on `path` costs for a tower at `tier`, or None.
+
+        `share` is what villages take off there (see village_share).
 
         A price already paid in this match wins over the game's table, which
         can miss a discount the bot does not know about.
         """
-        if (kind, path, tier) in self.paid:
-            return self.paid[kind, path, tier]
+        if (kind, path, tier, share) in self.paid:
+            return self.paid[kind, path, tier, share]
         table = self.prices(kind)
-        return table["paths"][path][tier] if table and tier < 5 else None
+        if not table or tier >= 5:
+            return None
+        listed = self.listed[kind]["paths"][path][tier]
+        if not share or listed is None:
+            return table["paths"][path][tier]
+        name = table["names"][path][tier] if table.get("names") else None
+        return knowledge.upgrade_price(listed, name, self.effects(), share)
 
-    def options(self, kind, tiers):
+    def options(self, kind, tiers, tower_id=None):
         """Return {path: price} of the upgrades a tower at `tiers` may buy with the cash at hand.
 
         The game allows upgrades on two paths, and beyond tier 2 on one.
@@ -439,7 +458,8 @@ class Actions:
             after = list(tiers)
             after[path] += 1
             legal = after[path] <= 5 and sum(t > 0 for t in after) <= 2 and sum(t > 2 for t in after) <= 1
-            cost = self.upgrade_price(kind, path, tiers[path]) if legal else None
+            share = self.village_share(tower_id, after[path]) if legal else 0.0
+            cost = self.upgrade_price(kind, path, tiers[path], share) if legal else None
             if cost and cash >= cost * PRICE_MARGIN and (kind, path, tiers[path]) not in self.locked:
                 found[path] = cost
         return found
@@ -454,7 +474,8 @@ class Actions:
         """
         ids = [self.ids.get(point_key(target)) for target, _ in standing]
         if standing and None not in ids and getattr(self.game, "selected_tower", None):
-            self.spend_leftover_by_panel(kind, standing)
+            if not self.spend_by_plan(kind, standing):
+                self.spend_leftover_by_panel(kind, standing)
             return
         if not self.prices(kind):
             for target, _ in reversed(standing[-LEFTOVER_TOWERS:]):
@@ -471,8 +492,35 @@ class Actions:
                 wanted[path] = 1
                 if not any(self.upgrade(kind, wanted, tiers)) and (kind, path, tiers[path]) not in self.locked:
                     # Out of reach at this cash, margin included, so it is not offered again.
-                    self.paid[kind, path, tiers[path]] = int(self.cash() / PRICE_MARGIN) + 1
+                    self.paid[kind, path, tiers[path], 0.0] = int(self.cash() / PRICE_MARGIN) + 1
             self.deselect()
+
+    def spend_by_plan(self, kind, standing):
+        """Buy the upgrades that together leave the least cash. Return True once nothing more can be bought.
+
+        Plans again when a purchase did not go through or cost something
+        else. False means the plan cannot be made or kept, so the caller
+        should look at the panels instead.
+        """
+        table = self.prices(kind) and self.listed[kind]
+        if not table or not table.get("names"):
+            return False
+        for _ in range(PLAN_TRIES):
+            locked = {table["names"][path][tier] for type_, path, tier in self.locked if type_ == kind}
+            choices = []
+            for index, (target, tiers) in enumerate(standing):
+                share = self.village_share(self.ids[point_key(target)], 1)
+                prices = costs.after_discounts(table, towers.game_id(kind), self.effects(), share)
+                choices.append({"id": index, "tiers": tiers, "table": prices})
+            plan = costs.spend_plan(self.cash(), choices, locked)
+            if not plan["buy"]:
+                return True
+            for step in plan["buy"]:
+                target, tiers = standing[step["id"]]
+                wanted = [new - old for new, old in zip(step["to"], step["from"], strict=True)]
+                if self.upgrade_at(kind, target, wanted, tiers) != wanted:
+                    break  # what is left is not what was planned with
+        return False
 
     def spend_leftover_by_panel(self, kind, standing):
         """Leftover sweep driven by the upgrade panel: buy what it marks buyable, dearest first.
@@ -480,9 +528,9 @@ class Actions:
         With prices, towers with nothing in reach are not even selected.
         """
         for target, tiers in reversed(standing):
-            if self.prices(kind) and not self.options(kind, tiers):
-                continue
             tower_id = self.ids[point_key(target)]
+            if self.prices(kind) and not self.options(kind, tiers, tower_id):
+                continue
             self.select(target)
             panel = self.confirm_selection(tower_id)
             while choices := buyable(panel):
@@ -508,10 +556,10 @@ class Actions:
         while queue and not broke:
             placed = []
             for _ in range(min(random.choice(BATCH_SIZES), len(queue))):
-                listed = self.tower_price(kind)
+                listed = self.tower_price(kind, queue[0])
                 guess = price or (listed and listed * PRICE_MARGIN)
                 target, cost = self.place(kind, queue[0], guess)
-                if listed is None or listed == self.tower_price(kind):
+                if listed is None or listed == self.tower_price(kind, target or queue[0]):
                     price = price or cost  # a one-off discount is not the usual price
                 if target:
                     queue.pop(0)
