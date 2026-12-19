@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The ground of the loaded map is read: land, water, what blocks sight,
   obstacles with their price, and the track. From it the bot can work out
   where a tower fits, how much track it sees, and where farms go in a grid.
-  Strategies do not use it yet.
+  Only the `remove` step uses it so far.
 - The bot picks up bananas with the cursor while the rounds run
   (`collect_bananas`, on by default).
 - Tower and bloon models are read in full: attacks, projectiles, damage,
