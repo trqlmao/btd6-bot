@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from btd6_bot.game import snapshot
-from btd6_bot.rules import camera, terrain
+from btd6_bot.rules import terrain
 
 FARM = {"width": 30.0, "height": 30.0}
 DART = {"radius": 6.0}
@@ -79,12 +79,25 @@ def test_a_map_without_room_has_no_grid():
     assert terrain.farm_grid(ground(area(2, "unplaceable", box(-200, -200, 200, 200))), FARM) is None
 
 
-def test_the_real_monkey_meadow():
+def test_what_lies_under_an_obstacle_takes_its_place():
+    pond = box(-10, -80, 10, -60)
+    ice = {"name": "Ice", "cost": 500, "cost_step": 0, "position": (0, -70), "active": True,
+           "clears_area": False, "areas": [3]}  # fmt: skip
+    found = ground(area(3, "unplaceable", pond), removables=[ice])
+    found["areas"].insert(0, area(2, "water", pond, disabled=True))
+    assert terrain.ground_at(found["areas"], (0, -70)) == "unplaceable"
+    assert terrain.ground_at(terrain.without(found, [ice])["areas"], (0, -70)) == "water"
+
+
+def test_the_real_quiet_street_with_one_ice_patch_removed():
     results = snapshot.load(RECORDING).results
     found = results["terrain"]
-    farmed = [tower for tower in results["towers"] if tower["base"] != "Sentry"]
-    assert len(farmed) > 5
-    assert all(terrain.fits(found, tower["position"], DART) for tower in farmed)
-    grid = terrain.farm_grid(found, FARM)
-    assert len(grid["around"]) == 5  # no 3x3 fits on this map
-    assert camera.world_to_fraction(*grid["centre"])[0] > 0.7
+    standing = {tower["base"]: terrain.ground_at(found["areas"], tower["position"]) for tower in results["towers"]}
+    # The player put a submarine where the upper ice was.
+    assert standing == {"Psi": "land", "DartMonkey": "land", "MonkeySub": "water"}
+    left = {one["name"]: one for one in found["removables"] if one["active"]}
+    assert "RemovableIceTop" not in left and terrain.removal_cost(found["removables"]) == 500 + 5 * 250
+    for name, below in [("RemovableIceBottom", "water"), ("RemovableCarC", "land")]:
+        spot = left[name]["position"]
+        assert terrain.ground_at(found["areas"], spot) == "unplaceable"
+        assert terrain.ground_at(terrain.without(found, [left[name]])["areas"], spot) == below

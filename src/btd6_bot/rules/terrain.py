@@ -49,11 +49,26 @@ def ground_at(areas, point):
 
 
 def without(terrain, removed):
-    """Return `terrain` as it is once the removables in `removed` (from terrain["removables"]) are gone."""
+    """Return `terrain` as it is once the removables in `removed` (from terrain["removables"]) are gone.
+
+    What lies under an obstacle, such as water under ice, is a disabled area
+    of the same outline; the game switches it on.
+    """
     gone = {area for one in removed for area in one["areas"]}
+    obstacles = {area for one in terrain["removables"] for area in one["areas"]}
+    hidden = [area for area in terrain["areas"] if area["disabled"] and area["id"] not in obstacles]
+    areas = []
+    for area in terrain["areas"]:
+        if area["id"] not in gone:
+            areas.append(area)
+            continue
+        for below in hidden:  # it takes the obstacle's place in the stack
+            if below["points"] == area["points"]:
+                areas.append({**below, "disabled": False})
+    shown = {area["id"] for area in areas if not area["disabled"]}
     return {
         **terrain,
-        "areas": [area for area in terrain["areas"] if area["id"] not in gone],
+        "areas": [area for area in areas if not area["disabled"] or area["id"] not in shown],
         "sight_blockers": [one for one in terrain["sight_blockers"] if one["area"] not in gone],
         "removables": [one for one in terrain["removables"] if one not in removed],
     }
@@ -102,7 +117,9 @@ def overlap(position, footprint, other, other_footprint):
 def fits(terrain, position, footprint, taken=(), on=LAND):
     """Tell whether a tower fits at `position`, all of it on ground of the types `on`.
 
-    `taken` is [(position, footprint)] of the towers already there.
+    `taken` is [(position, footprint)] of the towers already there. Stricter
+    than the game, which lets a round tower hang over an edge by about a
+    fifth of its radius: good for choosing a spot, not for judging one.
     """
     if any(overlap(position, footprint, other, size) for other, size in taken):
         return False
