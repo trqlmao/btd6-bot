@@ -1,0 +1,27 @@
+title: btd6-bot
+description: "Farms tower XP in Bloons TD 6 while you're away. A fan project for Windows."
+url: https://trqlmao.github.io
+baseurl: /btd6-bot
+wordmark: btd6-bot
+tagline: "Farms tower XP in Bloons TD 6 while you're away."
+license: MIT
+repo: https://github.com/trqlmao/btd6-bot
+nav:
+  - { title: Getting started, url: /docs/getting-started.html }
+  - { title: Strategies, url: /docs/strategies.html }
+  - { title: Configuration, url: /docs/configuration.html }
+  - { title: How it works, url: /docs/how-it-works.html }
+  - { title: MCP, url: /docs/mcp.html }
+  - { title: Safety, url: /docs/safety.html }
+  - { title: Changelog, url: /CHANGELOG.html }
+  - { title: GitHub, url: "https://github.com/trqlmao/btd6-bot" }
+defaults:
+  - scope: { path: "" }
+    values: { layout: default }
+exclude:
+  - CLAUDE.md
+  - README.md
+  - docs/SPEC.md
+  - src
+  - tests
+  - pyproject.toml

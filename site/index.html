@@ -1,0 +1,21 @@
+---
+title: btd6-bot
+---
+{% comment %} The text comes from the README, so it is written once. {% endcomment %}
+{% capture readme %}{% include_relative README.md %}{% endcapture %}
+{% assign docs = "/docs/" | relative_url | prepend: "](" %}
+{% assign readme = readme | replace: "](docs/", docs | replace: ".md)", ".html)" %}
+{% assign disclaimer = "/DISCLAIMER.html" | relative_url | prepend: "](" %}
+{% assign readme = readme | replace: "](DISCLAIMER.html", disclaimer %}
+{% assign intro = readme | split: "![Repobeats" | first | split: "# btd6-bot" | last | split: "**This can" %}
+{% assign body = readme | split: "## Quickstart" | last | split: "## Docs" | first | prepend: "## Quickstart" %}
+<p class="lede">{{ intro[0] | markdownify | strip_html | strip }}</p>
+{{ intro[1] | prepend: "**This can" | markdownify }}
+
+<div class="actions">
+  <a class="button" href="{{ '/docs/getting-started.html' | relative_url }}">Getting started</a>
+  <a class="button-quiet" href="{{ '/docs/strategies.html' | relative_url }}">Write a strategy</a>
+  <a class="button-quiet" href="{{ site.repo }}">Source on GitHub</a>
+</div>
+
+{{ body | markdownify }}
