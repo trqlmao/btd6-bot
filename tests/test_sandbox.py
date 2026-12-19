@@ -43,9 +43,13 @@ class FakeSandbox(FakeGame):
         self.endless = endless
         self.swallow = swallow  # clicks on the panel the game ignores
         self.sent = []  # (round, towers standing)
+        self.page = None  # a screen over the match
 
     def match_info(self):
         return {"map": "Tutorial", "difficulty": "Easy", "mode": "Sandbox"}
+
+    def menu(self):
+        return {"name": self.page, "transitioning": False, "lock": 0, "in_game": True}
 
     def bloon_panel(self):
         return self.panel
@@ -63,7 +67,9 @@ class FakeSandbox(FakeGame):
         return {**super().state(), "lives": self.lives, "round_running": running, "between_rounds": False}
 
     def press(self, key):
-        if self.typed is None:
+        if key == "esc":
+            self.page = None
+        elif self.typed is None:
             super().press(key)
         elif key == "enter":
             self.field, self.round, self.typed = int(self.typed), int(self.typed) - 1, None
@@ -121,7 +127,21 @@ def test_a_round_that_never_ends_stops_the_test(test_it, monkeypatch):
     monkeypatch.setattr(sandbox, "ROUND_SECONDS", 0.02)
     found = test_it(FakeSandbox(endless=(21,)), 20, 25)
     assert [row["round"] for row in found["rounds"]] == [20, 21]
-    assert found["holds_to"] == 20 and "did not end" in found["notes"][-1]
+    assert found["holds_to"] == 20 and "did not end" in found["notes"][-1]  # what was found before is kept
+
+
+def test_a_tower_page_over_the_match_is_closed(test_it):
+    game = FakeSandbox()
+    game.page = "TowerUpgradesUI"
+    assert test_it(game, 20, 20)["holds_to"] == 20 and game.page is None
+
+
+def test_any_other_screen_is_left_alone(test_it):
+    game = FakeSandbox()
+    game.page = "SomethingElseUI"
+    with pytest.raises(RuntimeError, match="SomethingElseUI"):
+        test_it(game, 20, 20)
+    assert game.sent == [] and game.page == "SomethingElseUI"
 
 
 def test_steps_that_cannot_be_tested_are_named():

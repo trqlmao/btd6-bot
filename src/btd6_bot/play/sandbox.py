@@ -20,6 +20,7 @@ LEFT_OUT = {
     "spend": "spends all the cash there is, and Sandbox has millions",
     "free": "is left to chance",
 }
+INFO_PAGE = "TowerUpgradesUI"  # the page about a tower's upgrades; Escape closes it
 TRIES = 2  # for each click on the panel
 REACT_SECONDS = 2.0  # how long the game may take to answer one
 ROUND_SECONDS = 300  # a round still running after this long is given up on
@@ -77,6 +78,21 @@ class Sandbox:
         if found is None:
             raise RuntimeError("Lost track of the Sandbox match.")
         return found
+
+    def clear(self, actions):
+        """Close a tower's info page and deselect the tower, which would lie over the round controls."""
+        for _ in range(TRIES):
+            if self.screen() == INFO_PAGE:
+                inputs.press("esc")
+                self.settled(lambda: self.screen() is None)
+        if self.screen() is not None:
+            raise RuntimeError(f"The screen {self.screen()} is open over the match.")
+        if actions.tower_selected():
+            actions.deselect()
+
+    def screen(self):
+        """Return the name of the screen over the match, or None."""
+        return (read_game(self.game, "menu") or {}).get("name")
 
     def show_panel(self, wanted):
         """Open or close the bloon panel, which holds the round controls."""
@@ -152,7 +168,8 @@ def test(game, runner, first, last):
 
     {"strategy", "rounds" (see Sandbox.play_round), "leaks" ([round]),
     "holds_to" (the last round before anything got through, None if the
-    first one leaked), "notes"}. A round that never ends stops the test.
+    first one leaked), "notes"}. A round that never ends, or cannot be
+    started, stops the test; what was found until then is kept.
     """
     sandbox = Sandbox(game)
     if game.towers():
@@ -161,21 +178,26 @@ def test(game, runner, first, last):
     rows = []
     for note in notes:
         ui.warn(note)
-    for steps, rounds in parts:
-        if steps:
-            sandbox.show_panel(False)  # the shop's keys need the shop
-        for step in steps:
-            runner.do(step)
-        sandbox.show_panel(True)
-        for number in rounds:
-            rows.append(sandbox.play_round(number, runner.use_repeated))
-            lost = rows[-1]["lives_lost"]
-            (ui.warn if lost else ui.ok)(f"round {number}: {f'{lost:,} lives lost' if lost else 'held'}")
-            if not rows[-1]["finished"]:
-                notes.append(f"round {number} did not end, so the test stopped there")
-                break
-        if rows and not rows[-1]["finished"]:
-            break
+    try:
+        for steps, numbers in parts:
+            sandbox.clear(runner.actions)
+            if steps:
+                sandbox.show_panel(False)  # the shop's keys need the shop
+            for step in steps:
+                runner.do(step)
+            for number in numbers:
+                sandbox.clear(runner.actions)
+                sandbox.show_panel(True)
+                row = sandbox.play_round(number, runner.use_repeated)
+                rows.append(row)
+                lost = row["lives_lost"]
+                (ui.warn if lost else ui.ok)(f"round {number}: {f'{lost:,} lives lost' if lost else 'held'}")
+                if not row["finished"]:
+                    raise RuntimeError(f"Round {number} did not end.")
+    except RuntimeError as problem:
+        if not rows:
+            raise
+        notes.append(f"stopped early: {problem}")
     leaks = [row["round"] for row in rows if row["lives_lost"]]
     clean = [row["round"] for row in rows if row["finished"] and (not leaks or row["round"] < leaks[0])]
     return {
