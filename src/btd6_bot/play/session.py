@@ -55,7 +55,7 @@ def end_details(summary, seen=None):
     """Return the history fields taken from an end screen's summary: last round and freeplay.
 
     `seen` is the last round the bot saw. It wins when it is later, as the
-    summary says 0 in modes that start late, such as Deflation.
+    summary has said 0 after real wins on round 60 and round 80.
     """
     if not summary:
         return {}

@@ -480,6 +480,14 @@ def live_page(game):
     ui.live(draw, watch.LOOK_SECONDS)
 
 
+def stats_range(row):
+    """Return what a tower's stats allow, from one bloon hit to every projectile used up, for a live row."""
+    if row["model_dps"] is None:
+        return "?"
+    most = "no limit" if row["model_most"] is None else f"{row['model_most']:,.0f}"
+    return f"{row['model_dps']:,.1f} to {most}" + ("*" if row["partial"] else "")
+
+
 def draw_live(found, playing=True):
     """Print one watch.Watcher report."""
     ui.heading(f"Round {found['round']}" + ("" if playing else " (match over)"))
@@ -499,16 +507,17 @@ def draw_live(found, playing=True):
     body = [
         [shown_tower(row["base"]), "hero" if row["is_hero"] else "-".join(map(str, row["tiers"])),
          f"{row['dps']:,.1f}", f"{row['average_dps']:,.1f}",
-         "?" if row["model_dps"] is None else f"{row['model_dps']:,.1f}" + ("*" if row["partial"] else ""),
+         stats_range(row),
          "?" if row["damage"] is None else f"{row['damage']:,.0f}",
          f"${row['cash_earned']:,.0f}" if row["cash_earned"] else ""]
         for row in found["towers"][:LIVE_ROWS]
     ]  # fmt: skip
-    ui.table(["Tower", "Upgrades", "DPS now>", "Average>", "Stats say>", "Damage>", "Earned>"], body)
+    ui.table(["Tower", "Upgrades", "DPS now>", "Average>", "Stats allow>", "Damage>", "Earned>"], body)
     hidden = len(found["towers"]) - len(body)
     more = f"{hidden} more towers not shown. " if hidden > 0 else ""
     ui.say(ui.paint(f"{more}Times are match time, so fast-forward does not change the rates. "
-                    "Stats say: against one bloon; * leaves some attacks out. Any key goes back.", "dim"))  # fmt: skip
+                    "Stats allow: from one bloon hit to every projectile used up; * leaves some "
+                    "attacks out. Any key goes back.", "dim"))  # fmt: skip
 
 
 def needs_page(game):

@@ -54,7 +54,8 @@ class Watcher:
     def report(self):
         """Return live.Meter.report() with each tower's "model_dps" and "partial", and "gaps"; or None.
 
-        "model_dps" is what the tower's stats promise against one bloon, and
+        "model_dps" is what the tower's stats promise against one bloon,
+        "model_most" with every projectile used up (None: no limit), and
         "partial" says that some of its attacks are not in that. "gaps" is
         {trait: round} of what comes soon and no placed tower handles,
         abilities and effects left aside.
@@ -67,6 +68,7 @@ class Watcher:
             stats = (last["stats"] or {}).get(tower["id"])
             profile = self.profile(tower, stats) if stats else None
             tower["model_dps"] = profile and profile["single"]
+            tower["model_most"] = profile and profile["most"]
             tower["partial"] = bool(profile and profile["unmodelled"])
             if profile:
                 handled |= {name for name, can in profile["pops"].items() if can}

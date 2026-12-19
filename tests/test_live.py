@@ -155,7 +155,7 @@ def test_the_live_command_prints_the_match(monkeypatch, capsys):
     monkeypatch.setattr(Controller, "attach", lambda self: Game())
     cli.main(["live"])
     shown = capsys.readouterr().out
-    assert "Round 5" in shown and "lead from round 7" in shown and "dart" in shown
+    assert "2.0 to 4" in shown and "Round 5" in shown and "lead from round 7" in shown and "dart" in shown
 
 
 def test_the_live_page_waits_for_a_match(capsys):

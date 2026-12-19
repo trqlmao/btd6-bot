@@ -64,7 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The history recorded Deflation matches as ending on round 1.
+- The history recorded matches as ending on round 1.
 - Match prices are no longer reused when a new match's model lands at the
   last one's address.
 - Dictionary, list and set reads check their array and its length;

@@ -356,7 +356,7 @@ def test_the_end_screen_summary_is_recorded(monkeypatch):
     assert list(recorded[0]["timing"]["phase"]) == ["entering the match", "playing", "returning home"]
 
 
-def test_the_round_seen_wins_over_a_summary_that_starts_late():
+def test_the_round_seen_wins_over_a_summary_that_says_zero():
     assert session.end_details({"final_round": 0, "freeplay": False}, 60)["final_round"] == 60
     assert session.end_details({"final_round": 39, "freeplay": False}, 39)["final_round"] == 40
     assert session.end_details(None, 60) == {}
