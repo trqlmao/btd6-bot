@@ -218,7 +218,7 @@ def test_read_tools_return_views_without_input(served):
     assert controller.game.keys == [] and controller.game.clicks == []
 
 
-FOOTPRINTS = {"BananaFarm": {"width": 30.0, "height": 30.0}}
+FOOTPRINTS = {"BananaFarm": {"xWidth": 30.0, "yWidth": 30.0}}  # the fields as the game names them
 
 
 @pytest.fixture
@@ -251,7 +251,27 @@ def test_the_map_and_its_abilities_can_be_read(recorded):
     assert len(fans) == 2 and {one["key"] for one in fans} == {"2"}
     car = next(one for one in found["obstacles"] if one["name"] == "RemovableCarC")["at"]
     spot_there = views.check_spot(game, "dart 0-2-4", car)
-    assert not spot_there["fits"] and spot_there["ground_without_obstacles"] == "land"
+    assert spot_there["fits"] == "no" and spot_there["ground_without_obstacles"] == "land"
+
+
+def test_a_tower_a_little_over_an_edge_fits_tightly(recorded):
+    controller, _ = recorded
+    game = controller.game
+    street = snapshot.load(Path(__file__).parent / "snapshots" / "terrain.json.gz").results["towers"]
+    at = next(tower["position"] for tower in street if tower["base"] == "DartMonkey")  # the game took it there
+    game.towers = lambda: []
+    assert views.check_spot(game, "dart", camera.to_point(*at))["fits"] == "tight"
+    game.towers = lambda: [{"name": "DartMonkey", "position": at}]
+    assert views.check_spot(game, "dart", camera.to_point(*at))["fits"] == "no"
+
+
+def test_farm_spots_come_as_window_points(recorded):
+    controller, _ = recorded
+    game, road = controller.game, snapshot.load(Path(__file__).parent / "snapshots" / "abilities.json.gz").results
+    game.terrain = lambda: road["terrain"]
+    game.towers = lambda: []
+    found = views.farm_spots(game)
+    assert len(found["around"]) == 8 and all(0 < one["fx"] < 1 and 0 < one["fy"] < 1 for one in found["around"])
 
 
 def test_the_empty_spot_is_open_ground_of_the_loaded_map(recorded):

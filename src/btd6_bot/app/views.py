@@ -32,6 +32,7 @@ HALF_CASH = 0.5
 FARM = "BananaFarm"
 MATCH_FRAMES = 60  # per second of match time, which ability cooldowns count in
 NO_TOWERS = ("track", "unplaceable", "removable", None)  # ground nothing can be built on; None is off the map
+OVERHANG = 0.8  # share of a round tower's radius that has to be on good ground
 EMPTY_ROOM = {"radius": 14.0}  # free ground wanted around an empty spot, in world units
 EMPTY_STEP = 12  # distance between the spots looked at for one
 LAST_HERO_ROUND = 100  # hero levels are followed to this round, freeplay included
@@ -375,7 +376,21 @@ def footprints(game):
 def footprint(model):
     """Return the footprint in a tower model tree, as rules.terrain takes it, or None."""
     found = model["children"].get("footprint")
-    return found[0]["values"] if found else None
+    if not found:
+        return None
+    values = found[0]["values"]
+    return values if "radius" in values else {"width": values["xWidth"], "height": values["yWidth"]}
+
+
+def how_it_fits(now, position, size, taken, on):
+    """Return "yes", "tight" (round and over an edge by no more than the game has been seen to allow) or "no"."""
+    if on in NO_TOWERS:
+        return "no"
+    if terrain.fits(now, position, size, taken, on=(on,)):
+        return "yes"
+    if "radius" not in size or any(terrain.overlap(position, size, *other) for other in taken):
+        return "no"
+    return "tight" if terrain.fits(now, position, {"radius": size["radius"] * OVERHANG}, on=(on,)) else "no"
 
 
 def map_ground(game):
@@ -406,7 +421,8 @@ def farm_spots(game):
 def check_spot(game, tower, point):
     """Return what tower `tower`, such as "dart" or "dart 0-2-4", would have at window position `point`, or raise.
 
-    "fits" is careful: the game lets a tower hang over an edge a little.
+    "fits" is "yes", "tight" (a little over an edge, which the game may
+    allow) or "no".
     The lengths of track are in world units, for now and with every
     obstacle removed.
     """
@@ -423,7 +439,7 @@ def check_spot(game, tower, point):
     return {
         "ground": under,
         "ground_without_obstacles": terrain.ground_at(cleared["areas"], here),
-        "fits": under not in NO_TOWERS and terrain.fits(now, here, footprint(model), footprints(game), on=(under,)),
+        "fits": how_it_fits(now, here, footprint(model), footprints(game), under),
         "range": reach,
         "sees_through_obstacles": through,
         "track": terrain.track_in_range(now, here, reach, through),
