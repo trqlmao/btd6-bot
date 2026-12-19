@@ -355,12 +355,18 @@ def menu_game(monkeypatch, game_window):
     return build
 
 
+def no_window():
+    """Stand in for window.handle on a PC where the game is not running."""
+    raise RuntimeError("tests run without the game")
+
+
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
     """Keep settings and history out of the real user folder, and keys at their defaults."""
     monkeypatch.setenv("BTD6_BOT_HOME", str(tmp_path))
     # A lock of the tests' own, so that a bot really running on this PC cannot block them.
     monkeypatch.setattr(control, "driver_mutex", control.kernel32.CreateMutexW(None, False, None))
+    monkeypatch.setattr(window, "handle", no_window)  # nor may a game that is open change a result
     towers.configure({})
     reset_input_state(monkeypatch)
 
@@ -382,6 +388,7 @@ def game_window(monkeypatch):
 def make_game(monkeypatch, game_window):
     """Build a FakeGame that receives everything the bot sends through `inputs`."""
     monkeypatch.setattr(actions, "SETTLE_SECONDS", 0)
+    monkeypatch.setattr(window, "is_focused", lambda: True)
 
     def build(cash, **kwargs):
         game = FakeGame(cash, **kwargs)
