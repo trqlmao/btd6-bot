@@ -1,7 +1,7 @@
 title: btd6-bot
 description: "Farms tower XP in Bloons TD 6 while you're away. A fan project for Windows."
-url: https://trqlmao.github.io
-baseurl: /btd6-bot
+url: https://btd6.trq.lol
+baseurl: ""
 wordmark: btd6-bot
 tagline: "Farms tower XP in Bloons TD 6 while you're away."
 license: MIT
