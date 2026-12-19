@@ -241,7 +241,8 @@ class MatchReader:
         """Return the abilities of placed towers, or None outside a match (best effort).
 
         Each is {tower (id), name (display name), cooldown (frames left),
-        ready}. A tower whose abilities do not read is left out.
+        ready}. Cooldowns stand still until the first round starts. A tower
+        whose abilities do not read is left out.
         """
         entries = self._tower_entries()
         if entries is None:

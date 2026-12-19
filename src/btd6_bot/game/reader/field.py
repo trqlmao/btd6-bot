@@ -129,13 +129,14 @@ class FieldReader:
         """Return the bananas and crates waiting to be collected, or None when they cannot be read.
 
         Each is {id, tower, cash, seconds_left, position}: `tower` is the id
-        of the farm it came from, as towers() has it, or None.
+        of the farm it came from, as towers() has it, or None. The seconds
+        left only run during rounds.
         """
         process = self.process
         simulation = self._simulation()
         if simulation is None:
             return None
-        now, found, holds_cash = self._now(), [], {}
+        found, holds_cash = [], {}
         for projectile in self._locked(process.follow(simulation, "collisionChecker"), "projectiles"):
             # Decided once per kind, as a busy map has hundreds of darts, and
             # from the model: an expiring banana loses its own behaviours.
@@ -145,6 +146,10 @@ class FieldReader:
                 holds_cash[model] = any(process.class_name(part) == CASH_MODEL for part in parts)
             if holds_cash[model]:
                 found.append(projectile)
+        if not found:
+            return []
+        # Bananas age on a clock of their own, which stands still between rounds.
+        now = self._int(process.follow(simulation, "roundTime"), "elapsed")
         return self._each(lambda projectile: self._banana(projectile, now), found)
 
     def _banana(self, projectile, now):

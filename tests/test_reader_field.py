@@ -67,7 +67,8 @@ def field():
     simulation = heap.new(
         "Simulation",
         map=heap.new("Map", pathManager=paths),
-        time=heap.new("Time", elapsed=NOW),
+        time=heap.new("Time", elapsed=NOW + 1000),  # runs on between rounds, unlike roundTime
+        roundTime=heap.new("Time", elapsed=NOW),
         collisionChecker=heap.new("CollisionChecker", projectiles=heap.new("LockList", list=projectiles)),
     )
     game = object.__new__(reader.Game)
