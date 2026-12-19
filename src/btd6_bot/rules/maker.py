@@ -5,8 +5,8 @@ the towers could take off while the bloons are in their range. When the
 next round is more than they can handle, it buys what holds the most rounds
 per dollar; cash that is not needed for that goes into farms that pay back.
 
-An estimate, not a simulation: bloon spacing, slows, abilities and heroes are
-left out, and of the buffs only those of villages are counted. What it proposes has to be tested in Sandbox, and
+An estimate, not a simulation: bloon spacing, slows, and abilities are left
+out, and of the buffs only those of villages are counted. What it proposes has to be tested in Sandbox, and
 `margins` makes it buy more for the rounds that leaked there. Pure.
 """
 
@@ -44,16 +44,20 @@ PAYBACK = 1.5  # times its price a farm has to bring in before the last round
 
 
 def demand(groups, bloons):
-    """Return {(camo, immunity bits, blimp): {"health", "travel"}} of a round, everything inside the bloons included.
+    """Return {(camo, immunity bits, blimp): {"health", "travel", "toughest"}} of a round, with what is inside the bloons.
 
-    "travel" is the health times speed, so that travel / health is the mean speed.
+    "travel" is the health times speed, so that travel / health is the mean
+    speed. "toughest" is the most health one bloon has.
     """
     found = {}
 
     def add(bloon_id, count):
         bloon = bloons[bloon_id]
-        entry = found.setdefault((bloon["camo"], bloon["properties"], bloon["moab"]), {"health": 0, "travel": 0})
+        entry = found.setdefault(
+            (bloon["camo"], bloon["properties"], bloon["moab"]), {"health": 0, "travel": 0, "toughest": 0}
+        )
         entry["health"] += bloon["health"] * count
+        entry["toughest"] = max(entry["toughest"], bloon["health"])
         entry["travel"] += bloon["health"] * count * bloon["speed"]
         for child in bloon["children"]:
             add(child, count)
@@ -99,14 +103,21 @@ def stretches(groups, bloons):
     return [*((seconds, need) for seconds, need, _ in hardest), whole]
 
 
-def weapon_rate(entry, camo, immune, blimp, aid=NO_AID):
-    """Return the damage per second of one weapon (see damage.weapon) to one kind of bloon, with villages' `aid`."""
+def weapon_rate(entry, camo, immune, blimp, aid=NO_AID, toughest=math.inf):
+    """Return the damage per second of one weapon (see damage.weapon) to one kind of bloon, with villages' `aid`.
+
+    A hit takes off no more than a bloon has: `toughest` is the most health one of them has.
+    """
     speed, sees, pops_all = aid
     if camo and not entry["sees_camo"] and not sees:
         return 0.0
     if speed != 1 or pops_all:
-        return speed * weapon_rate(entry, False, 0 if pops_all else immune, blimp)
-    hits = [hit for hit in entry["hits"] if not hit["immune"] & immune and hit["damage"] < damage.INSTANT]
+        return speed * weapon_rate(entry, False, 0 if pops_all else immune, blimp, toughest=toughest)
+    hits = [
+        {**hit, "damage": min(hit["damage"], toughest)}
+        for hit in entry["hits"]
+        if not hit["immune"] & immune and hit["damage"] < damage.INSTANT
+    ]
     one = damage.single(hits, entry["shots_per_second"], "Moabs" if blimp else None)
     if blimp:
         return one
@@ -185,7 +196,8 @@ class Ground:
 class Maker:
     """Builds up a defence round by round."""
 
-    def __init__(self, numbers, rounds, bloons, now, model, footprint, margins=None, kinds=SHOOTERS):
+    def __init__(self, numbers, rounds, bloons, now, model, footprint, margins=None, kinds=SHOOTERS, hero=None,
+                 enough=ENOUGH):  # fmt: skip
         """Take everything about the match.
 
         numbers    (setup, effects, income, tables, locked) as budget.Walk takes them
@@ -195,11 +207,15 @@ class Maker:
         model      function from a tower's name to its model tree or None
         footprint  function from a model tree to its footprint or None
         margins    {round: factor} to raise MARGIN by for that round
+        hero       {"cost", "model": function from a level to a model tree, "levels": function from the
+                   round it is placed in to {round: level}}, or None to do without
+        enough     how strong every round ahead is made when there is cash for it
         """
         self.setup, self.effects, self.income, self.tables, self.locked = numbers
         self.model, self.footprint = model, footprint
         self.ground, self.now = Ground(now), now
         self.margins = margins or {}
+        self.hero, self.enough, self.strengths = hero, enough, {}
         self.kinds = [kind for kind in kinds if towers.game_id(kind) not in self.setup["locked"]]
         self.demands = {number: stretches(rounds[number - 1], bloons) for number in self.income}
         self.last = max(self.income)
@@ -225,7 +241,10 @@ class Maker:
         """Work out build() from the tower's model."""
         if kind == "sub" and tiers[0] >= SUBMERGES:
             return None
-        tree = self.model(tree_name(kind, tiers))
+        return self.judge(kind, self.model(tree_name(kind, tiers)))
+
+    def judge(self, kind, tree):
+        """Return what a tower with model `tree` does, as build() gives it, or None."""
         size = self.footprint(tree) if tree else None
         if kind == "village":
             return {"support": support_of(tree), "footprint": size, "on": terrain.LAND} if size else None
@@ -238,7 +257,7 @@ class Maker:
             "rates": {},  # kind of bloon -> damage per second, filled in as asked
             "footprint": size,
             "on": ("water",) if kind in ON_WATER else terrain.LAND,
-            "reach": max(node["values"].get("range") or 0 for node in attacks),
+            "reach": max((node["values"].get("range") or 0 for node in attacks), default=0),
             "through_walls": bool(tree["values"].get("ignoreBlockers"))
             or any(node["values"].get("attackThroughWalls") for node in attacks),
         }
@@ -253,15 +272,16 @@ class Maker:
         return (max(one["speed"] for one in near), any(one["camo"] for one in near),
                 any(one["pops_all"] for one in near))  # fmt: skip
 
-    def power(self, build, position, kind, speed, seconds, aid=NO_AID):
+    def power(self, build, position, kind, speed, seconds, aid=NO_AID, toughest=math.inf):
         """Return the health a tower can take off one kind of bloon that comes for `seconds` at `speed`."""
         reach = build["reach"]
         seen = self.ground.coverage(position, min(reach, EVERYWHERE), build["through_walls"] or reach > EVERYWHERE)
         if not seen:
             return 0.0
-        if (kind, aid) not in build["rates"]:
-            build["rates"][kind, aid] = sum(weapon_rate(entry, *kind, aid) for entry in build["weapons"])
-        return build["rates"][kind, aid] * (seconds + seen / speed)
+        key = (kind, aid, toughest)
+        if key not in build["rates"]:
+            build["rates"][key] = sum(weapon_rate(entry, *kind, aid, toughest) for entry in build["weapons"])
+        return build["rates"][key] * (seconds + seen / speed)
 
     def margin(self, number):
         """Return how many times a round's health the defence needs."""
@@ -274,19 +294,45 @@ class Maker:
         needs the time of all towers: the shares of their power that each
         kind takes up are added together.
         """
-        shooters = [(tower["build"], tower["position"], self.aid(team, tower["position"]))
+        shooters = [(self.at_round(tower, number), tower["position"], self.aid(team, tower["position"]))
                     for tower in team if "support" not in tower["build"]]  # fmt: skip
         heaviest = 0.0
         for seconds, kinds in self.demands[number]:
             load = 0.0
             for kind, need in kinds.items():
                 speed = max(need["travel"] / need["health"], 1.0) * self.setup["speed"]
-                power = sum(self.power(build, position, kind, speed, seconds, aid) for build, position, aid in shooters)
+                power = sum(self.power(build, position, kind, speed, seconds, aid, need["toughest"])
+                            for build, position, aid in shooters)  # fmt: skip
                 if not power:
                     return 0.0
                 load += need["health"] / power
             heaviest = max(heaviest, load)
         return 1 / (heaviest * self.margin(number)) if heaviest else math.inf
+
+    @staticmethod
+    def at_round(tower, number):
+        """Return what a tower does in round `number`: a hero gains levels."""
+        return tower["grows"].get(number) or tower["build"] if "grows" in tower else tower["build"]
+
+    def hire(self, spare):
+        """Place the hero once the first farm stands, or could not. Return whether it did."""
+        if not self.hero or self.hero["cost"] > spare:
+            return False
+        build = self.judge("hero", self.hero["model"](1))
+        position = self.ground.best(build, self.taken()) if build else None
+        if position:
+            known = {level: self.judge("hero", self.hero["model"](level))
+                     for level in set(self.hero["levels"](self.round).values())}  # fmt: skip
+            grows = {number: known[level] for number, level in self.hero["levels"](self.round).items()}
+            tower = {"id": "hero1", "type": "hero", "tiers": (0, 0, 0), "position": position, "build": build,
+                     "size": roomy(build["footprint"]), "grows": grows}  # fmt: skip
+            self.buy({"cost": self.hero["cost"], "team": [*self.team, tower], "tower": tower, "start": None})
+        self.hero = None
+        return bool(position)
+
+    def waits_for_hero(self):
+        """Tell whether the next cash is for the hero."""
+        return bool(self.hero and (self.farms or budget.FARM in self.setup["locked"]))
 
     def holds_until(self, team, number):
         """Return the first round from `number` on that `team` is too weak for; last + 1 if none is."""
@@ -525,13 +571,13 @@ class Maker:
             return False
         weakest = min(range(self.round, self.last + 1), key=lambda number: self.strength(number, self.team))
         before = self.strength(weakest, self.team)
-        if before >= ENOUGH:
+        if before >= self.enough:
             return False
         until = min(self.round + SAVE_ROUNDS, weakest)
         coming = sum(self.income[number] + self.earnings() for number in range(self.round, until))
         gains = []
         for index, option in enumerate(self.options(spare + coming)):
-            gained = min(self.strength(weakest, option["team"]), ENOUGH) - before
+            gained = min(self.strength(weakest, option["team"]), self.enough) - before
             gains.append((gained / math.sqrt(option["cost"]), index, option))
         gain, _, option = max(gains, default=(0, 0, None))
         if gain <= 0 or option["cost"] > spare:
@@ -564,8 +610,13 @@ class Maker:
             if self.strength(self.round, self.team) < 1:
                 self.gaps.append(self.round)
             else:
-                while (spare := self.spare()) > 0 and (self.invest(spare) or self.reinforce(spare)):
-                    pass
+                while (spare := self.spare()) > 0:
+                    if self.waits_for_hero():
+                        if not self.hire(spare) and self.hero:
+                            break
+                    elif not (self.invest(spare) or self.reinforce(spare)):
+                        break
+            self.strengths[number] = round(min(self.strength(number, self.team) * self.margin(number), 99.0), 3)
             self.cash += self.income[self.round] + self.earnings()
         return {
             "towers": {tower["id"]: {"type": tower.get("type", "farm"), "upgrades": "-".join(map(str, tower["tiers"]))}
@@ -575,6 +626,7 @@ class Maker:
             "gaps": self.gaps,
             "buys": self.buys,
             "cash_left": self.cash,
+            "strengths": self.strengths,
         }  # fmt: skip
 
     def steps(self):

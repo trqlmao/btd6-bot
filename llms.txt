@@ -90,6 +90,8 @@ The repository is private for now, so these links need access to resolve.
 - [rules/progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/progress.py): Account progress: heroes still to buy, medals, and the monkey money goal.
 - [rules/budget.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/budget.py): Whether a strategy can pay for its steps in time.
 - [rules/maker.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/maker.py): Proposes a strategy for a map: which towers, where and when.
+- [app/engine.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/app/engine.py): Plays a map again and again, learns from every match and keeps the best strategy.
+- [rules/book.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/book.py): What was learned about a map: how strong a defence each round needs.
 - [app/solving.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/app/solving.py): The loop of making, testing and improving a strategy.
 - [rules/solver.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/solver.py): What to strengthen after a Sandbox test, and which attempt was best.
 - [rules/modes.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/modes.py): What each difficulty and mode sets: cash, rounds, prices, sell value, locks.
@@ -130,6 +132,7 @@ The repository is private for now, so these links need access to resolve.
 - [test_settings.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_settings.py): Config defaults, migration of older layouts, and the run history.
 - [test_budget.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_budget.py): Walking a strategy with the cash its rounds bring.
 - [test_maker.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_maker.py): Planning a defence on a made-up map.
+- [test_engine.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_engine.py): The engine and its book.
 - [test_solver.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_solver.py): Making, testing and improving in turn.
 - [test_sandbox.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_sandbox.py): Testing a strategy in a fake Sandbox.
 - [test_trials.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_trials.py): Measuring a match and comparing strategies.

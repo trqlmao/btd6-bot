@@ -544,3 +544,19 @@ def test_a_match_is_measured_while_it_is_watched(menu_play):
     assert run.run() == "victory"
     found = run.trial.report()
     assert found["leaks"] == [[1, 7]] and found["damage"] == {"Druid": 50}
+
+
+def test_the_cursor_rests_in_the_middle_of_the_farms(farm, monkeypatch):
+    run, _, _ = farm()
+    run.strategy.towers.update({name: {"type": "farm"} for name in "abc"})
+    moves, cursor = [], [{"fx": 0.9, "fy": 0.9}]
+    monkeypatch.setattr(inputs, "move", lambda *at: moves.append(at))
+    monkeypatch.setattr(window, "cursor_point", lambda: cursor[0])
+    run.placed = {"a": {"fx": 0.2, "fy": 0.6}, "b": {"fx": 0.4, "fy": 0.8}}
+    assert run.farm_centre() is None
+    run.placed["c"] = {"fx": 0.4, "fy": 0.6}
+    assert run.farm_centre() == pytest.approx({"fx": 0.3, "fy": 0.7})
+    run.park(run.farm_centre())
+    cursor[0] = {"fx": 0.31, "fy": 0.7}
+    run.park(run.farm_centre())
+    assert len(moves) == 1

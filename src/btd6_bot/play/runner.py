@@ -6,6 +6,8 @@ freeplay. Only a game without the menu reader is judged by the won and
 lost flags.
 """
 
+import contextlib
+import math
 import time
 
 from ..core import rand, timing, ui
@@ -24,6 +26,8 @@ WATCH_MOVE_CHANCE = 0.2  # share of those waits in which the idle cursor may mov
 TRIP_SECONDS = 6  # longest the cursor collects bananas before the match is looked at again
 BANANA_SPREAD = 0.008  # scatter around a banana, as a share of window height
 BANANA_PAUSE = 0.08  # seconds over a banana, for the game to count it
+FARMS_TO_PARK = 3  # farms that stand before the cursor rests between them
+PARKED = 0.03  # distance from the middle of the farms, in window fractions, that counts as there
 POPUP_DELAY = 0.3  # pause after each click that dismisses a popup
 PAUSE_LIMIT = 5 * 60  # the pause menu open this long: close it once, and if it is back the match is stuck
 RESUME_KEY = "esc"  # closes the pause menu
@@ -427,10 +431,29 @@ class Runner:
         free = (self.idle_moves or self.collect) and inputs.mouse_is_ours()  # asked every time: it watches the hand
         if free and self.collect and self.collect_bananas():
             return
-        if free and self.idle_moves and rand.chance(WATCH_MOVE_CHANCE):
+        centre = self.farm_centre() if free and self.collect else None
+        if centre:
+            self.park(centre)
+            inputs.sleep(POLL_DELAY)
+        elif free and self.idle_moves and rand.chance(WATCH_MOVE_CHANCE):
             inputs.idle(POLL_DELAY)
         else:
             inputs.sleep(POLL_DELAY)
+
+    def farm_centre(self):
+        """Return the window point in the middle of the placed farms, or None with fewer than FARMS_TO_PARK."""
+        farms = [at for name, at in self.placed.items() if self.strategy.towers[name]["type"] == "farm"]
+        if len(farms) < FARMS_TO_PARK:
+            return None
+        return {axis: (min(at[axis] for at in farms) + max(at[axis] for at in farms)) / 2 for axis in ("fx", "fy")}
+
+    def park(self, centre):
+        """Keep the cursor between the farms, where it picks up what falls near it."""
+        cursor = window.cursor_point()
+        if cursor and math.dist((cursor["fx"], cursor["fy"]), (centre["fx"], centre["fy"])) <= PARKED:
+            return
+        with contextlib.suppress(inputs.HandsOff):
+            inputs.move(*window.to_screen(window.near(centre, BANANA_SPREAD)))
 
     def waiting_bananas(self):
         """Return the bananas on the ground the cursor has not been to, [] if they cannot be read."""

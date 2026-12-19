@@ -157,6 +157,20 @@ def show_results():
     ui.say(ui.paint("Averages per finished match. Lives are seen about every 2 seconds.", "dim"))
 
 
+def show_solves(found):
+    """Print what the engine has solved, given as engine.solves() returns it."""
+    if not found:
+        ui.say(ui.paint("Nothing solved yet.", "dim"))
+        return
+    ui.heading("Solves")
+    ui.table(["Map", "Difficulty", "Mode", "Attempts>", "Best", "Cost>"], [
+        [escape(row["map"]), row["difficulty"], escape(row["mode"]), str(row["attempts"]),
+         "won" if row["won"] else f"lost in round {row['last_round']}" if row["last_round"] else "-",
+         "-" if row["cost"] is None else f"${row['cost']:,}"]
+        for row in found
+    ])  # fmt: skip
+
+
 def make_strategy(controller, name, difficulty, mode):
     """Propose a strategy for the open map, save it as `name` and print what it buys when."""
     try:

@@ -6,6 +6,8 @@ terminal; `mcp_server.py` returns them as they are. A view that cannot be
 built raises ControlError with a message for the user.
 """
 
+import json
+
 from ..core import settings
 from ..play import safety, strategy
 from ..play.actions import read_game
@@ -203,11 +205,56 @@ def strategy_budget(game, name):
     return {"strategy": plan.key, "rounds": [setup["first"], setup["last"]], "starting_cash": setup["cash"], **found}
 
 
-def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
+def keep_ground(game):
+    """Save the ground of the loaded map for planning outside a match. Return it, or None if there is none to read."""
+    found, info = read_game(game, "terrain"), read_game(game, "match_info")
+    if not found or not info:
+        return None
+    path = ground_path(maps.key_for(info["map"]))
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(found), encoding="utf-8")
+    return found
+
+
+def ground_path(map_name):
+    """Return where the ground of a map is kept."""
+    return settings.home() / "grounds" / f"{map_name}.json"
+
+
+def saved_ground(map_name):
+    """Return what keep_ground saved for a map, or None."""
+    path = ground_path(map_name)
+    if not path.exists():
+        return None
+    found = json.loads(path.read_text(encoding="utf-8"))
+    return {**found, "tracks": [[tuple(point) for point in track] for track in found["tracks"]]}
+
+
+def hero_for(game, setup, tables):
+    """Return the hero picked in the game as maker.Maker takes it, or None. Adds its price to `tables`."""
+    chosen, levels = (read_game(game, "heroes") or {}).get("selected"), read_game(game, "hero_levels") or {}
+    tree = game.tower_model(chosen) if chosen in levels else None
+    if not tree or not tree["values"].get("cost"):
+        return None
+    nothing = [[None] * costs.TOP_TIER] * 3
+    table = costs.at_difficulty({"tower": tree["values"]["cost"], "paths": nothing, "names": nothing}, setup["price"])
+    tables["hero"] = table
+
+    def reached(placed):
+        rows = rounds.hero_progress(levels[chosen], placed, setup["last"], setup["last"])
+        return {number: level for number, level, _ in rows}
+
+    return {"cost": table["tower"], "levels": reached,
+            "model": lambda level: game.tower_model(chosen if level == 1 else f"{chosen} {level}")}  # fmt: skip
+
+
+def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None, ground=None, enough=maker.ENOUGH):
     """Propose a strategy for the loaded map (see rules.maker), save it as `name` and its spots in `cfg`, or raise.
 
+    With `ground`, as saved_ground() gives it, no match has to be loaded.
+
     Replaces only a strategy made this way before. Returns {"strategy",
-    "path", "rounds" ([first, last]), "map", "gaps" (rounds without an answer), "buys", "cash_left",
+    "path", "rounds" ([first, last]), "map", "gaps" (rounds without an answer), "buys", "cash_left", "strengths",
     "no_key" (towers left out because the bot cannot press their key)}.
     """
     if difficulty not in maps.MODES or mode not in maps.MODES[difficulty]:
@@ -217,10 +264,10 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     old = strategy.available().get(name)
     if old is not None and MADE_BY not in old.read_text(encoding="utf-8"):
         raise ControlError(f"There is a strategy '{name}' that was not made by the bot. Choose another name.")
-    now, info = game.terrain(), game.match_info()
-    if now is None or info is None:
+    now = ground or keep_ground(game)
+    if now is None:
         raise ControlError("Open the map first, in Sandbox for example: its ground is read from the match.")
-    map_name = maps.key_for(info["map"])
+    map_name = maps.key_for(now["map"])
     entry = settings.map_entry(cfg, map_name)
     if entry is None:
         raise ControlError(f"The menu location of {map_name} is not known.")
@@ -232,7 +279,8 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     unusable = towers.from_game(bindings)[1] if bindings else {}
     kinds = [kind for kind in maker.SHOOTERS if kind not in unusable]
     found = maker.Maker(
-        numbers, sets[numbers[0]["round_set"]], bloons, now, game.tower_model, footprint, margins, kinds
+        numbers, sets[numbers[0]["round_set"]], bloons, now, game.tower_model, footprint, margins, kinds,
+        None if "hero" in unusable else hero_for(game, numbers[0], numbers[3]), enough
     ).make()  # fmt: skip
     spots = {f"{name}-{tower}": camera.to_point(*position) for tower, position in found["places"].items()}
     data = {
@@ -250,14 +298,14 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     with settings.config_lock:
         kept = {spot: at for spot, at in entry["spots"].items() if not spot.startswith(f"{name}-")}
         entry["spots"] = {**kept, **spots}
-        if not entry["spots"].get("safe") and (safe := empty_spot(game, found["places"].values())):
+        if not entry["spots"].get("safe") and (safe := empty_spot(game, found["places"].values(), now)):
             entry["spots"]["safe"] = safe
     settings.save(cfg)
     no_key = [kind for kind in maker.SHOOTERS if kind in unusable]
     rounds_played = [numbers[0]["first"], numbers[0]["last"]]
     return {"strategy": name, "path": str(path), "rounds": rounds_played, "map": map_name,
             "gaps": found["gaps"], "buys": found["buys"],
-            "cash_left": found["cash_left"], "no_key": no_key}  # fmt: skip
+            "cash_left": found["cash_left"], "strengths": found["strengths"], "no_key": no_key}  # fmt: skip
 
 
 def copy_made(cfg, name, map_name):
@@ -292,6 +340,7 @@ def match_numbers(game, difficulty, mode):
     tables = {key: costs.at_difficulty(table, setup["price"]) for key, table in tables.items()}
     unlocked = game.unlocked_upgrades()
     every = {upgrade for table in tables.values() for path in table["names"] for upgrade in path}
+    hero_for(game, setup, tables)
     return setup, effects, income, tables, every - set(unlocked) if unlocked else set()
 
 
@@ -572,9 +621,12 @@ def check_spot(game, tower, point):
     }
 
 
-def empty_spot(game, planned=()):
-    """Return a window point of open ground on the loaded map, clear of towers and `planned` positions, or None."""
-    found = read_game(game, "terrain")
+def empty_spot(game, planned=(), ground=None):
+    """Return a window point of open ground, clear of towers and `planned` positions, or None.
+
+    On the loaded map, or on `ground` as saved_ground() gives it.
+    """
+    found = ground or read_game(game, "terrain")
     if found is None:
         return None
     taken = footprints(game) + [(position, EMPTY_ROOM) for position in planned]

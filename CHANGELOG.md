@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `btd6-bot engine --map M --difficulty D` plays real matches by itself,
+  learns how strong a defence each round needs, and keeps the best strategy.
+  What it learned is saved after every match, and `btd6-bot solves` lists it.
+- Made strategies buy the selected hero, a village between the farms and
+  villages next to the towers that shoot.
+- The cursor rests between the farms while bananas are collected.
 - The ground of the loaded map is read: land, water, what blocks sight,
   obstacles with their price, and the track. From it the bot can work out
   where a tower fits, how much track it sees, and where farms go in a grid.

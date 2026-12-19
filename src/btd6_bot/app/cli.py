@@ -12,6 +12,8 @@ btd6-bot timings            where the time of the last matches went
 btd6-bot results            how well each strategy did: wins, leaks, cost
 btd6-bot test --rounds 1-40 send rounds at a strategy in Sandbox and see what leaks
 btd6-bot make --strategy N  propose a strategy for the open map and save it as N
+btd6-bot engine --map M --difficulty D  play real matches, learn from each and keep the best strategy
+btd6-bot solves                         what the engine has solved so far
 btd6-bot solve --strategy N --map M  make, test in Sandbox and improve until nothing leaks
 btd6-bot budget             whether the strategy can pay for its steps in time
 btd6-bot live               damage, income and XP of the match you are playing
@@ -28,7 +30,7 @@ import argparse
 from ..core import settings, ui
 from ..human import inputs
 from ..rules import maps, towers
-from . import editors, mcp_server, pages, reports, solving
+from . import editors, engine, mcp_server, pages, reports, solving
 from .control import ControlError, Controller
 from .menu import menu, start
 
@@ -46,6 +48,8 @@ COMMANDS = [
     "budget",
     "make",
     "solve",
+    "engine",
+    "solves",
     "live",
     "account",
     "config",
@@ -103,6 +107,18 @@ def solve(controller, args):
         ui.warn("Stopped by you. The best attempt so far is kept.")
     except (ControlError, RuntimeError) as problem:
         ui.error(str(problem))
+
+
+def run_engine(controller, args):
+    """Play and learn for the `engine` command, until a limit or Ctrl+C."""
+    try:
+        engine.check(args.map, args.difficulty, args.mode)
+        engine.run(controller, args.map, args.difficulty, args.mode, args.hours or 0, args.runs or 0)
+    except (inputs.Stop, KeyboardInterrupt):
+        ui.warn("Stopped by you. What was learned is saved.")
+    except (ControlError, RuntimeError) as problem:
+        ui.error(str(problem))
+    reports.show_solves(engine.solves())
 
 
 def serve_mcp(controller, port):
@@ -181,6 +197,8 @@ def main(argv=None):
         "stats": reports.show_stats,
         "timings": lambda: reports.show_timings(cfg),
         "results": reports.show_results,
+        "engine": lambda: run_engine(controller, args),
+        "solves": lambda: reports.show_solves(engine.solves()),
         "solve": lambda: solve(controller, args),
         "make": lambda: reports.make_strategy(controller, args.strategy, args.difficulty, args.mode),
         "budget": lambda: reports.show_budget(controller),

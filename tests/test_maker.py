@@ -52,7 +52,7 @@ def plan(rounds, cash=650, pay=200, margins=None, **setup):
 
 def test_a_round_is_counted_with_everything_inside_its_bloons():
     need = maker.demand([("Box", 3)], BLOONS)
-    assert need == {(False, 0, False): {"health": 3 * (5 + 20), "travel": 75 * 25.0}}
+    assert need == {(False, 0, False): {"health": 3 * (5 + 20), "travel": 75 * 25.0, "toughest": 10}}
 
 
 def test_an_easy_round_gets_the_cheapest_tower_and_camo_one_that_sees_it():
@@ -150,3 +150,9 @@ def test_a_village_helps_only_the_towers_in_its_range():
 def test_a_submerged_sub_is_not_planned():
     planned = plan([[("Red", 1)]])
     assert maker.Maker._build(planned, "sub", (3, 0, 0)) is None
+
+
+def test_damage_beyond_what_a_bloon_has_does_not_count():
+    hit = {"damage": 3000, "pierce": 1, "count": 1, "times": 1, "every": None, "bonus": {}, "immune": 0}
+    entry = {"shots_per_second": 2.0, "sees_camo": True, "hits": [hit]}
+    assert maker.weapon_rate(entry, False, 0, False, toughest=10) == 20
