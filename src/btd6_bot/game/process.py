@@ -14,6 +14,7 @@ import ctypes
 import functools
 import struct
 from ctypes import wintypes
+from typing import NamedTuple
 
 from . import window
 
@@ -83,6 +84,32 @@ SET_SLOT = 16  # HashSet<T> slot: hash, next, value
 SET_VALUE = 8
 MAX_ITEMS = 20000  # a larger count means the read went astray
 
+# -- field types --------------------------------------------------------------
+# Il2CppTypeEnum, the byte at TYPE_KIND of an Il2CppType, for the kinds whose
+# value is stored in the object itself. A value type is nearly always an enum
+# here, so it reads as its first 32 bits. Every other kind is a pointer.
+
+TYPE_ATTRIBUTES = 8
+TYPE_KIND = 10
+KIND_STRING = 0x0E
+KIND_VALUE_TYPE = 0x11
+SCALAR_FORMATS = {
+    0x02: "<?",
+    0x03: "<H",
+    0x04: "<b",
+    0x05: "<B",
+    0x06: "<h",
+    0x07: "<H",
+    0x08: "<i",
+    0x09: "<I",
+    0x0A: "<q",
+    0x0B: "<Q",
+    0x0C: "<f",
+    0x0D: "<d",
+    KIND_VALUE_TYPE: "<i",
+}
+POINTER_FORMAT = "<Q"
+
 # What a failed read raises somewhere along a chain of pointers: a None
 # where an address was due, a field name the class does not have, a short
 # read. All of them mean "not readable right now".
@@ -100,6 +127,24 @@ def or_none(method):
             return None
 
     return wrapper
+
+
+class Member(NamedTuple):
+    """One declared field: where it sits, whether it is static, and its Il2CppTypeEnum."""
+
+    offset: int
+    is_static: bool
+    kind: int
+
+    @property
+    def format(self):
+        """The struct format its value is stored in; a pointer for anything not a scalar."""
+        return SCALAR_FORMATS.get(self.kind, POINTER_FORMAT)
+
+    @property
+    def is_pointer(self):
+        """Whether the field holds a pointer to an object, strings aside."""
+        return self.kind not in SCALAR_FORMATS and self.kind != KIND_STRING
 
 
 class MemoryBasicInformation(ctypes.Structure):
@@ -151,8 +196,9 @@ class Process:
         self.handle = k32.OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, False, pid.value)
         if not self.handle:
             raise OSError(f"OpenProcess failed (error {ctypes.get_last_error()})")
-        self._fields = {}  # class address -> its declared fields, which never change
-        self._object_fields = {}  # class address -> instance fields, inherited ones included
+        self._members = {}  # class address -> its declared fields, which never change
+        self._object_members = {}  # class address -> instance fields, inherited ones included
+        self._object_fields = {}  # the same, as {name: offset}
         self._index = None  # {class name: [(namespace, class address)]}, built on first use
         self._image = None  # runtime_image(), read on first use
         self.type_table_rva = None  # where the type table root sits in GameAssembly.dll
@@ -483,12 +529,16 @@ class Process:
         return None
 
     def fields(self, klass):
-        """Return {name: (offset, is_static)} for the fields a class declares.
+        """Return {name: (offset, is_static)} for the fields a class declares."""
+        return {name: (member.offset, member.is_static) for name, member in self.members(klass).items()}
+
+    def members(self, klass):
+        """Return {name: Member} for the fields a class declares.
 
         Cached per class: a class's layout cannot change while the game runs.
         """
-        if klass in self._fields:
-            return self._fields[klass]
+        if klass in self._members:
+            return self._members[klass]
         slot = self.fields_slot(klass)
         if slot is None:
             return {}
@@ -502,10 +552,11 @@ class Process:
             name = self.cstr(name_ptr)
             if parent != klass or name is None:
                 break
-            attrs = self.unpack(type_ptr + 8, "<H") or 0
-            result[name] = (offset, bool(attrs & FIELD_ATTRIBUTE_STATIC))
+            attrs = self.unpack(type_ptr + TYPE_ATTRIBUTES, "<H") or 0
+            kind = self.unpack(type_ptr + TYPE_KIND, "<B") or 0
+            result[name] = Member(offset, bool(attrs & FIELD_ATTRIBUTE_STATIC), kind)
         if result:
-            self._fields[klass] = result
+            self._members[klass] = result
         return result
 
     def object_fields(self, obj):
@@ -517,21 +568,33 @@ class Process:
         if not klass:
             return {}
         if klass not in self._object_fields:
-            result = self._class_instance_fields(klass)
+            result = {name: member.offset for name, member in self.object_members(obj).items()}
             if not result:
                 return result  # perhaps not a class at all; do not remember it
             self._object_fields[klass] = result
         return self._object_fields[klass]
 
-    def _class_instance_fields(self, klass):
+    def object_members(self, obj):
+        """Return {name: Member} of an object's instance fields, inherited ones included."""
+        klass = self.u64(obj) if obj else None
+        if not klass:
+            return {}
+        if klass not in self._object_members:
+            result = self._class_instance_members(klass)
+            if not result:
+                return result
+            self._object_members[klass] = result
+        return self._object_members[klass]
+
+    def _class_instance_members(self, klass):
         """Walk `klass` and its parents for their instance fields."""
         result = {}
         for _ in range(MAX_CLASS_DEPTH):
             if not klass or self.class_at(klass) is None:
                 break
-            for name, (offset, is_static) in self.fields(klass).items():
-                if not is_static:
-                    result.setdefault(name, offset)
+            for name, member in self.members(klass).items():
+                if not member.is_static:
+                    result.setdefault(name, member)
             klass = self.u64(klass + CLASS_PARENT)
         return result
 
@@ -569,6 +632,24 @@ class Process:
             if not obj:
                 return None
         return obj
+
+    def values(self, obj):
+        """Return {field name: value} of an object, read in one go.
+
+        Numbers, booleans and strings come as themselves, value types as
+        their first 32 bits (right for an enum), and everything else as the
+        pointer held. Raises ValueError when the object does not read.
+        """
+        members = self.object_members(obj)
+        size = max((m.offset + struct.calcsize(m.format) for m in members.values()), default=0)
+        raw = self.read(obj, size) if size else None
+        if raw is None:
+            raise ValueError("object unreadable")
+        found = {}
+        for name, member in members.items():
+            value = struct.unpack_from(member.format, raw, member.offset)[0]
+            found[name] = self.string(value) if member.kind == KIND_STRING else value
+        return found
 
     def string(self, obj):
         """Return a managed string, or None."""
@@ -671,24 +752,3 @@ class Process:
             if text:
                 found.add(text)
         return found
-
-    def describe(self, base, klass, static):
-        """Return lines describing the fields of `klass`, with values read relative to `base`."""
-        lines = []
-        for name, (offset, is_static) in sorted(self.fields(klass).items(), key=lambda item: item[1]):
-            if is_static != static or base is None:
-                lines.append(f"  +0x{offset:03X} {'static ' if is_static else ''}{name}")
-                continue
-            raw = self.read(base + offset, 8)
-            if raw is None:
-                lines.append(f"  +0x{offset:03X} {name}: <unreadable>")
-                continue
-            value = struct.unpack("<Q", raw)[0]
-            target = self.class_name(value)
-            hint = (
-                f" -> {target}"
-                if target
-                else f"  i32={struct.unpack_from('<i', raw)[0]} f64={struct.unpack('<d', raw)[0]:.6g}"
-            )
-            lines.append(f"  +0x{offset:03X} {name}: 0x{value:X}{hint}")
-        return lines

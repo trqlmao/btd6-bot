@@ -7,6 +7,7 @@ the bot. `Game` composes one mixin per area:
 
     base.py     GameBase: process, class lookup, game_data.json, roots
     data.py     DataReader: maps, rounds, income, bloons, heroes, prices
+    models.py   ModelReader: what towers and bloons are built from
     account.py  AccountReader: profile, XP, heroes owned, knowledge, keys
     menus.py    MenuReader: menu screens
     match.py    MatchReader: match state, match info, fast-forward
@@ -18,9 +19,10 @@ from .base import CLASSES, GameBase
 from .data import ANCESTRY_DEPTH, HERO_MAX_LEVEL, PARAGON_DEGREES, PARAGON_RULES, DataReader
 from .match import MatchReader
 from .menus import MenuReader
+from .models import ModelReader
 
 
-class Game(MatchReader, MenuReader, AccountReader, DataReader, GameBase):
+class Game(MatchReader, MenuReader, AccountReader, ModelReader, DataReader, GameBase):
     """The running game: match state from the InGame singleton, the rest from the profile and model."""
 
 

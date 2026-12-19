@@ -39,6 +39,7 @@ class GameBase:
         self._knowledge = None
         self._price_key = None
         self._prices = None
+        self._tower_index = (None, {})  # model address, {tower name: address} in it
 
     # -- game_data.json -------------------------------------------------------
 

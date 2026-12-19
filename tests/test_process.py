@@ -2,6 +2,8 @@
 
 import struct
 
+import pytest
+
 from btd6_bot.game import process as proc
 from btd6_bot.game.process import Process
 
@@ -16,7 +18,8 @@ class Memory(Process):
         self.handle = None
         self.pid = 1
         self.memory = {}
-        self._fields = {}
+        self._members = {}
+        self._object_members = {}
         self._object_fields = {}
         self._index = None
         self._image = None
@@ -46,14 +49,16 @@ class Memory(Process):
         return self.put(bytes(proc.STRING_LENGTH) + struct.pack("<i", len(text)) + text.encode("utf-16-le"))
 
     def klass(self, name, namespace, fields):
-        """Store an Il2CppClass with instance fields {name: offset}; return its address."""
+        """Store an Il2CppClass with instance fields {name: offset or (offset, kind)}; return its address."""
         klass = self.next
         self.next += 0x200
         table = self.next
         self.next += 0x100
         entries = b""
-        for field, offset in fields.items():
-            entries += struct.pack("<QQQi4x", self.cstring(field), self.put(bytes(16)), klass, offset)
+        for field, declared in fields.items():
+            offset, kind = declared if isinstance(declared, tuple) else (declared, 0)
+            type_info = self.put(bytes(proc.TYPE_KIND) + bytes([kind, 0]))
+            entries += struct.pack("<QQQi4x", self.cstring(field), type_info, klass, offset)
         self.put(entries + bytes(proc.FIELD_INFO_SIZE), table)
         header = bytearray(proc.CLASS_HEADER)
         struct.pack_into("<QQ", header, proc.CLASS_NAME, self.cstring(name), self.cstring(namespace))
@@ -196,3 +201,17 @@ def test_a_name_missing_from_the_index_falls_back_to_the_scan(monkeypatch):
     assert found == {"Game": game, "InGame": 0x42}
     assert scanned == [{"InGame": "Assets.Scripts.Unity.UI_New.InGame"}]
     assert memory.find_classes("TimeManager", "Assets.Scripts.Simulation") == [(0x43, "Assets.Scripts.Simulation")]
+
+
+def test_values_reads_each_field_as_its_own_type():
+    memory = Memory()
+    kinds = {"count": (0x10, 0x08), "rate": (0x18, 0x0C), "name": (0x20, proc.KIND_STRING), "child": (0x28, 0x12)}
+    klass = memory.klass("Thing", "", {**kinds, "on": (0x30, 0x02)})
+    rate = struct.unpack("<I", struct.pack("<f", 0.5))[0]
+    obj = memory.obj(klass, {0x10: -3, 0x18: rate, 0x20: memory.managed_string("dart"), 0x28: 0x500, 0x30: 1})
+    assert memory.values(obj) == {"count": -3, "rate": 0.5, "name": "dart", "child": 0x500, "on": True}
+
+
+def test_values_of_something_unreadable_raises():
+    with pytest.raises(ValueError):
+        Memory().values(0xDEAD)
