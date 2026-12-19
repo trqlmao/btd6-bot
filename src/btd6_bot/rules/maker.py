@@ -26,6 +26,7 @@ SPREAD_SECONDS = 8.0  # for how long a round's bloons keep coming past one place
 ENOUGH = 3.0  # times as strong as needed is strong enough to stop buying
 CROWD = 4  # bloons one shot is taken to hit at most, whatever its pierce
 MARGIN = 1.5  # times the health of a round that the towers should be able to take off
+SCATTER = 3.0  # world units a placed tower may lie off its spot, kept free around each
 GRID_STEP = 8.0  # world units between the places tried for a tower
 EVERYWHERE = 1000.0  # a range beyond this covers the whole map
 MAX_TOWERS = 12
@@ -65,6 +66,11 @@ def weapon_rate(entry, camo, immune, blimp):
         return one
     crowd = damage.most(hits, entry["shots_per_second"])
     return one * CROWD if crowd is None else min(max(crowd, one), one * CROWD)
+
+
+def roomy(footprint):
+    """Return a round footprint with room for the scatter of its click; farms are placed exactly."""
+    return {"radius": footprint["radius"] + SCATTER} if "radius" in footprint else footprint
 
 
 class Ground:
@@ -258,7 +264,7 @@ class Maker:
                 if position:
                     count = sum(tower["type"] == kind for tower in self.team) + 1
                     tower = {"id": f"{kind}{count}", "type": kind, "tiers": tiers, "position": position,
-                             "build": build, "size": build["footprint"]}  # fmt: skip
+                             "build": build, "size": roomy(build["footprint"])}  # fmt: skip
                     found.append({"cost": cost, "team": [*self.team, tower], "tower": tower, "start": None})
         for index, old in enumerate(self.team):
             for tiers in costs.permutations(old["tiers"]):
@@ -418,7 +424,8 @@ class Maker:
                 number = buy["round"]
                 found.append({"do": "wait", "round": number})
             if buy["new"]:
-                found.append({"do": "place", "tower": buy["tower"]})
+                exact = {"exact": True} if buy["tower"].startswith("farm") else {}  # they stand side by side
+                found.append({"do": "place", "tower": buy["tower"], **exact})
             if any(buy["tiers"]):
                 found.append({"do": "upgrade", "tower": buy["tower"], "to": "-".join(map(str, buy["tiers"]))})
         if not started:

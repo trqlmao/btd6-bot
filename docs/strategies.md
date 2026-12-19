@@ -92,7 +92,7 @@ are in `src/btd6_bot/rules/towers.py`.
 
 | Step | Keys | Meaning |
 |------|------|---------|
-| `place` | `tower` | Put a declared tower on its spot |
+| `place` | `tower`, `exact` (optional) | Put a declared tower on its spot; `exact = true` leaves out the scatter, for farms side by side |
 | `upgrade` | `tower`, `to` | Raise it to a target such as `0-3-2`; only the difference is bought |
 | `buy` | `tower` | Place, then upgrade to the tower's own `upgrades` |
 | `spend` | `type`, `spots`, `upgrades` | Buy copies on a spot list until the cash runs out, then put what is left into any upgrade it still pays for |
@@ -132,7 +132,7 @@ rounds per dollar, and puts spare cash into farms that pay back. It saves the
 strategy and its spots under the name you give.
 
 This is an estimate. Slows, buffs, abilities and heroes are left out, and so
-are towers that need aiming. Test the result in Sandbox before playing it.
+are towers that need aiming or have no hotkey in the game. Test the result in Sandbox before playing it.
 
 ## Testing a strategy in Sandbox
 

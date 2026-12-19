@@ -1,5 +1,7 @@
 """Planning a defence on a made-up map with made-up towers."""
 
+import itertools
+import math
 import tomllib
 
 import pytest
@@ -82,6 +84,12 @@ def test_towers_stand_apart_and_off_the_track():
     places = list(plan([[("Red", 60)]], cash=5000).make()["places"].values())
     assert len(places) > 1 and len(set(places)) == len(places)
     assert all(abs(y) >= 14 for _, y in places)
+
+
+def test_towers_keep_room_for_the_scatter_of_their_clicks():
+    places = list(plan([[("Red", 60)]], cash=5000).make()["places"].values())
+    apart = min(math.dist(a, b) for a, b in itertools.combinations(places, 2))
+    assert apart >= 6 + 6 + maker.SCATTER
 
 
 def test_what_it_makes_is_a_valid_strategy():

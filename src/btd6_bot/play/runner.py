@@ -99,7 +99,7 @@ class Runner:
     def step_place(self, step):
         """Place a declared tower on its spot."""
         tower = self.strategy.towers[step["tower"]]
-        target, _ = self.actions.place(tower["type"], self.spots[tower["spot"]])
+        target, _ = self.actions.place(tower["type"], self.spots[tower["spot"]], exact=bool(step.get("exact")))
         if target:
             self.placed[step["tower"]] = target
             self.levels[step["tower"]] = [0, 0, 0]

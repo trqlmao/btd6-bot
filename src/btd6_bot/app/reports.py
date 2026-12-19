@@ -174,6 +174,8 @@ def make_strategy(controller, name, difficulty, mode):
     ])  # fmt: skip
     if found["gaps"]:
         ui.warn(f"No answer found for round {', '.join(map(str, found['gaps']))}.")
+    if found["no_key"]:
+        ui.warn(f"Left out, as the game has no usable hotkey for them: {', '.join(found['no_key'])}")
     ui.ok(f"Saved to {found['path']}")
     ui.say(f"Test it before you play it: btd6-bot test --strategy {name}")
 

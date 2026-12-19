@@ -7,7 +7,7 @@ name.
 
 Steps, in the order they are written:
 
-    place    tower                  put a declared tower on its spot
+    place    tower, [exact]         put a declared tower on its spot, or exactly on it
     upgrade  tower, to              raise it to a target such as 0-3-2
     buy      tower                  place, then upgrade to the tower's own target
     spend    type, upgrades, spots  buy copies on a spot list until cash runs out
@@ -37,7 +37,7 @@ from ..rules import maps, towers
 FARM = "$farm"
 # Per step: the keys it must have, and the keys it may have.
 STEPS = {
-    "place": ({"tower"}, set()),
+    "place": ({"tower"}, {"exact"}),
     "upgrade": ({"tower"}, {"to"}),
     "buy": ({"tower"}, set()),
     "spend": ({"type", "spots"}, {"upgrades"}),

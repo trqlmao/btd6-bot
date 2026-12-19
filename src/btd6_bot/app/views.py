@@ -207,7 +207,8 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     """Propose a strategy for the loaded map (see rules.maker), save it as `name` and its spots in `cfg`, or raise.
 
     Replaces only a strategy made this way before. Returns {"strategy",
-    "path", "map", "gaps" (rounds without an answer), "buys", "cash_left"}.
+    "path", "map", "gaps" (rounds without an answer), "buys", "cash_left",
+    "no_key" (towers left out because the bot cannot press their key)}.
     """
     if difficulty not in maps.MODES or mode not in maps.MODES[difficulty]:
         raise ControlError(f"No mode '{mode}' on '{difficulty}'.")
@@ -226,8 +227,11 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     numbers, sets, bloons = match_numbers(game, difficulty, mode), game.round_sets(), game.bloon_models()
     if not sets or not bloons:
         raise ControlError("Round data cannot be read.")
+    bindings = game.hotkeys()
+    unusable = towers.from_game(bindings)[1] if bindings else {}
+    kinds = [kind for kind in maker.SHOOTERS if kind not in unusable]
     found = maker.Maker(
-        numbers, sets[numbers[0]["round_set"]], bloons, now, game.tower_model, footprint, margins
+        numbers, sets[numbers[0]["round_set"]], bloons, now, game.tower_model, footprint, margins, kinds
     ).make()  # fmt: skip
     spots = {f"{name}-{tower}": camera.to_point(*position) for tower, position in found["places"].items()}
     data = {
@@ -248,8 +252,9 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
         if not entry["spots"].get("safe") and (safe := empty_spot(game, found["places"].values())):
             entry["spots"]["safe"] = safe
     settings.save(cfg)
+    no_key = [kind for kind in maker.SHOOTERS if kind in unusable]
     return {"strategy": name, "path": str(path), "map": map_name, "gaps": found["gaps"], "buys": found["buys"],
-            "cash_left": found["cash_left"]}  # fmt: skip
+            "cash_left": found["cash_left"], "no_key": no_key}  # fmt: skip
 
 
 def match_numbers(game, difficulty, mode):

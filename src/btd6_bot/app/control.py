@@ -157,7 +157,12 @@ class Controller:
         game, place = self.attach(), settings.map_entry(self.cfg, plan.map)
         with driving():
             tester = session.Session(self.cfg, game)
-            tester.load_keys()
+            unusable = tester.load_keys()
+            unbound = {tower["type"]: unusable[tower["type"]] for tower in plan.towers.values()
+                       if tower["type"] in unusable}  # fmt: skip
+            if unbound:
+                listed = "; ".join(f"{kind}: {why}" for kind, why in unbound.items())
+                raise ControlError(f"Towers the strategy needs cannot be picked up ({listed}).")
             info = game.match_info()
             if info is None:
                 difficulty = plan.difficulty if "sandbox" in maps.MODES[plan.difficulty] else "easy"
