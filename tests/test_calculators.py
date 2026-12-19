@@ -23,6 +23,7 @@ def test_permutations_follow_the_games_rules():
 def test_difficulty_prices_are_the_games():
     prices = {name: costs.at_difficulty(DART, name)["tower"] for name in costs.DIFFICULTY}
     assert prices == {"easy": 170, "medium": 200, "hard": 215, "impoppable": 240}
+    assert costs.at_difficulty({**DART, "tower": 250}, "easy")["tower"] == 210  # a wizard, as paid in matches
 
 
 def test_discounts_stop_above_tier_three_and_add_to_knowledge():

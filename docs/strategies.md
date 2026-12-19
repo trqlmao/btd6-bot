@@ -137,9 +137,11 @@ decides what stands when; what follows a `wait` for cash is built at once.
 
 `btd6-bot budget --strategy my-strategy` checks the other half. It walks
 through the steps with the cash each round pays and names what the strategy
-could not buy when its turn came. Income from banana farms, village discounts
-and sold towers are not counted. BTD6 has to be running, outside
-a match or in one of the same difficulty.
+could not buy when its turn came. Starting cash, rounds, prices and sell value
+of the mode are the game's own. Banana farms count with every banana picked
+up, villages with the towers in their reach, sold towers with what they bring
+back, and obstacles once their map was open. What a bank holds is not counted.
+BTD6 has to be running.
 
 ## What is tested
 

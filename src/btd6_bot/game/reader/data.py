@@ -234,6 +234,31 @@ class DataReader:
         """Return {tower id: prices as in prices()} for every tower, at Medium prices outside a match, or None."""
         return self._price_table(self._current_model()) or None
 
+    @or_none
+    def base_prices(self):
+        """Return price_list() at Medium prices with no knowledge in it, in a match as well, or None."""
+        return self._price_table(self._model()) or None
+
+    def modes(self):
+        """Return {difficulty or mode: [{"kind": class name, its fields}]}, what each changes in a match, or None."""
+        return self._cached("modes", self._read_modes)
+
+    @or_none
+    def _read_modes(self):
+        """Read every difficulty and mode in GameData."""
+        process = self.process
+        found = {}
+        for name, mode in self._named_models("mods").items():
+            changes = process.pointers(process.follow(mode, "mutatorMods") or 0)
+            found[name] = [{"kind": process.class_name(one), **self._own_values(one)} for one in changes]
+        return found or None
+
+    def _own_values(self, model):
+        """Return the numbers and strings of `model` that its own class declares."""
+        own = self.process.members(self.process.u64(model))
+        return {name: value for name, value in self.process.values(model).items()
+                if name in own and (isinstance(value, str) or not own[name].is_pointer)}  # fmt: skip
+
     def _price_table(self, model):
         """Read every tower's prices from a match model, once per match.
 

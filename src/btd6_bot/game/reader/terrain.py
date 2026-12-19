@@ -43,7 +43,7 @@ class TerrainReader:
         def each(field):
             return process.pointers(process.follow(model, field) or 0)
 
-        return {
+        found = {
             "map": process.string_field(model, "mapName"),
             "areas": sorted(
                 (self._area(area, live) for area in each("areas")),
@@ -54,6 +54,19 @@ class TerrainReader:
             "tracks": [self._structs(process.follow(path, "points"), TRACK_POINT)
                        for path in each("paths") if self._flag(path, "isActive")],
         }  # fmt: skip
+        self._keep_obstacles(found)
+        return found
+
+    def _keep_obstacles(self, terrain):
+        """Remember what the obstacles of this map cost, for planning without the map open."""
+        prices = {one["name"]: {"cost": one["cost"], "cost_step": one["cost_step"]} for one in terrain["removables"]}
+        known = self.obstacles()
+        if self.build and prices and known.get(terrain["map"]) != prices:
+            self._update({"obstacles": {**known, terrain["map"]: prices}})
+
+    def obstacles(self):
+        """Return {map: {obstacle: {"cost", "cost_step"}}} of the maps whose ground was read since the last update."""
+        return self._stored().get("obstacles", {}) if self.build else {}
 
     def _structs(self, managed_array, fmt):
         """Return the items of an array of value types in struct format `fmt`, read in one go."""

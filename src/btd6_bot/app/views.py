@@ -17,6 +17,7 @@ from ..rules import (
     discounts,
     knowledge,
     maps,
+    modes,
     needs,
     paragon,
     progress,
@@ -184,31 +185,37 @@ def strategy_budget(game, name):
         plan = strategy.load(name)
     except strategy.Invalid as problem:
         raise ControlError(f"Strategy problem: {problem}") from None
-    level = plan.mode if plan.mode in costs.DIFFICULTY else plan.difficulty  # Impoppable is a mode with its own prices
-    info = game.match_info()
-    if info and info["difficulty"].lower() != level:
-        raise ControlError(
-            f"Leave the match first: its prices are for {info['difficulty']}, the strategy's for {level}."
-        )
-    effects = [] if plan.mode == "chimps" else knowledge.active(game.knowledge())
-    first, last = budget.rounds_of(plan.difficulty, plan.mode)
-    which = "abr" if plan.mode == "alternate_rounds" else "default"
-    income = {row["round"]: row["total"] for row in
-              round_income(game, which, first, last, plan.mode in budget.HALF_INCOME)}  # fmt: skip
-    if plan.mode in budget.NO_INCOME:
-        income = dict.fromkeys(income, 0)
-    tables = price_tables(game)  # in a match they are that match's already
-    if info:
-        effects = knowledge.not_in_match_prices(effects)
-    else:
-        tables = {key: costs.at_difficulty(table, level) for key, table in tables.items()}
+    setup, effects, income, tables, locked = match_numbers(game, plan.difficulty, plan.mode)
+    entry = settings.map_entry(settings.load(), plan.map) or {"spots": {}}
+    places = {
+        name: camera.fraction_to_world(entry["spots"][tower["spot"]]["fx"], entry["spots"][tower["spot"]]["fy"])
+        for name, tower in plan.towers.items()
+        if entry["spots"].get(tower["spot"])
+    }
+    obstacles = next((found for name, found in game.obstacles().items()
+                      if maps.is_map(plan.map, name, entry.get("game_name"))), {})  # fmt: skip
+    walk = budget.Walk(
+        plan.towers, tables, effects, setup, income, game.tower_model, places, obstacles, locked
+    )  # fmt: skip
+    found = budget.check([step for step in plan.flat_steps() if step["do"] != "shuffle"], walk)
+    return {"strategy": plan.key, "rounds": [setup["first"], setup["last"]], "starting_cash": setup["cash"], **found}
+
+
+def match_numbers(game, difficulty, mode):
+    """Return (setup, effects, income, tables, locked) of a match as budget.Walk takes them, or raise."""
+    modes_found, tables = game.modes(), game.base_prices()
+    if not modes_found or not tables:
+        raise ControlError("Prices or modes cannot be read.")
+    setup = modes.setup_of(modes_found, difficulty, mode)
+    effects = knowledge.active(game.knowledge()) if setup["knowledge"] else []
+    setup["cash"] = round(setup["cash"]) + budget.starting_bonus(effects)
+    which = next((key for key, name in ROUND_SETS.items() if name == setup["round_set"]), "default")
+    rows = round_income(game, which, setup["first"], setup["last"])
+    income = {row["round"]: round(row["total"] * setup["income"]) for row in rows}
+    tables = {key: costs.at_difficulty(table, setup["price"]) for key, table in tables.items()}
     unlocked = game.unlocked_upgrades()
     every = {upgrade for table in tables.values() for path in table["names"] for upgrade in path}
-    locked = every - set(unlocked) if unlocked else ()
-    steps = [step for step in plan.flat_steps() if step["do"] != "shuffle"]
-    cash = budget.starting_cash(plan.mode, effects)
-    found = budget.check(steps, plan.towers, tables, effects, cash, income, first, locked)
-    return {"strategy": plan.key, "rounds": [first, last], "starting_cash": cash, **found}
+    return setup, effects, income, tables, every - set(unlocked) if unlocked else set()
 
 
 def spend_plan(game, tower=None):

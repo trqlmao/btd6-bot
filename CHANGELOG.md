@@ -36,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
 - `btd6-bot budget` and the MCP tool `strategy_budget` check whether a
-  strategy can pay for its steps in time.
+  strategy can pay for its steps in time, farm income, village discounts, sold
+  towers and obstacles included.
 - `btd6-bot test` sends rounds at a strategy in Sandbox and shows which ones
   leak, without playing the rounds before them.
 - Every match is measured: lives lost per round, cash per round and damage

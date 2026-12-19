@@ -32,13 +32,15 @@ def permutations(start=(0, 0, 0)):
 
 
 def at_difficulty(table, difficulty):
-    """Return a Medium price table as it is on `difficulty`."""
-    factor = DIFFICULTY[difficulty]
+    """Return a Medium price table as it is on `difficulty`, a name or the factor itself."""
+    factor = DIFFICULTY.get(difficulty, difficulty)
 
     def scaled(price):
         return None if price is None else discounts.price_with(price, 1 - factor)
 
-    return {**table, "tower": scaled(table["tower"]), "paths": [[scaled(p) for p in path] for path in table["paths"]]}
+    # A wizard at $212.50 is sold for $210, an upgrade at $297.50 for $300.
+    tower = discounts.price_with(round(table["tower"] * factor), 0)
+    return {**table, "tower": tower, "paths": [[scaled(p) for p in path] for path in table["paths"]]}
 
 
 def after_discounts(table, tower_id, effects=(), share=0.0):

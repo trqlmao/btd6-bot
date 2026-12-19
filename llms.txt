@@ -89,6 +89,7 @@ The repository is private for now, so these links need access to resolve.
 - [rules/paragon.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/paragon.py): Paragon degree calculator and account paragon progress.
 - [rules/progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/progress.py): Account progress: heroes still to buy, medals, and the monkey money goal.
 - [rules/budget.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/budget.py): Whether a strategy can pay for its steps in time.
+- [rules/modes.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/modes.py): What each difficulty and mode sets: cash, rounds, prices, sell value, locks.
 - [rules/trials.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/trials.py): How well a strategy did: leaks and damage of a match, and strategies compared.
 - [rules/records.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/records.py): Pure maths over the match history: time played, average gains and totals.
 - [rules/rounds.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/rounds.py): Round income and hero levels, from data read out of the game.
