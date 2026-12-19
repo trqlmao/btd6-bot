@@ -89,15 +89,25 @@ def test_what_lies_under_an_obstacle_takes_its_place():
     assert terrain.ground_at(terrain.without(found, [ice])["areas"], (0, -70)) == "water"
 
 
-def test_the_real_quiet_street_with_one_ice_patch_removed():
+def test_the_real_quiet_street_with_an_ice_patch_and_two_cars_removed():
     results = snapshot.load(RECORDING).results
     found = results["terrain"]
     standing = {tower["base"]: terrain.ground_at(found["areas"], tower["position"]) for tower in results["towers"]}
     # The player put a submarine where the upper ice was.
-    assert standing == {"Psi": "land", "DartMonkey": "land", "MonkeySub": "water"}
+    assert standing == {"Psi": "land", "DartMonkey": "land", "MonkeySub": "water", "BombShooter": "land"}
     left = {one["name"]: one for one in found["removables"] if one["active"]}
-    assert "RemovableIceTop" not in left and terrain.removal_cost(found["removables"]) == 500 + 5 * 250
+    assert "RemovableIceTop" not in left and terrain.removal_cost(found["removables"]) == 500 + 3 * 250
     for name, below in [("RemovableIceBottom", "water"), ("RemovableCarC", "land")]:
         spot = left[name]["position"]
         assert terrain.ground_at(found["areas"], spot) == "unplaceable"
         assert terrain.ground_at(terrain.without(found, [left[name]])["areas"], spot) == below
+
+
+def test_a_parked_car_hides_what_lies_left_of_the_real_bomb_shooter():
+    results = snapshot.load(RECORDING).results
+    found = results["terrain"]
+    x, y = next(tower["position"] for tower in results["towers"] if tower["base"] == "BombShooter")
+    behind = (x - 34, y)
+    assert not terrain.sees(found, (x, y), behind)
+    car = [one for one in found["removables"] if one["name"] == "RemovableCarA"]
+    assert terrain.sees(terrain.without(found, car), (x, y), behind)
