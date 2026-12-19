@@ -4,7 +4,7 @@ import pytest
 
 from btd6_bot.app import cli, pages, watch
 from btd6_bot.app.control import ControlError, Controller
-from btd6_bot.rules import live
+from btd6_bot.rules import abilities, live
 
 PERKS = [
     {"knowledge": "MonkeyEducation", "kind": "TowerXp", "multiplier": 0.08},
@@ -118,6 +118,10 @@ class Game:
         attack = node("AttackModel", weapons=[node("WeaponModel", {"rate": 0.5}, projectile=[shot])])
         return {"now": node("TowerModel", behaviors=[attack]), "base": None}
 
+    def abilities(self):
+        return [{"tower": 1, "name": "Fan Club", "cooldown": 600.0, "ready": False},
+                {"tower": 9, "name": "Sold", "cooldown": 0.0, "ready": True}]  # fmt: skip
+
     def match_info(self):
         return {"map": "Tutorial", "difficulty": "Easy", "mode": "Standard"}
 
@@ -147,6 +151,26 @@ def test_the_victory_screen_ends_the_last_round():
     assert watch.watch_for(game, 0)["xp"] == {}
     game.end_summary = lambda: {"won": True}
     assert watch.watch_for(game, 0)["xp"] == {"DartMonkey": 120}
+
+
+def test_abilities_show_the_time_left_and_the_full_cooldown():
+    game = Game()
+    club = {"class": "AbilityModel", "values": {"displayName": "Fan Club", "cooldown": 50.0}, "children": {}}
+    game.placed_model = lambda tower_id: {"now": club}
+    assert watch.watch_for(game, 0)["abilities"] == [
+        {"base": "DartMonkey", "name": "Fan Club", "ready": False, "seconds_left": 10.0, "seconds": 50.0}
+    ]
+
+
+def test_ability_limits_leave_out_the_games_no_limit():
+    def ability(name, **values):
+        return {"class": "AbilityModel", "values": {"displayName": name, **values}, "children": {}}
+
+    found = abilities.timings({"class": "TowerModel", "values": {}, "children": {"behaviors": [
+        ability("Drop", cooldown=90.0, maxActivationsPerRound=3, maxActivationsPerGame=-1),
+        ability("Club", cooldown=50.0, maxActivationsPerRound=9999999, canActivateBetweenRounds=True)]}})  # fmt: skip
+    assert found["Drop"] == {"seconds": 90.0, "per_round": 3, "per_game": None, "between_rounds": False}
+    assert found["Club"]["per_round"] is None and found["Club"]["between_rounds"]
 
 
 def test_the_games_own_word_on_camo_is_enough(monkeypatch):

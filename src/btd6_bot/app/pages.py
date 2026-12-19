@@ -500,6 +500,9 @@ def draw_live(found, playing=True):
         ("Damage", ui.paint(f"{found['dps']:,.0f} a second", "accent")),
         ("Tower XP", " · ".join(f"{shown_tower(base)} {xp:,}" for base, xp in found["xp"].items())
          or ui.paint("counted as rounds end", "dim")),
+        ("Abilities", " · ".join(
+            f"{a['name']} " + ("ready" if a["ready"] else f"in {a['seconds_left']:.0f} s") for a in found["abilities"])
+         or ui.paint("none", "dim")),
         ("Not handled", ui.paint(" · ".join(
             f"{trait.replace('_', ' ')} from round {number}" for trait, number in found["gaps"].items()), "warn")
          if found["gaps"] else ui.paint("nothing soon", "good")),

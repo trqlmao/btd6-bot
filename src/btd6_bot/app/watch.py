@@ -2,10 +2,11 @@
 
 import time
 
-from ..rules import damage, live, maps, needs
+from ..rules import abilities, damage, live, maps, needs
 from .control import ControlError
 
 LOOK_SECONDS = 0.5  # real time between two looks
+FRAMES_PER_SECOND = 60  # of match time
 NO_MATCH = "No match is loaded."
 
 
@@ -18,6 +19,7 @@ class Watcher:
         self.meter = None
         self.rows = []  # what each round brings, for this match's rounds
         self.profiles = {}  # (tower id, tiers, buffs) -> its damage.profile, or None
+        self.timings = {}  # (tower id, tiers) -> its abilities.timings
 
     def look(self):
         """Read the match once. Return False when none is loaded or it did not read cleanly."""
@@ -41,7 +43,7 @@ class Watcher:
         category = next((maps.CATEGORIES[index] for name, index, _ in game.map_list() or [] if name == info.get("map")),
                         maps.CATEGORIES[0])  # fmt: skip
         self.meter = live.Meter(category, live.active_xp_effects(game.knowledge()))
-        self.profiles = {}
+        self.profiles, self.timings = {}, {}
         which = "AlternateRoundSet" if "Alternate" in (info.get("mode") or "") else "DefaultRoundSet"
         sets, bloons = game.round_sets() or {}, game.bloon_models()
         self.rows = needs.by_round(sets[which], bloons) if which in sets and bloons else []
@@ -54,8 +56,26 @@ class Watcher:
             self.profiles[key] = damage.profile(trees["now"]) if trees else None
         return self.profiles[key]
 
+    def ready(self):
+        """Return [{base, name, ready, seconds_left, seconds}] of the placed towers' abilities, [] if unread."""
+        placed = {tower["id"]: tower for tower in self.meter.looks[-1]["towers"]}
+        found = []
+        for ability in self.game.abilities() or []:
+            tower = placed.get(ability["tower"])
+            if not tower:
+                continue
+            key = (tower["id"], tuple(tower["tiers"]))
+            if key not in self.timings:
+                trees = self.game.placed_model(tower["id"])
+                self.timings[key] = abilities.timings(trees["now"]) if trees else {}
+            full = self.timings[key].get(ability["name"])
+            found.append({"base": tower["base"], "name": ability["name"], "ready": ability["ready"],
+                          "seconds_left": max(ability["cooldown"], 0) / FRAMES_PER_SECOND,
+                          "seconds": full and full["seconds"]})  # fmt: skip
+        return found
+
     def report(self):
-        """Return live.Meter.report() with each tower's "model_dps" and "partial", and "gaps"; or None.
+        """Return live.Meter.report() with each tower's "model_dps" and "partial", "gaps" and "abilities"; or None.
 
         "model_dps" is what the tower's stats promise against one bloon,
         "model_most" with every projectile used up (None: no limit), and
@@ -79,7 +99,7 @@ class Watcher:
                 handled.add("camo")  # the game's own word, so it holds for attacks the profile does not know
         first, final = found["round"], last["state"]["end_round"] + 1
         soon = [row for row in self.rows if first <= row["round"] <= min(first + live.AHEAD, max(final, first))]
-        return {**found, "gaps": live.gaps(soon, handled)}
+        return {**found, "gaps": live.gaps(soon, handled), "abilities": self.ready()}
 
 
 def watch_for(game, seconds):
