@@ -497,11 +497,11 @@ class Actions:
             self.deselect()
 
     def spend_by_plan(self, kind, standing):
-        """Buy the upgrades that together leave the least cash. Return True once nothing more can be bought.
+        """Buy the upgrades that together leave the least cash. Return True once a plan was bought in full.
 
-        Plans again when a purchase did not go through or cost something
-        else. False means the plan cannot be made or kept, so the caller
-        should look at the panels instead.
+        Plans again when a purchase did not go through. False means the
+        plan cannot be made or kept, so the caller should look at the panels
+        instead.
         """
         table = self.prices(kind) and self.listed[kind]
         if not table or not table.get("names"):
@@ -524,6 +524,8 @@ class Actions:
                 if self.upgrade_at(kind, target, wanted, tiers) != wanted:
                     ui.detail(f"leftover plan: {kind} did not get {step['to']}, planning again")
                     break  # what is left is not what was planned with
+            else:
+                return True  # cash that came in meanwhile is for the next step
         return False
 
     def spend_leftover_by_panel(self, kind, standing):

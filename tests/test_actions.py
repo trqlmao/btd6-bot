@@ -366,6 +366,20 @@ def test_leftover_cash_buys_the_upgrades_that_leave_the_least(memory_game):
     assert sorted(game.upgrades) == [".", ".", "/", "/"] and game.cash == 0  # dearest first would leave 50
 
 
+def test_cash_that_comes_in_while_buying_does_not_start_another_plan(memory_game, monkeypatch):
+    game = priced_game(memory_game, 400 + 520)
+    press = inputs.press
+
+    def press_and_earn(key):
+        press(key)
+        if key in towers.UPGRADE_KEYS:
+            game.cash += 100  # a farm pays out
+
+    monkeypatch.setattr(inputs, "press", press_and_earn)
+    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
+    assert len(game.upgrades) == 4 and game.cash == 400
+
+
 def test_the_panels_take_over_when_the_plan_does_not_hold(memory_game):
     game = priced_game(memory_game, 400 + 520)
     game.costs["/"] = 150  # dearer than listed
