@@ -11,6 +11,7 @@ and towers that a tower creates, are not counted.
 PURPLE, WHITE, BLACK, LEAD = 8, 4, 2, 1
 IMMUNITIES = {"lead": LEAD, "black": BLACK, "white": WHITE, "purple": PURPLE}  # bits of a bloon's `properties`
 ATTACKS = ("AttackModel", "AttackAirUnitModel")
+INSTANT = 100_000  # damage from here up means "pops it outright", and is no rate of damage
 UNLIMITED_PIERCE = 5000  # at or above this a projectile hits as much as it touches
 # Projectiles made by another one: at each bloon it hits, or once when it is used up.
 ON_PIERCE = "CreateProjectileOnExhaustPierceModel"  # each time `pierceInterval` pierce is used, `count` times at most
@@ -127,7 +128,7 @@ def single(hits, shots, tag=None, immune=0):
     """
     total = 0
     for hit in hits:
-        if hit["immune"] & immune:
+        if hit["immune"] & immune or hit["damage"] >= INSTANT:
             continue
         damage = hit["damage"] + hit["bonus"].get(tag, 0)
         total += damage / hit["every"] if hit["every"] else damage * shots
@@ -136,7 +137,7 @@ def single(hits, shots, tag=None, immune=0):
 
 def most(hits, shots):
     """Return the damage per second when every projectile uses all its pierce, or None with unlimited pierce."""
-    direct = [hit for hit in hits if not hit["every"]]
+    direct = [hit for hit in hits if not hit["every"] and hit["damage"] < INSTANT]
     if any(hit["pierce"] * hit["times"] >= UNLIMITED_PIERCE for hit in direct):
         return None
     return sum(hit["damage"] * hit["pierce"] * hit["count"] * hit["times"] for hit in direct) * shots
@@ -147,7 +148,8 @@ def profile(tree):
 
     {"single", "most": damage per second to one bloon, and with every
     projectile used up (None: no limit); "against": {tag: single} for the
-    tags it has a bonus on; "sees_camo"; "pops": {"lead", "black", "white",
+    tags it has a bonus on; "instant": whether a hit pops a bloon
+    outright, which the figures leave out; "sees_camo"; "pops": {"lead", "black", "white",
     "purple": whether it can, and "camo_lead"}; "weapons"; "unmodelled":
     the names of what was not counted}.
     """
@@ -171,6 +173,7 @@ def profile(tree):
         "single": total(),
         "most": None if None in uses else sum(uses),
         "against": {tag: total(tag=tag) for tag in tags},
+        "instant": any(hit["damage"] >= INSTANT for entry in weapons for hit in entry["hits"]),
         "sees_camo": any(entry["sees_camo"] for entry in weapons),
         "pops": {
             **{name: can_hurt(weapons, bits) for name, bits in IMMUNITIES.items()},

@@ -449,14 +449,18 @@ def damage_page(game):
         if profile:
             left_out |= set(profile["unmodelled"])
             worth = profile["single"] / row["total"] * 1000 if row["total"] else 0
-            pops = [trait for trait, can in profile["pops"].items() if can and trait in ("lead", "purple")]
+            handles = ["camo"] * profile["sees_camo"]
+            handles += [trait for trait, can in profile["pops"].items() if can and trait in ("lead", "purple")]
+            handles += ["instant"] * profile["instant"]
             cells = [f"{profile['single']:.1f}" + ("*" if profile["unmodelled"] else ""), f"{worth:.1f}",
                      "no limit" if profile["most"] is None else f"{profile['most']:,.0f}",
-                     " ".join((["camo"] if profile["sees_camo"] else []) + pops)]  # fmt: skip
+                     " ".join(handles)]  # fmt: skip
         body.append(["-".join(map(str, row["tiers"])), f"${row['total']:,}", *cells])
     ui.table(["Upgrades", "Cost>", "DPS, one bloon>", "Per $1,000>", "DPS at most>", "Handles"], body)
     if left_out:
         ui.say(ui.paint(f"* not counted: {', '.join(sorted(left_out))}", "dim"))
+    if any(row["damage"] and row["damage"]["instant"] for row in found["rows"]):
+        ui.say(ui.paint("instant: also pops some bloons outright, which is not in the DPS", "dim"))
     ui.say(ui.paint("Worked out from the game's models, without buffs. Not measured in a match.", "dim"))
 
 

@@ -99,6 +99,11 @@ def test_what_is_not_understood_is_named_and_no_rate_is_no_damage():
     assert damage.profile(tower(SHARP, pierce=9999))["most"] is None
 
 
+def test_an_instant_pop_is_not_a_rate_of_damage():
+    found = damage.profile(tower(SHARP, node("DamageModel", {"damage": 9999999})))
+    assert found["instant"] and found["single"] == 2 and found["most"] == 12
+
+
 def test_bursts_by_pierce_count_and_sub_towers_are_named():
     blast = node("ProjectileModel", {"pierce": 10}, behaviors=[node("DamageModel", {"damage": 2})])
     burst = node("CreateProjectileOnExhaustPierceModel", {"pierceInterval": 2.0, "count": 99}, projectile=[blast])
