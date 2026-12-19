@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rules/discounts.py`).
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
+- `btd6-bot make` and the MCP tool `make_strategy` propose a strategy for the
+  open map, with towers, spots and the round to buy each in.
 - `btd6-bot budget` and the MCP tool `strategy_budget` check whether a
   strategy can pay for its steps in time, farm income, village discounts, sold
   towers and obstacles included.

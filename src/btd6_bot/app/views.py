@@ -16,6 +16,7 @@ from ..rules import (
     damage,
     discounts,
     knowledge,
+    maker,
     maps,
     modes,
     needs,
@@ -32,6 +33,7 @@ from .control import ControlError
 ROUND_SETS = {"default": "DefaultRoundSet", "abr": "AlternateRoundSet"}
 INCOME_SET = "DefaultIncomeSet"
 HALF_CASH = 0.5
+MADE_BY = "# Made by `btd6-bot make`, which replaces this file. Copy it under another name to change it."
 FARM = "BananaFarm"
 MATCH_FRAMES = 60  # per second of match time, which ability cooldowns count in
 NO_TOWERS = ("track", "unplaceable", "removable", None)  # ground nothing can be built on; None is off the map
@@ -199,6 +201,55 @@ def strategy_budget(game, name):
     )  # fmt: skip
     found = budget.check([step for step in plan.flat_steps() if step["do"] != "shuffle"], walk)
     return {"strategy": plan.key, "rounds": [setup["first"], setup["last"]], "starting_cash": setup["cash"], **found}
+
+
+def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
+    """Propose a strategy for the loaded map (see rules.maker), save it as `name` and its spots in `cfg`, or raise.
+
+    Replaces only a strategy made this way before. Returns {"strategy",
+    "path", "map", "gaps" (rounds without an answer), "buys", "cash_left"}.
+    """
+    if difficulty not in maps.MODES or mode not in maps.MODES[difficulty]:
+        raise ControlError(f"No mode '{mode}' on '{difficulty}'.")
+    if mode in maker.UNSUPPORTED:
+        raise ControlError(f"Strategies for {mode} cannot be made yet.")
+    old = strategy.available().get(name)
+    if old is not None and MADE_BY not in old.read_text(encoding="utf-8"):
+        raise ControlError(f"There is a strategy '{name}' that was not made by the bot. Choose another name.")
+    now, info = game.terrain(), game.match_info()
+    if now is None or info is None:
+        raise ControlError("Open the map first, in Sandbox for example: its ground is read from the match.")
+    map_name = maps.key_for(info["map"])
+    entry = settings.map_entry(cfg, map_name)
+    if entry is None:
+        raise ControlError(f"The menu location of {map_name} is not known.")
+    numbers, sets, bloons = match_numbers(game, difficulty, mode), game.round_sets(), game.bloon_models()
+    if not sets or not bloons:
+        raise ControlError("Round data cannot be read.")
+    found = maker.Maker(
+        numbers, sets[numbers[0]["round_set"]], bloons, now, game.tower_model, footprint, margins
+    ).make()  # fmt: skip
+    spots = {f"{name}-{tower}": camera.to_point(*position) for tower, position in found["places"].items()}
+    data = {
+        "name": name,
+        "map": map_name,
+        "difficulty": difficulty,
+        "mode": mode,
+        "towers": {tower: {**what, "spot": f"{name}-{tower}"} for tower, what in found["towers"].items()},
+        "steps": found["steps"],
+    }
+    try:
+        path = strategy.save_user(name, MADE_BY + "\n\n" + strategy.to_toml(data))
+    except strategy.Invalid as problem:
+        raise ControlError(f"Strategy problem: {problem}") from None
+    with settings.config_lock:
+        kept = {spot: at for spot, at in entry["spots"].items() if not spot.startswith(f"{name}-")}
+        entry["spots"] = {**kept, **spots}
+        if not entry["spots"].get("safe") and (safe := empty_spot(game, found["places"].values())):
+            entry["spots"]["safe"] = safe
+    settings.save(cfg)
+    return {"strategy": name, "path": str(path), "map": map_name, "gaps": found["gaps"], "buys": found["buys"],
+            "cash_left": found["cash_left"]}  # fmt: skip
 
 
 def match_numbers(game, difficulty, mode):
@@ -495,12 +546,12 @@ def check_spot(game, tower, point):
     }
 
 
-def empty_spot(game):
-    """Return a window point of open ground on the loaded map, clear of towers, or None."""
+def empty_spot(game, planned=()):
+    """Return a window point of open ground on the loaded map, clear of towers and `planned` positions, or None."""
     found = read_game(game, "terrain")
     if found is None:
         return None
-    taken = footprints(game)
+    taken = footprints(game) + [(position, EMPTY_ROOM) for position in planned]
     (left, top), (right, bottom) = camera.fraction_to_world(0.2, 0.15), camera.fraction_to_world(0.8, 0.85)
     for x in range(round(left), round(right), EMPTY_STEP):
         for y in range(round(top), round(bottom), EMPTY_STEP):

@@ -23,7 +23,7 @@ Set `mcp_port` in the config to start the server with every menu or `run`.
 
 | Tools | What they do |
 |-------|--------------|
-| `status`, `game_state`, `tower_xp`, `prices`, `account`, `paragons`, `paragon_degree`, `safety_status`, `round_income`, `round_needs`, `hero_levels`, `tower_costs`, `tower_damage`, `spend_plan`, `strategy_results`, `strategy_budget`, `live_match`, `match_towers`, `match_abilities`, `map_ground`, `farm_spots`, `check_spot`, `screenshot` | Read only; never send input |
+| `status`, `game_state`, `tower_xp`, `prices`, `account`, `paragons`, `paragon_degree`, `safety_status`, `round_income`, `round_needs`, `hero_levels`, `tower_costs`, `tower_damage`, `spend_plan`, `strategy_results`, `strategy_budget`, `make_strategy`, `live_match`, `match_towers`, `match_abilities`, `map_ground`, `farm_spots`, `check_spot`, `screenshot` | Read only; never send input |
 | `start_session`, `pause_session`, `resume_session`, `finish_after_match`, `stop_session` | Run the farming loop |
 | `set_rotation`, `set_xp_targets`, `set_limits` | Change what is farmed |
 | `list_strategies`, `read_strategy`, `write_strategy`, `use_strategy` | Manage strategies |

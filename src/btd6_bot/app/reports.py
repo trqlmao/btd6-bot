@@ -157,6 +157,27 @@ def show_results():
     ui.say(ui.paint("Averages per finished match. Lives are seen about every 2 seconds.", "dim"))
 
 
+def make_strategy(controller, name, difficulty, mode):
+    """Propose a strategy for the open map, save it as `name` and print what it buys when."""
+    try:
+        if not name:
+            raise ControlError("Name it with --strategy NAME.")
+        ui.detail("planning takes up to a minute")
+        found = views.make_strategy(controller.attach(), controller.cfg, name, difficulty, mode)
+    except (ControlError, RuntimeError) as problem:
+        ui.error(str(problem))
+        return
+    ui.heading(f"{name}: {found['map']}, {difficulty} {mode}")
+    ui.table(["Round>", "Buys", "Cost>"], [
+        [str(buy["round"]), f"{buy['tower']} {'-'.join(map(str, buy['tiers']))}", f"${buy['cost']:,}"]
+        for buy in found["buys"]
+    ])  # fmt: skip
+    if found["gaps"]:
+        ui.warn(f"No answer found for round {', '.join(map(str, found['gaps']))}.")
+    ui.ok(f"Saved to {found['path']}")
+    ui.say(f"Test it before you play it: btd6-bot test --strategy {name}")
+
+
 def show_budget(controller):
     """Print whether the strategy can pay for its steps in time."""
     try:

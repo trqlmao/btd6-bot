@@ -120,6 +120,20 @@ This is a best guess at the menu; the loaded match is checked by name before
 anything is played, and a wrong guess can be fixed in the map's config block
 (`category`, `page`, `slot`).
 
+## Letting the bot propose one
+
+```powershell
+btd6-bot make --strategy my-plan --difficulty hard --mode standard
+```
+
+Open the map first; Sandbox will do. The bot compares the health each round
+sends with what towers can take off along the track, buys what holds the most
+rounds per dollar, and puts spare cash into farms that pay back. It saves the
+strategy and its spots under the name you give.
+
+This is an estimate. Slows, buffs, abilities and heroes are left out, and so
+are towers that need aiming. Test the result in Sandbox before playing it.
+
 ## Testing a strategy in Sandbox
 
 ```powershell

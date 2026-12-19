@@ -394,6 +394,15 @@ def build(controller):
         return views.strategy_budget(controller.attach(), name)
 
     @tool
+    def make_strategy(name: str, difficulty: str, mode: str = "standard") -> dict:
+        """Propose a strategy for the map that is open and save it as `name`. Sends no input.
+
+        An estimate from bloon health, tower damage and cash: test it in Sandbox before playing it. "gaps" are
+        rounds it found no answer to.
+        """
+        return views.make_strategy(controller.attach(), controller.cfg, name, difficulty, mode)
+
+    @tool
     def strategy_results(strategy_names: list[str] | None = None) -> list:
         """Return how strategies did: win rate, lives lost, rounds that leak, cash spent and each tower's damage share.
 

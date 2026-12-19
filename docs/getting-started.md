@@ -93,6 +93,7 @@ btd6-bot stats          # what the bot has done
 btd6-bot live           # damage, income and XP of the match you are playing
 btd6-bot timings        # where the time of the last matches went
 btd6-bot results        # how well each strategy did
+btd6-bot make --strategy my-plan  # propose a strategy for the open map
 btd6-bot budget         # whether it can pay for its steps in time
 btd6-bot test --rounds 20-40   # send these rounds at your strategy in Sandbox
 btd6-bot account        # every account page in a row

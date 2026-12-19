@@ -26,6 +26,7 @@ Steps, in the order they are written:
 upgrades, which the session takes from the rotation.
 """
 
+import json
 import tomllib
 from dataclasses import dataclass, field
 from importlib import resources
@@ -234,6 +235,20 @@ def save_user(key, text):
     path = user_folder() / f"{key}.toml"
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def to_toml(data):
+    """Return the TOML text of a strategy given as parse() takes it, its steps without nesting."""
+
+    def lines(table):
+        return [f"{name} = {json.dumps(value)}" for name, value in table.items()]  # JSON's plain values are TOML's
+
+    text = lines({name: value for name, value in data.items() if name not in ("towers", "steps")})
+    for name, tower in data["towers"].items():
+        text += ["", f"[towers.{name}]", *lines(tower)]
+    for step in data["steps"]:
+        text += ["", "[[steps]]", *lines(step)]
+    return "\n".join(text) + "\n"
 
 
 def copy_to_user(key):
