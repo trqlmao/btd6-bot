@@ -35,7 +35,7 @@ human   inputs.py: the one entry point for input. state.py (stop, pause,
         habits.py (idle cursor)
 game    reader.Game: what the game knows (.state(), prices, profile...),
           one mixin per area in reader/: base (classes, cache, roots),
-          data, account, menus, match
+          data, models, account, menus, match, field
           on process.Process: read-only memory, IL2CPP classes by name
           from the type-definition table, fields by name
         window.py (position, focus), screens.py (probes)
@@ -51,6 +51,10 @@ screen's name, transitioning, load lock, in_game), `selection()`,
 `map_page()`, `popups()`, `end_summary()`, `saved_games()`, `towers()`,
 `selected_tower()` and `placement()`. Each returns None when it cannot
 read, and every caller has a fallback for None.
+
+What is on the map comes from `reader/field.py`: `bloons()`, `bananas()` and
+`tower_stats()`. An empty list means there is nothing there; None means it did
+not read, and `game.failures[reader]` says why.
 
 Positions are never pixels. A point is `{"fx", "fy"}`, fractions of the game
 window's client area, optionally with `"spread"` (click scatter as a share of

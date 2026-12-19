@@ -68,6 +68,7 @@ FIELD_INFO_SIZE = 0x20  # FieldInfo: name, type, parent, offset
 FIELD_ATTRIBUTE_STATIC = 0x10
 STATIC_FIELDS_AFTER_FIELDS = 7 * 8
 MAX_FIELDS = 1024
+MAX_OBJECT_SIZE = 0x10000  # larger than any class; a field past it has no usable offset
 MAX_CLASS_DEPTH = 32  # deeper than any real inheritance chain
 
 # -- managed objects ----------------------------------------------------------
@@ -117,14 +118,24 @@ UNREADABLE = (TypeError, ValueError, LookupError, OSError, struct.error)
 
 
 def or_none(method):
-    """Make a reader return None instead of raising when memory does not read cleanly."""
+    """Make a reader return None instead of raising when memory does not read cleanly.
+
+    Why it failed is kept in the object's `failures`, {reader name: reason},
+    until that reader works again, so a None can be explained.
+    """
 
     @functools.wraps(method)
     def wrapper(*args, **kwargs):
+        failures = getattr(args[0], "failures", None) if args else None
         try:
-            return method(*args, **kwargs)
-        except UNREADABLE:
+            result = method(*args, **kwargs)
+        except UNREADABLE as problem:
+            if failures is not None:
+                failures[method.__name__] = f"{type(problem).__name__}: {problem}"
             return None
+        if failures:
+            failures.pop(method.__name__, None)
+        return result
 
     return wrapper
 
@@ -535,6 +546,8 @@ class Process:
     def members(self, klass):
         """Return {name: Member} for the fields a class declares.
 
+        A few fields carry an offset far outside any object. They are left
+        out, so reading one fails like reading a field that is not there.
         Cached per class: a class's layout cannot change while the game runs.
         """
         if klass in self._members:
@@ -552,6 +565,8 @@ class Process:
             name = self.cstr(name_ptr)
             if parent != klass or name is None:
                 break
+            if not 0 <= offset < MAX_OBJECT_SIZE:
+                continue
             attrs = self.unpack(type_ptr + TYPE_ATTRIBUTES, "<H") or 0
             kind = self.unpack(type_ptr + TYPE_KIND, "<B") or 0
             result[name] = Member(offset, bool(attrs & FIELD_ATTRIBUTE_STATIC), kind)
@@ -633,14 +648,19 @@ class Process:
                 return None
         return obj
 
-    def values(self, obj):
+    def values(self, obj, *names, optional=False):
         """Return {field name: value} of an object, read in one go.
+
+        With `names`, only those fields; one the object does not have raises
+        KeyError, or is left out if `optional`.
 
         Numbers, booleans and strings come as themselves, value types as
         their first 32 bits (right for an enum), and everything else as the
         pointer held. Raises ValueError when the object does not read.
         """
         members = self.object_members(obj)
+        if names and members:
+            members = {name: members[name] for name in names if not optional or name in members}
         size = max((m.offset + struct.calcsize(m.format) for m in members.values()), default=0)
         raw = self.read(obj, size) if size else None
         if raw is None:

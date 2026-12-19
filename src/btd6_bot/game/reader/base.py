@@ -28,6 +28,7 @@ class GameBase:
     def __init__(self):
         """Attach to the game and locate the InGame singleton."""
         self.process = Process()
+        self.failures = {}  # reader -> why it last returned None; see process.or_none
         self.build = self.process.build()
         # Where the type table sat on this build, checked before use.
         self.process.type_table_rva = self._stored().get("type_table_rva")

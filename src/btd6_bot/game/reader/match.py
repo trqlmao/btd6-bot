@@ -45,6 +45,12 @@ class MatchReader:
         """Return 32-bit integer field `name` of `obj`."""
         return self.process.i32(self.process.field(obj, name))
 
+    def _position(self, obj):
+        """Return the (x, y) of a tower, bloon or projectile, in world units."""
+        boxed = self.process.follow(obj, "<Transform>k__BackingField", "position")
+        data = self.process.field(boxed, "data")
+        return self.process.unpack(data, FLOAT_FORMAT), self.process.unpack(data + INT_SIZE, FLOAT_FORMAT)
+
     def _time_flag(self, name):
         """Return boolean static `name` of TimeManager, or None if unreadable."""
         address = self._static("TimeManager", name)
@@ -137,7 +143,6 @@ class MatchReader:
         tiers = process.follow(model, "tiers")
         if process.array_count(tiers) != TIERS:
             raise ValueError("tower tiers unreadable")
-        position = process.field(process.follow(tower, "<Transform>k__BackingField", "position"), "data")
         is_hero = bool(process.follow(tts, "hero"))
         return {
             "id": self._int(tts, "Id"),
@@ -146,10 +151,7 @@ class MatchReader:
             "tiers": [process.i32(tiers + ARRAY_ITEMS + index * INT_SIZE) for index in range(TIERS)],
             "worth": self._float(tower, "worth"),
             "target": process.string_field(tower, "<TargetType>k__BackingField"),
-            "position": (
-                process.unpack(position, FLOAT_FORMAT),
-                process.unpack(position + INT_SIZE, FLOAT_FORMAT),
-            ),
+            "position": self._position(tower),
             "is_hero": is_hero,
             "hero_level": self._int(model, "tier") if is_hero else None,
         }

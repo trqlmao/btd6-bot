@@ -59,6 +59,13 @@ class Heap(process_module.Process):
         """Return the fields of a made-up object."""
         return self.objects.get(obj, ("", {}))[1]
 
+    def values(self, obj, *names, optional=False):
+        """Return the named fields of a made-up object."""
+        fields = self.object_fields(obj)
+        if not fields:
+            raise ValueError("object unreadable")
+        return {name: self.memory[obj + fields[name]] for name in names if not optional or name in fields}
+
     def class_name(self, obj):
         """Return the class of a made-up object."""
         return self.objects.get(obj, (None,))[0]

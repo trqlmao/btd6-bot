@@ -12,6 +12,7 @@ REPEATS = 50
 # Readers called while playing or navigating, the ones whose cost matters.
 LIVE_READERS = (
     "state", "match_info", "towers", "selected_tower", "placement", "abilities",
+    "bloons", "bananas", "tower_stats",
     "menu", "popups", "selection", "map_page",
 )  # fmt: skip
 
@@ -25,6 +26,7 @@ class Cost(NamedTuple):
     slowest: float
     reads: float
     answered: bool
+    failure: str | None = None
 
 
 class CountedReads:
@@ -66,14 +68,22 @@ def measure(game, name, repeats=REPEATS):
     with CountedReads(game.process) as reads:
         runs = [timed() for _ in range(repeats)]
     times = [taken for taken, _ in runs]
-    return Cost(name, first, statistics.median(times), max(times), reads.count / repeats, runs[-1][1] is not None)
+    return Cost(
+        name,
+        first,
+        statistics.median(times),
+        max(times),
+        reads.count / repeats,
+        runs[-1][1] is not None,
+        getattr(game, "failures", {}).get(name),
+    )
 
 
 def report(costs):
     """Return lines of a table of `costs`, the dearest first."""
     lines = [f"{'reader':<16}{'first ms':>10}{'median ms':>11}{'slowest ms':>12}{'reads':>8}"]
     for cost in sorted(costs, key=lambda cost: -cost.median):
-        note = "" if cost.answered else "  (nothing to read now)"
+        note = "" if cost.answered else f"  ({cost.failure or 'nothing to read now'})"
         lines.append(
             f"{cost.name:<16}{cost.first:>10.2f}{cost.median:>11.2f}{cost.slowest:>12.2f}{cost.reads:>8.0f}{note}"
         )

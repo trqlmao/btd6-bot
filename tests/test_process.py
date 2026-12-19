@@ -215,3 +215,36 @@ def test_values_reads_each_field_as_its_own_type():
 def test_values_of_something_unreadable_raises():
     with pytest.raises(ValueError):
         Memory().values(0xDEAD)
+
+
+def test_values_of_named_fields_only():
+    memory = Memory()
+    obj = memory.obj(memory.klass("Buff", "", {"id": 0x10, "extra": 0x18}), {0x10: 7, 0x18: 9})
+    assert memory.values(obj, "id") == {"id": 7}
+    assert memory.values(obj, "id", "multiplier", optional=True) == {"id": 7}
+    with pytest.raises(KeyError):
+        memory.values(obj, "multiplier")
+
+
+def test_or_none_keeps_the_reason_until_the_reader_works_again():
+    class Reader:
+        failures = {}
+
+        @proc.or_none
+        def cash(self, names):
+            return names["cash"]
+
+    reader = Reader()
+    assert reader.cash({}) is None
+    assert reader.failures == {"cash": "KeyError: 'cash'"}
+    assert reader.cash({"cash": 5}) == 5
+    assert reader.failures == {}
+
+
+def test_a_field_with_a_nonsense_offset_is_left_out():
+    memory = Memory()
+    klass = memory.klass("Map", "", {"areas": 0x10, "OnSold": -2084909480, "gizmos": 0x18})
+    obj = memory.obj(klass, {0x10: 1, 0x18: 2})
+    assert memory.values(obj) == {"areas": 1, "gizmos": 2}
+    with pytest.raises(KeyError):
+        memory.field(obj, "OnSold")
