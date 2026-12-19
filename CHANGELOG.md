@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   range, bank balance and buffs (time left and stacks) are read during a match. The bot does not act on them yet.
 - A placed tower's real stats with its buffs applied, next to its base
   stats, and the discounts villages give.
+- The price of a tower or upgrade near villages can be worked out
+  (`rules/discounts.py`). The bot does not plan with it yet.
 - `game.failures` keeps why a reader last returned nothing, and `bench`
   shows it.
 - Debug commands `look`, `watch`, `tower` and `bench` in

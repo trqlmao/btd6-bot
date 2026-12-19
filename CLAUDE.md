@@ -40,7 +40,7 @@ game    reader.Game: what the game knows (.state(), prices, profile...),
           from the type-definition table, fields by name
         window.py (position, focus), screens.py (probes)
 core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py
-rules   pure: towers, maps, camera, knowledge, paragon, rounds, progress,
+rules   pure: towers, maps, camera, knowledge, discounts, paragon, rounds, progress,
         records
 ```
 
