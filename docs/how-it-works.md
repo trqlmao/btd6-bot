@@ -164,7 +164,7 @@ pixels you point at, which identify one screen:
 | Probe | What the bot does with it |
 |-------|---------------------------|
 | `home` | Confirms the home screen before clicking Play when the menu reader fails |
-| `level_up` | Sees a level-up popup at once, instead of after a 60 second stall |
+| `level_up` | Sees a level-up popup if the game's menus cannot be read. Otherwise the bot needs no probe for it |
 | `overwrite` | Confirms the save-overwrite prompt only when it shows |
 | `collection` | Tells you a collection event reward is waiting, and waits for you |
 

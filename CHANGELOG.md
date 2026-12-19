@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rules/discounts.py`).
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
+- A level-up no longer holds a match up for a minute: the bot sees the
+  screen at once and clicks it away.
 - Bananas show the time they really have left; the live view counted
   collected ones as lost.
 - The live view shows which abilities are ready and how long the others take.

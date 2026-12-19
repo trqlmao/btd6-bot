@@ -29,6 +29,7 @@ RESUME_KEY = "esc"  # closes the pause menu
 ENDING_GRACE = 15  # seconds the won or lost flag may stand before the end screen is named
 END_SCREENS = {"VictoryUI": records.VICTORY, "DefeatUI": records.DEFEAT}  # game menu name -> result
 PAUSE_SCREEN = "PauseScreenUI"  # the escape menu inside a match
+LEVEL_UP_SCREEN = "LevelUpUI"  # pauses the match until it is clicked away; not a popup to the game
 
 
 class Runner:
@@ -71,6 +72,7 @@ class Runner:
         self.placed = {}  # tower id -> where it stands
         self.levels = {}  # tower id -> upgrades bought per path
         self.level_ups = 0
+        self.levelling = False  # the level-up screen was showing at the last look
         self.started = time.perf_counter()
         self.last_round, self.last_change = None, self.started
         self.stalls = 0  # stalls in a row, for the stuck watchdog
@@ -226,11 +228,18 @@ class Runner:
         """Return True once won or lost has stood for ENDING_GRACE with no end screen named."""
         return self.ending_since is not None and time.perf_counter() - self.ending_since >= ENDING_GRACE
 
-    def on_pause_menu(self):
-        """Return True while the game shows its pause menu."""
-        read = getattr(self.game, "menu", None)
-        menu = read() if read else None
-        return bool(menu) and menu["name"] == PAUSE_SCREEN
+    def showing(self, screen):
+        """Return True while the game names `screen` as the open menu."""
+        menu = read_game(self.game, "menu")
+        return bool(menu) and menu["name"] == screen
+
+    def level_up(self):
+        """Return True while the level-up screen shows, counting each one once."""
+        before, self.levelling = self.levelling, self.showing(LEVEL_UP_SCREEN)
+        if not self.levelling:
+            self.levelling = bool(screens.seen(self.probes, "level_up"))
+        self.level_ups += self.levelling and not before
+        return self.levelling
 
     def moved(self, state):
         """Return True when the match moved since the last look.
@@ -285,8 +294,7 @@ class Runner:
 
     def popup_showing(self, state):
         """Return why the match looks paused by a popup, or None."""
-        if screens.seen(self.probes, "level_up"):
-            self.level_ups += 1
+        if self.levelling:
             return "level up"
         if state["popup"]:
             return "popup"
@@ -309,10 +317,10 @@ class Runner:
                 timing.match.mark_round(state["round"])
                 if done(state):
                     return None
-                if self.ending(state):
+                if not self.level_up() and self.ending(state):  # a level-up can cover the end screen
                     inputs.sleep(POLL_DELAY)
                     continue
-                if state.get("paused") and self.on_pause_menu():
+                if state.get("paused") and self.showing(PAUSE_SCREEN):
                     result = self.paused()
                     if result:
                         return result

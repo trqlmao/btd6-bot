@@ -22,7 +22,7 @@ from ..game import window
 # The screens a probe can be recorded for, with what to hover over.
 KNOWN = {
     "home": "the home screen: hover parts of the Play button and one other fixed button",
-    "level_up": "a level-up popup: hover parts of the popup that no match screen has",
+    "level_up": "a level-up popup, only for when the game's menus cannot be read: hover parts that no match screen has",
     "overwrite": "the overwrite-save prompt: hover parts of its OK button",
     "collection": "a collection event reward screen: hover parts of its Collect button",
 }
