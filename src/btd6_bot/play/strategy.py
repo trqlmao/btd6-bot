@@ -15,6 +15,7 @@ Steps, in the order they are written:
     start                           start the round on fast-forward
     wait     round | cash | seconds | until = "end"
     target   tower, presses         cycle a tower's targeting
+    ability  tower, name, [repeat]  use an ability once ready, or whenever it is ready
     ability  key                    press an ability key
     sell     tower                  sell a tower
     remove   obstacle, [cash]       pay to remove an obstacle, by its name in the game
@@ -43,7 +44,7 @@ STEPS = {
     "start": (set(), set()),
     "wait": (set(), {"round", "cash", "seconds", "until"}),
     "target": ({"tower"}, {"presses", "mode"}),
-    "ability": ({"key"}, set()),
+    "ability": (set(), {"key", "tower", "name", "repeat"}),
     "sell": ({"tower"}, set()),
     "shuffle": ({"steps"}, set()),
     "remove": (set(), {"obstacle", "spot", "confirm", "cash"}),
@@ -135,6 +136,8 @@ def check_step(step, declared, where):
         raise Invalid(f'{where} (wait): until can only be "end"')
     if kind == "target" and len(given & {"presses", "mode"}) > 1:
         raise Invalid(f"{where} (target): give presses or mode, not both")
+    if kind == "ability" and given - {"repeat"} != {"tower", "name"} and given != {"key"}:
+        raise Invalid(f"{where} (ability): give either key, or both tower and name")
     if kind == "remove" and given - {"cash"} not in ({"obstacle"}, {"spot", "confirm"}):
         raise Invalid(f"{where} (remove): give either obstacle, or both spot and confirm")
     if kind == "shuffle":

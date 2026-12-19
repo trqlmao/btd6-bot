@@ -656,6 +656,37 @@ class Actions:
         inputs.press(towers.key("sell"))
         self.deselect()
 
+    def ability_slot(self, tower_id, name):
+        """Return {key, copies, ready} of the key that uses ability `name` of tower `tower_id`, or None.
+
+        `copies` are the ids of the towers sharing the key and `ready` those
+        that could use it now. `key` is None for one the bot cannot press.
+        """
+        for slot in self.read("ability_keys") or []:
+            copies = {one["tower"] for one in slot["abilities"] if (one["name"] or "").lower() == name.lower()}
+            if tower_id in copies:
+                ready = {
+                    one["tower"]
+                    for one in self.read("abilities") or []
+                    if one["ready"] and one["tower"] in copies and (one["name"] or "").lower() == name.lower()
+                }
+                key = None if slot["modifier"] else towers.key_name(slot["path"])
+                return {"key": key, "copies": copies, "ready": ready}
+        return None
+
+    def use_ability(self, tower_id, name):
+        """Press the key of a ready ability once. Return True if a cooldown started."""
+        slot = self.ability_slot(tower_id, name)
+        if not slot or not slot["key"] or not slot["ready"]:
+            return False
+        inputs.press(slot["key"])
+
+        def used():
+            now = self.ability_slot(tower_id, name)
+            return now is not None and bool(slot["ready"] - now["ready"])
+
+        return self.settled(used)
+
     def target_mode(self, tower_id):
         """Return the targeting mode tower `tower_id` is set to, or None."""
         tower = (self.standing() or {}).get(tower_id)

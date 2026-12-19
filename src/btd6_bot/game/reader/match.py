@@ -14,6 +14,7 @@ TIERS = 3  # upgrade paths of a tower
 INT_SIZE = 4
 FLOAT_FORMAT = "<f"
 TARGET_TYPE_SIZE = 24  # bytes of one TargetType in an array; its name comes first
+ABILITY_ENTRY = 16  # bytes of one AbilityHotkeyInfo in a list: the key, then the button
 # UpgradeButton.upgradeStatus values seen in the game; others are returned raw.
 STATUS_BUYABLE = 5
 STATUS_TOO_EXPENSIVE = 7
@@ -250,6 +251,42 @@ class MatchReader:
         found = []
         for tts in entries:
             found.extend(self._tower_abilities(tts) or [])
+        return found
+
+    @or_none
+    def ability_keys(self):
+        """Return the slots of the ability bar in order, or None outside a match.
+
+        Each is {modifier, path, abilities: [{tower (id), name}]}: the key
+        bound to it, as hotkeys() has it, and the copies it uses. Towers with
+        the same ability share a slot; a press uses the next copy that is
+        ready.
+        """
+        process = self.process
+        if self._simulation() is None:
+            return None
+        infos = process.follow(self._ingame(), "hotkeys", "abilityHotkeys")
+        found = []
+        # Each entry is inline: a pointer to the key, then one to the button.
+        array, count = process.backing(infos, "_items", "_size")
+        for index in range(count):
+            entry = array + ARRAY_ITEMS + index * ABILITY_ENTRY
+            hotkey, button = process.follow(process.u64(entry), "hotkey"), process.u64(entry + 8)
+            found.append(
+                {
+                    "modifier": self._int(hotkey, "modifierKey"),
+                    "path": process.string_field(hotkey, "path"),
+                    "abilities": [
+                        {
+                            "tower": self._int(copy, "tower"),
+                            "name": process.string_field(
+                                process.follow(copy, "ability", "abilityModel"), "displayName"
+                            ),
+                        }
+                        for copy in process.items(process.follow(button, "abilities"))
+                    ],
+                }
+            )
         return found
 
     @or_none

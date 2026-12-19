@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rules/discounts.py`).
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
+- The `ability` step takes a tower and the name of its ability, finds the key,
+  waits until it is ready and checks that it was used. `repeat = true` uses it
+  whenever it is ready.
 - The `remove` step takes an obstacle by its name in the game, waits for its
   price and checks that it is gone. No recorded spots needed.
 - A level-up no longer holds a match up for a minute: the bot sees its

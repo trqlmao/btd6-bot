@@ -100,3 +100,11 @@ def test_remove_takes_an_obstacle_or_both_spots():
     for step in ({}, {"spot": "rock"}, {"obstacle": "RemovableCarA", "spot": "rock", "confirm": "ok"}):
         with pytest.raises(strategy.Invalid, match="either obstacle"):
             build([{"do": "remove", **step}])
+
+
+def test_an_ability_takes_a_key_or_a_tower_and_name():
+    build([{"do": "ability", "key": "1"}])
+    build([{"do": "ability", "tower": "wizard", "name": "Phoenix", "repeat": True}])
+    for step in ({}, {"tower": "wizard"}, {"key": "1", "repeat": True}, {"key": "1", "tower": "wizard", "name": "x"}):
+        with pytest.raises(strategy.Invalid, match="either key"):
+            build([{"do": "ability", **step}])

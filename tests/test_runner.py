@@ -214,6 +214,92 @@ def test_remove_leaves_an_unknown_obstacle_alone(car_play):
     assert game.clicks == []
 
 
+@pytest.fixture
+def ability_play(play, monkeypatch):
+    """Like `play`, with two wizards (ids 7 and 8) that share ability "Phoenix" on key 2, as the game stacks them."""
+
+    def build(steps=()):
+        run, game = play(0, list(steps))
+        run.placed["wizard"] = SPOTS["wizard"]
+        run.actions.ids[actions.point_key(SPOTS["wizard"])] = 7
+        game.cooldowns = {7: 0, 8: 0}
+        copies = [{"tower": tower, "name": "Phoenix"} for tower in game.cooldowns]
+        slot = {"modifier": 0, "path": "<Keyboard>/2", "abilities": copies}
+        game.slot = slot
+        game.ability_keys = lambda: [{"modifier": 0, "path": "<Keyboard>/1", "abilities": []}, slot]
+        game.abilities = lambda: [
+            {"tower": tower, "name": "Phoenix", "cooldown": left, "ready": left <= 0}
+            for tower, left in game.cooldowns.items()
+        ]
+        press = inputs.press
+
+        def use(key, *args, **kwargs):
+            press(key, *args, **kwargs)
+            ready = [tower for tower, left in game.cooldowns.items() if left <= 0]
+            if key == "2" and ready:
+                game.cooldowns[ready[0]] = 60
+
+        monkeypatch.setattr(inputs, "press", use)
+        return run, game
+
+    return build
+
+
+PHOENIX = {"do": "ability", "tower": "wizard", "name": "phoenix"}
+
+
+def test_an_ability_is_used_by_name_one_copy_at_a_time(ability_play):
+    run, game = ability_play()
+    assert run.do(PHOENIX) is None
+    assert game.keys == ["2"] and game.cooldowns == {7: 60, 8: 0}
+    assert run.do(PHOENIX) is None
+    assert game.keys == ["2", "2"] and game.cooldowns == {7: 60, 8: 60}
+
+
+def test_an_ability_on_cooldown_is_waited_for(ability_play):
+    run, game = ability_play()
+    game.cooldowns = {7: 2, 8: 9}
+    state = game.state
+
+    def passing():
+        game.cooldowns = {tower: left - 1 for tower, left in game.cooldowns.items()}
+        return state()
+
+    game.state = passing
+    assert run.do(PHOENIX) is None
+    assert game.keys == ["2"] and game.cooldowns[7] == 60
+
+
+def test_an_ability_is_not_used_between_rounds(ability_play):
+    run, game = ability_play()
+    state, looks = game.state, []
+
+    def resting():
+        looks.append(game.keys[:])
+        return {**state(), "between_rounds": len(looks) < 4}
+
+    game.state = resting
+    assert run.do(PHOENIX) is None
+    assert game.keys == ["2"] and looks[3] == []
+
+
+@pytest.mark.parametrize("change", [{"name": "Other"}, {"modifier": 1}])
+def test_an_ability_without_a_plain_key_is_left_alone(ability_play, change):
+    run, game = ability_play()
+    game.slot["modifier"] = change.get("modifier", 0)
+    assert run.do({**PHOENIX, "name": change.get("name", "Phoenix")}) is None
+    assert game.keys == []
+
+
+@pytest.mark.parametrize("focused", [True, False])
+def test_a_repeated_ability_is_only_used_while_the_game_has_focus(ability_play, monkeypatch, focused):
+    run, game = ability_play([{**PHOENIX, "repeat": True}])
+    monkeypatch.setattr(window, "is_focused", lambda: focused)
+    game.end_after = 6
+    assert run.run() == "victory"
+    assert game.keys == (["2", "2"] if focused else [])
+
+
 class MenuGame(FakeGame):
     """A FakeGame that also names the menu on screen and the end screen's summary."""
 

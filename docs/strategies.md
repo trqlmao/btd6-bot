@@ -100,6 +100,7 @@ are in `src/btd6_bot/rules/towers.py`.
 | `start` | | Start the round on fast-forward |
 | `wait` | `round`, `cash`, `seconds` or `until = "end"` | Wait inside the match |
 | `target` | `tower`, `mode` or `presses` | Set a tower's targeting by name, such as `"Strong"`, or cycle it |
+| `ability` | `tower`, `name`, `repeat` | Wait until the tower's ability is ready in a running round, then use it. `name` is the name in the game, such as `Turbo Charge`. With `repeat = true` the bot carries on with the next step and uses the ability whenever it is ready and the game has focus |
 | `ability` | `key` | Press an ability key |
 | `sell` | `tower` | Sell a tower |
 | `shuffle` | `steps` | Run the listed steps in a random order |
@@ -121,6 +122,8 @@ anything is played, and a wrong guess can be fixed in the map's config block
 
 ## What is tested
 
-Only the bundled strategy has been played in the game. The `wait`, `target`,
-`ability` and `sell` steps are covered by tests against a fake game, not yet
-by a real match.
+Only the bundled strategy has been played in the game. The `wait` and
+`target` steps have run in real matches of a test strategy. `remove` and
+`ability` have been tried one step at a time in the game, `ability` in Sandbox
+and without `repeat`. The `sell` step is only covered by tests against a fake
+game.

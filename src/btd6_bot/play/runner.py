@@ -12,7 +12,7 @@ from ..core import rand, timing, ui
 from ..game import screens, window
 from ..human import inputs
 from ..rules import bananas, records, towers
-from .actions import parse_upgrades, read_game
+from .actions import parse_upgrades, point_key, read_game
 from .strategy import FARM
 
 GAME_TIMEOUT = 30 * 60  # give up on a match after this many seconds
@@ -80,6 +80,7 @@ class Runner:
         self.placed = {}  # tower id -> where it stands
         self.levels = {}  # tower id -> upgrades bought per path
         self.level_ups = 0
+        self.repeated = []  # (tower id, ability name) used whenever ready
         self.levelling = None  # what a level-up showed at the last look
         self.started = time.perf_counter()
         self.last_round, self.last_change = None, self.started
@@ -169,8 +170,39 @@ class Runner:
             ui.warn(f"could not set {step['tower']} to target {step['mode']}")
 
     def step_ability(self, step):
-        """Press an ability key."""
-        inputs.press(step["key"])
+        """Use a tower's ability by name once it is ready, or from then on whenever it is; or press a key."""
+        if "key" in step:
+            inputs.press(step["key"])
+            return None
+        tower, name = step["tower"], step["name"]
+        if tower not in self.placed:
+            return None
+        tower_id = self.actions.ids.get(point_key(self.placed[tower]))
+        slot = self.actions.ability_slot(tower_id, name)
+        if slot is None or slot["key"] is None:
+            ui.warn(f"{tower} has no ability '{name}' the bot can use, left alone")
+            return None
+        if step.get("repeat"):
+            self.repeated.append((tower_id, name))
+            return None
+
+        def ready(state):
+            found = self.actions.ability_slot(tower_id, name)
+            return found is None or bool(found["ready"] and not state.get("between_rounds"))
+
+        result = self.watch(ready)
+        if not result and not self.actions.use_ability(tower_id, name):
+            ui.warn(f"ability '{name}' of {tower} was not used")
+        return result
+
+    def use_repeated(self, state):
+        """Use the abilities set to repeat that are ready. Never asks for the window: only while it has focus."""
+        if not self.repeated or state.get("between_rounds"):  # Sandbox is never between rounds
+            return
+        for tower_id, name in self.repeated:
+            if not window.is_focused():
+                return
+            self.actions.use_ability(tower_id, name)
 
     def step_sell(self, step):
         """Sell a placed tower."""
@@ -368,6 +400,8 @@ class Runner:
                     self.actions.deselect(POPUP_DELAY)
                     self.actions.deselect(POPUP_DELAY)
                     self.last_change = time.perf_counter()
+                else:
+                    self.use_repeated(state)
             self.rest()
         return records.TIMEOUT
 
