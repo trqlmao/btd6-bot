@@ -51,13 +51,19 @@ def gain(before, after):
     return after - before if before is not None and after is not None else None
 
 
-def end_details(summary):
-    """Return the history fields taken from an end screen's summary: last round and freeplay."""
+def end_details(summary, seen=None):
+    """Return the history fields taken from an end screen's summary: last round and freeplay.
+
+    `seen` is the last round the bot saw. It wins when it is later, as the
+    summary says 0 in modes that start late, such as Deflation.
+    """
     if not summary:
         return {}
     details = {"freeplay": summary.get("freeplay")}
     if summary.get("final_round") is not None:
-        details["final_round"] = summary["final_round"] + 1  # the summary counts from 0, the game shows from 1
+        details["final_round"] = max(
+            summary["final_round"] + 1, seen or 0
+        )  # the summary counts from 0, the game shows from 1
     return details
 
 
@@ -282,10 +288,10 @@ class Session:
                     self.navigator.go_home(result)
         finally:  # a match that ended counts, even when the user stops the bot on the way home
             summary = getattr(runner, "summary", None)
-            self.finish_match(record, result, actions.spent, runner.level_ups, summary)
+            self.finish_match(record, result, actions.spent, runner.level_ups, summary, runner.last_round)
         return result
 
-    def finish_match(self, record, result, spent, level_ups, summary=None):
+    def finish_match(self, record, result, spent, level_ups, summary=None, last_round=None):
         """Write a match that has ended to the history, report what it earned, and update the session.
 
         Besides the history line this counts the result, the play time
@@ -308,7 +314,7 @@ class Session:
             "level_ups": level_ups,
             "xp": xp,
             "monkey_money": money,
-            **end_details(summary),
+            **end_details(summary, last_round),
             "timing": timing.match.summary(),
         })  # fmt: skip
         if xp:

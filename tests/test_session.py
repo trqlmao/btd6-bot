@@ -290,6 +290,7 @@ def test_a_won_match_counts_when_the_user_stops_on_the_way_home(monkeypatch):
 
     class Won:
         level_ups = 0
+        last_round = None
 
         def __init__(self, *args, **kwargs):
             pass
@@ -334,6 +335,7 @@ def test_the_end_screen_summary_is_recorded(monkeypatch):
 
     class Won:
         level_ups = 0
+        last_round = None
         summary = {"screen": "VictoryUI", "won": True, "final_round": 39, "freeplay": False, "monkey_money": 66}
 
         def __init__(self, *args, tab_out, idle_moves):
@@ -352,3 +354,9 @@ def test_the_end_screen_summary_is_recorded(monkeypatch):
     assert recorded[0]["final_round"] == 40 and recorded[0]["freeplay"] is False
     assert list(recorded[0]["timing"]["phase"]) == ["entering the match", "playing", "returning home"]
     assert list(recorded[0]["timing"]["phase"]) == ["entering the match", "playing", "returning home"]
+
+
+def test_the_round_seen_wins_over_a_summary_that_starts_late():
+    assert session.end_details({"final_round": 0, "freeplay": False}, 60)["final_round"] == 60
+    assert session.end_details({"final_round": 39, "freeplay": False}, 39)["final_round"] == 40
+    assert session.end_details(None, 60) == {}
