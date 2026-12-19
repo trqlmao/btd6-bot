@@ -46,7 +46,23 @@ and nothing is injected.
 | Veteran rank, trophies, lifetime statistics, events | The player profile | The account pages |
 | Round sets, income steps | GameData's round and income sets, cached per game build | The round income calculator |
 | Bloon children | The game model | Cash per bloon |
+| Tower and bloon models: attacks, damage, buffs, banana output, abilities, bloon traits | The match model, or the game model outside a match | The `tower` debug command |
 | Hero XP per level | Hero upgrade chains in the game model | The hero level calculator |
+
+### Looking around yourself
+
+With the game open:
+
+```powershell
+python -m btd6_bot.game look model.towers[0]
+python -m btd6_bot.game watch sim.bloonManager
+python -m btd6_bot.game tower DartMonkey-204
+python -m btd6_bot.game bench
+```
+
+`look` shows an object's fields, `watch` prints them as they change, `tower`
+shows what a tower is built from, and `bench` times the readers. `sim` only
+exists during a match.
 
 ## Watchdogs
 

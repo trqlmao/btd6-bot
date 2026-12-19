@@ -137,6 +137,13 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   `Process.find_classes(name, namespace)` (type-table index, about a
   second per launch, scan fallback) and always pass the namespace: two
   classes are called `Game`.
+- **Find fields with the inspector, then write a reader.** `python -m
+  btd6_bot.game look sim.map` browses live objects by path. Read an object's
+  fields together with `Process.values`, which is one memory read; check the
+  cost with `python -m btd6_bot.game bench`.
+- **Tower models are plain trees.** `game.tower_model(name)` returns nested
+  `{class, values, children}` dicts. Interpret them in `rules`, not in the
+  reader.
 - **game_data.json is keyed on the game build.** Model data (maps, round
   and income sets) stays until an update; class addresses are checked by
   name and namespace each launch. Write it with `Game._update`, which

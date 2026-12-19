@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Tower and bloon models are read in full: attacks, projectiles, damage,
+  buffs, banana output, abilities and bloon traits.
+- Debug commands `look`, `watch`, `tower` and `bench` in
+  `python -m btd6_bot.game`: browse any game object by path, and measure what
+  each reader costs. `look` replaces `obj`.
+
 ### Changed
 
 - The bot no longer tabs out of the game once the round runs, so it keeps
