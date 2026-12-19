@@ -6,7 +6,7 @@ from conftest import SAFE, UPGRADE_COST, FakeGame, is_near, spot
 from btd6_bot.game import window
 from btd6_bot.game.reader.match import STATUS_BUYABLE, STATUS_CLOSED, STATUS_TOO_EXPENSIVE
 from btd6_bot.human import inputs
-from btd6_bot.play.actions import Actions
+from btd6_bot.play.actions import Actions, point_key
 from btd6_bot.rules import towers
 
 
@@ -152,6 +152,34 @@ def test_sell_and_retarget_use_the_bound_keys(make_game):
     actions.sell(spot(0))
     actions.retarget(spot(1), 3)
     assert game.keys == ["backspace", "tab", "tab", "tab"]
+
+
+def targeting_game(make_game, presses_work=True):
+    """Return (game, actions, where) with a druid whose targeting follows the target key."""
+    game = make_game(0)
+    modes = ["First", "Last", "Close", "Strong"]
+
+    def towers_now():
+        turns = game.keys.count("tab") if presses_work else 0
+        return [{"id": 7, "target": modes[turns % 4], "position": (0.0, 0.0), "tiers": [0, 0, 0]}]
+
+    game.towers, game.target_modes = towers_now, lambda: {7: modes}
+    actions = Actions(game, SAFE)
+    actions.ids[point_key(spot(0))] = 7
+    return game, actions, spot(0)
+
+
+def test_targeting_is_set_by_name(make_game):
+    game, actions, where = targeting_game(make_game)
+    assert actions.set_target(where, "Strong") and game.keys.count("tab") == 3
+    assert actions.set_target(where, "Strong") and game.keys.count("tab") == 3  # already there
+    assert actions.set_target(where, "First") and game.keys.count("tab") == 4
+    assert not actions.set_target(where, "Elite") and game.keys.count("tab") == 4
+
+
+def test_targeting_that_does_not_change_is_reported(make_game):
+    _, actions, where = targeting_game(make_game, presses_work=False)
+    assert not actions.set_target(where, "Close")
 
 
 def named(top, middle, bottom):

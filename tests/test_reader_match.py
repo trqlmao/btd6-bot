@@ -90,6 +90,14 @@ class Heap(process_module.Process):
         return next(iter(self.lists.get(obj, [])), None)
 
 
+def target_types(heap, names):
+    """Build an array of TargetType: the names lie 24 bytes apart, with other values between them."""
+    array = heap.new_ints([0] * len(names))
+    for index, name in enumerate(names):
+        heap.memory[array + reader.match.ARRAY_ITEMS + index * reader.match.TARGET_TYPE_SIZE] = name
+    return array
+
+
 def heap_game():
     """Return (Game, heap) with a match on Monkey Meadow, one dart monkey and a hero."""
     heap = Heap()
@@ -97,7 +105,12 @@ def heap_game():
     manager = heap.new("CashManager", cash=honey(650.0))
     spawner = heap.new("Spawner", spawnedRound=4, roundsActive=True, endRound=39)
     dart_model = heap.new(
-        "TowerModel", _name="DartMonkey-210", baseId="DartMonkey", tiers=heap.new_ints([2, 1, 0]), tier=2
+        "TowerModel",
+        _name="DartMonkey-210",
+        baseId="DartMonkey",
+        tiers=heap.new_ints([2, 1, 0]),
+        tier=2,
+        targetTypes=target_types(heap, ["First", "Last", "Close", "Strong"]),
     )
     hero_model = heap.new("TowerModel", _name="Psi", baseId="Psi", tiers=heap.new_ints([0, 0, 0]), tier=7)
 
@@ -227,6 +240,11 @@ def test_towers_lists_live_towers_with_hero_level():
         "hero_level": None,
     }
     assert psi["is_hero"] and psi["hero_level"] == 7
+
+
+def test_target_modes_are_listed_in_menu_order():
+    game, _ = heap_game()
+    assert game.target_modes() == {1: ["First", "Last", "Close", "Strong"], 2: []}
 
 
 def test_selected_tower_and_its_panel():

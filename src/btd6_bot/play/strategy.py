@@ -41,7 +41,7 @@ STEPS = {
     "free": ({"type", "spots"}, {"chance"}),
     "start": (set(), set()),
     "wait": (set(), {"round", "cash", "seconds", "until"}),
-    "target": ({"tower"}, {"presses"}),
+    "target": ({"tower"}, {"presses", "mode"}),
     "ability": ({"key"}, set()),
     "sell": ({"tower"}, set()),
     "shuffle": ({"steps"}, set()),
@@ -126,6 +126,8 @@ def check_step(step, declared, where):
         raise Invalid(f"{where} (wait): give exactly one of round, cash, seconds, until")
     if kind == "wait" and step.get("until", "end") != "end":
         raise Invalid(f'{where} (wait): until can only be "end"')
+    if kind == "target" and len(given & {"presses", "mode"}) > 1:
+        raise Invalid(f"{where} (target): give presses or mode, not both")
     if kind == "shuffle":
         kinds = {inner.get("do") for inner in step["steps"]}
         if "shuffle" in kinds:

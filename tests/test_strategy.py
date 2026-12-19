@@ -42,6 +42,7 @@ def test_a_strategy_without_farm_steps_needs_no_rotation():
         ([{"do": "buy", "tower": "wizard"}, {"do": "upgrade", "tower": "wizard", "to": "5-5-5"}], "two paths"),
         ([{"do": "spend", "type": "banana", "spots": "farm"}], "unknown tower"),
         ([{"do": "wait"}], "exactly one"),
+        ([{"do": "target", "tower": "wizard", "mode": "Strong", "presses": 1}], "not both"),
         ([{"do": "wait", "round": 3, "cash": 100}], "exactly one"),
         ([{"do": "wait", "until": "tuesday"}], "end"),
         ([{"do": "shuffle", "steps": [{"do": "shuffle", "steps": []}]}], "another shuffle"),

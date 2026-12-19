@@ -13,6 +13,7 @@ CASH_MANAGER_CLASS = "CashManager"
 TIERS = 3  # upgrade paths of a tower
 INT_SIZE = 4
 FLOAT_FORMAT = "<f"
+TARGET_TYPE_SIZE = 24  # bytes of one TargetType in an array; its name comes first
 # UpgradeButton.upgradeStatus values seen in the game; others are returned raw.
 STATUS_BUYABLE = 5
 STATUS_TOO_EXPENSIVE = 7
@@ -155,6 +156,26 @@ class MatchReader:
             "is_hero": is_hero,
             "hero_level": self._int(model, "tier") if is_hero else None,
         }
+
+    @or_none
+    def target_modes(self):
+        """Return {tower id: [targeting modes, in menu order]} of the placed towers, or None outside a match.
+
+        The names are those towers() gives as `target`, such as "First". A
+        tower whose modes do not read has an empty list.
+        """
+        entries = self._tower_entries()
+        if entries is None:
+            return None
+        return {self._int(tts, "Id"): self._modes(self.process.follow(tts, "tower", "towerModel")) for tts in entries}
+
+    def _modes(self, model):
+        """Return the names of the targeting modes of tower model `model`."""
+        process = self.process
+        modes = process.follow(model, "targetTypes")
+        first = (modes or 0) + ARRAY_ITEMS
+        names = [process.string(process.u64(first + i * TARGET_TYPE_SIZE)) for i in range(process.array_count(modes))]
+        return names if all(names) else []
 
     @or_none
     def selected_tower(self):

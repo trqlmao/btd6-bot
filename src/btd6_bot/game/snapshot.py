@@ -20,7 +20,7 @@ from .reader import Game
 FORMAT = 1  # raise when old files can no longer be read
 # The readers recorded: the live match and the menus, nothing of the account.
 READERS = (
-    "state", "match_info", "fast_forward", "towers", "selected_tower", "placement", "abilities",
+    "state", "match_info", "fast_forward", "towers", "selected_tower", "placement", "abilities", "target_modes",
     "bloons", "bananas", "tower_stats", "discount_zones",
     "menu", "popups", "selection", "map_page",
 )  # fmt: skip

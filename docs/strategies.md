@@ -99,7 +99,7 @@ are in `src/btd6_bot/rules/towers.py`.
 | `free` | `type`, `spots`, `chance` | Place a tower that costs nothing, on some matches |
 | `start` | | Start the round on fast-forward |
 | `wait` | `round`, `cash`, `seconds` or `until = "end"` | Wait inside the match |
-| `target` | `tower`, `presses` | Cycle a tower's targeting |
+| `target` | `tower`, `mode` or `presses` | Set a tower's targeting by name, such as `"Strong"`, or cycle it |
 | `ability` | `key` | Press an ability key |
 | `sell` | `tower` | Sell a tower |
 | `shuffle` | `steps` | Run the listed steps in a random order |

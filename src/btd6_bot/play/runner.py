@@ -133,9 +133,14 @@ class Runner:
         return self.watch(lambda state: False)
 
     def step_target(self, step):
-        """Cycle a placed tower's targeting."""
-        if step["tower"] in self.placed:
-            self.actions.retarget(self.placed[step["tower"]], step.get("presses", 1))
+        """Set a placed tower's targeting by name, or cycle it."""
+        if step["tower"] not in self.placed:
+            return
+        target = self.placed[step["tower"]]
+        if "mode" not in step:
+            self.actions.retarget(target, step.get("presses", 1))
+        elif not self.actions.set_target(target, step["mode"]):
+            ui.warn(f"could not set {step['tower']} to target {step['mode']}")
 
     def step_ability(self, step):
         """Press an ability key."""

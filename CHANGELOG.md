@@ -26,7 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A placed tower's real stats with its buffs applied, next to its base
   stats, and the discounts villages give.
 - The price of a tower or upgrade near villages can be worked out
-  (`rules/discounts.py`). The bot does not plan with it yet.
+  (`rules/discounts.py`).
+- Strategies can set targeting by name: `do = "target"` with
+  `mode = "Strong"`.
+- The live view shows which abilities are ready and how long the others take.
 - Debug commands `snapshot` and `replay`: record what the readers see and
   run them on it later, without the game. The tests replay recordings.
 - `game.failures` keeps why a reader last returned nothing, and `bench`

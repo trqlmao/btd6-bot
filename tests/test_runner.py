@@ -63,6 +63,16 @@ def test_steps_for_a_tower_that_could_not_be_placed_are_skipped(play):
     assert "backspace" not in game.keys
 
 
+@pytest.mark.parametrize("works", [True, False])
+def test_the_target_step_sets_a_mode_by_name(play, monkeypatch, works):
+    run, game = play(5000, [{"do": "buy", "tower": "wizard"}, {"do": "target", "tower": "wizard", "mode": "Strong"}])
+    asked = []
+    monkeypatch.setattr(run.actions, "set_target", lambda where, mode: asked.append(mode) or works)
+    for step in run.strategy.steps:
+        run.do(step)
+    assert asked == ["Strong"] and "tab" not in game.keys
+
+
 def test_spend_uses_the_farmed_tower_and_free_takes_a_spare_spot(play):
     steps = [{"do": "spend", "type": "$farm", "spots": "farm"}, {"do": "free", "type": "glue", "spots": "farm"}]
     run, game = play(900, steps, farmed={"tower": "druid", "upgrades": "0-0-0"})

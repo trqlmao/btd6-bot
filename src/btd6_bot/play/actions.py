@@ -21,7 +21,7 @@ import random
 import time
 from collections import Counter
 
-from ..core import rand
+from ..core import rand, ui
 from ..game import window
 from ..game.reader.match import STATUS_BUYABLE, STATUS_CLOSED, STATUS_TOO_EXPENSIVE
 from ..human import inputs
@@ -475,6 +475,7 @@ class Actions:
         ids = [self.ids.get(point_key(target)) for target, _ in standing]
         if standing and None not in ids and getattr(self.game, "selected_tower", None):
             if not self.spend_by_plan(kind, standing):
+                ui.detail("leftover plan not possible, buying what the panels offer")
                 self.spend_leftover_by_panel(kind, standing)
             return
         if not self.prices(kind):
@@ -515,10 +516,12 @@ class Actions:
             plan = costs.spend_plan(self.cash(), choices, locked)
             if not plan["buy"]:
                 return True
+            ui.detail(f"leftover plan: ${plan['spent']:,} on {len(plan['buy'])} towers, ${plan['left']:,} stays")
             for step in plan["buy"]:
                 target, tiers = standing[step["id"]]
                 wanted = [new - old for new, old in zip(step["to"], step["from"], strict=True)]
                 if self.upgrade_at(kind, target, wanted, tiers) != wanted:
+                    ui.detail(f"leftover plan: {kind} did not get {step['to']}, planning again")
                     break  # what is left is not what was planned with
         return False
 
@@ -596,6 +599,22 @@ class Actions:
         self.select(target)
         inputs.press(towers.key("sell"))
         self.deselect()
+
+    def target_mode(self, tower_id):
+        """Return the targeting mode tower `tower_id` is set to, or None."""
+        tower = (self.standing() or {}).get(tower_id)
+        return tower and tower["target"]
+
+    def set_target(self, target, mode):
+        """Switch the tower at `target` to targeting `mode`, such as "Strong". Return True once the game shows it."""
+        tower_id = self.ids.get(point_key(target))
+        modes = (self.read("target_modes") or {}).get(tower_id) or []
+        current = self.target_mode(tower_id)
+        if mode not in modes or current not in modes:
+            return False
+        if current != mode:
+            self.retarget(target, (modes.index(mode) - modes.index(current)) % len(modes))
+        return bool(self.settled(lambda: self.target_mode(tower_id) == mode))
 
     def retarget(self, target, presses):
         """Cycle the targeting of the tower at `target` `presses` times."""
