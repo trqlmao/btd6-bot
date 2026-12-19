@@ -1,16 +1,18 @@
 """The MCP server's tools, called the way a client would call them."""
 
 import threading
+from pathlib import Path
 
 import anyio
 import pytest
 from conftest import SAFE, spot
 from PIL import Image as Picture
 
-from btd6_bot.app import control, mcp_server
+from btd6_bot.app import control, mcp_server, views
 from btd6_bot.core import settings
-from btd6_bot.game import screens, window
+from btd6_bot.game import screens, snapshot, window
 from btd6_bot.human import inputs
+from btd6_bot.rules import camera, terrain
 
 pytest.importorskip("mcp")
 from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
@@ -213,4 +215,88 @@ def test_read_tools_return_views_without_input(served):
     controller.game.towers = lambda: None
     with pytest.raises(ToolError, match="No match"):
         call("match_towers")
+    assert controller.game.keys == [] and controller.game.clicks == []
+
+
+FOOTPRINTS = {"BananaFarm": {"width": 30.0, "height": 30.0}}
+
+
+@pytest.fixture
+def recorded(served):
+    """The served match with the readers of a recorded one: an ability bar, and Quiet Street's ground."""
+    controller, call = served
+    game = controller.game
+    folder = Path(__file__).parent / "snapshots"
+    bar = snapshot.load(folder / "abilities.json.gz").results
+    street = snapshot.load(folder / "terrain.json.gz").results
+    for reader in ("abilities", "ability_keys", "target_modes"):
+        setattr(game, reader, lambda found=bar[reader]: found)
+    game.terrain = lambda: street["terrain"]
+    game.towers = lambda: bar["towers"]
+    game.tower_model = lambda name: {
+        "values": {"range": 40.0},
+        "children": {"footprint": [{"values": FOOTPRINTS.get(name, {"radius": 6.0})}]},
+    }
+    return controller, call
+
+
+def test_the_map_and_its_abilities_can_be_read(recorded):
+    controller, _ = recorded
+    game = controller.game
+    found = views.map_ground(game)
+    assert found["cost_to_remove_all"] == 500 + 3 * 250
+    below = {one["name"]: (one["removed"], one["ground_below"]) for one in found["obstacles"]}
+    assert below["RemovableIceBottom"] == (False, "water") and below["RemovableIceTop"][0]
+    fans = [one for one in views.match_abilities(game) if one["name"] == "Super Monkey Fan Club"]
+    assert len(fans) == 2 and {one["key"] for one in fans} == {"2"}
+    car = next(one for one in found["obstacles"] if one["name"] == "RemovableCarC")["at"]
+    spot_there = views.check_spot(game, "dart 0-2-4", car)
+    assert not spot_there["fits"] and spot_there["ground_without_obstacles"] == "land"
+
+
+def test_the_empty_spot_is_open_ground_of_the_loaded_map(recorded):
+    controller, _ = recorded
+    at = views.empty_spot(controller.game)
+    ground = controller.game.terrain()
+    assert terrain.ground_at(ground["areas"], camera.fraction_to_world(at["fx"], at["fy"])) == "land"
+
+
+def test_every_new_tool_answers(recorded):
+    _, call = recorded
+    for tool, arguments in (
+        ("map_ground", {}),
+        ("match_abilities", {}),
+        ("check_spot", {"tower": "dart", "fx": 0.3, "fy": 0.35}),
+    ):
+        assert call(tool, **arguments)
+    with pytest.raises(ToolError, match="no room"):
+        call("farm_spots")
+
+
+def test_named_actions_explain_what_they_cannot_do(recorded):
+    controller, call = recorded
+    for tool, arguments, why in (
+        ("use_ability", {"tower_id": 83, "name": "Nope"}, "no ability"),
+        ("remove_obstacle", {"name": "Tree"}, "no obstacle"),
+        ("set_targeting", {"tower_id": 1, "mode": "Strong"}, "no tower"),
+    ):
+        with pytest.raises(ToolError, match=why):
+            call(tool, **arguments)
+    controller.game.cash = 100
+    with pytest.raises(ToolError, match="more than the cash"):
+        call("remove_obstacle", name="RemovableCarA")
+    assert "gone already" in str(call("remove_obstacle", name="RemovableIceTop"))
+    assert controller.game.keys == [] and controller.game.clicks == []
+
+
+def test_the_named_live_tools_need_live_input(recorded):
+    controller, call = recorded
+    controller.cfg["mcp_live_input"] = False
+    for tool, arguments in (
+        ("use_ability", {"tower_id": 83, "name": "Super Monkey Fan Club"}),
+        ("remove_obstacle", {"name": "RemovableCarA"}),
+        ("set_targeting", {"tower_id": 83, "mode": "Strong"}),
+    ):
+        with pytest.raises(ToolError, match="switched off"):
+            call(tool, **arguments)
     assert controller.game.keys == [] and controller.game.clicks == []

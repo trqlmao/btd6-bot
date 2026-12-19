@@ -23,12 +23,12 @@ Set `mcp_port` in the config to start the server with every menu or `run`.
 
 | Tools | What they do |
 |-------|--------------|
-| `status`, `game_state`, `tower_xp`, `prices`, `account`, `paragons`, `paragon_degree`, `safety_status`, `round_income`, `round_needs`, `hero_levels`, `tower_costs`, `tower_damage`, `spend_plan`, `live_match`, `screenshot` | Read only; never send input |
+| `status`, `game_state`, `tower_xp`, `prices`, `account`, `paragons`, `paragon_degree`, `safety_status`, `round_income`, `round_needs`, `hero_levels`, `tower_costs`, `tower_damage`, `spend_plan`, `live_match`, `match_towers`, `match_abilities`, `map_ground`, `farm_spots`, `check_spot`, `screenshot` | Read only; never send input |
 | `start_session`, `pause_session`, `resume_session`, `finish_after_match`, `stop_session` | Run the farming loop |
 | `set_rotation`, `set_xp_targets`, `set_limits` | Change what is farmed |
 | `list_strategies`, `read_strategy`, `write_strategy`, `use_strategy` | Manage strategies |
 | `call_user` | Beep and flash until you tab into the game |
-| `place_tower`, `upgrade_tower`, `sell_tower`, `click`, `press_key` | Act in the game directly |
+| `place_tower`, `upgrade_tower`, `sell_tower`, `set_targeting`, `use_ability`, `remove_obstacle`, `click`, `press_key` | Act in the game directly |
 
 `prices` gives the match's price list before monkey knowledge. `account`
 gives monkey money, rank, game settings, owned and missing heroes with prices,
@@ -38,6 +38,11 @@ account flag. `paragons` gives unlock progress per tower and the game's
 degree rules; `paragon_degree` computes a paragon's power and degree;
 `safety_status` gives the flag, the safety rules and whether a match may
 start now.
+
+In a match, `map_ground` lists the obstacles with their prices, `farm_spots`
+gives positions for a grid of farms, and `check_spot` says whether a tower fits
+somewhere and how much track it sees. `match_abilities` gives the tower ids and
+names that `use_ability` takes.
 
 ## Live input is off by default
 

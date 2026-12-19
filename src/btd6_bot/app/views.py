@@ -8,12 +8,32 @@ built raises ControlError with a message for the user.
 
 from ..core import settings
 from ..play import safety, strategy
-from ..rules import costs, damage, discounts, knowledge, maps, needs, paragon, progress, records, rounds, towers
+from ..play.actions import read_game
+from ..rules import (
+    camera,
+    costs,
+    damage,
+    discounts,
+    knowledge,
+    maps,
+    needs,
+    paragon,
+    progress,
+    records,
+    rounds,
+    terrain,
+    towers,
+)
 from .control import ControlError
 
 ROUND_SETS = {"default": "DefaultRoundSet", "abr": "AlternateRoundSet"}
 INCOME_SET = "DefaultIncomeSet"
 HALF_CASH = 0.5
+FARM = "BananaFarm"
+MATCH_FRAMES = 60  # per second of match time, which ability cooldowns count in
+NO_TOWERS = ("track", "unplaceable", "removable", None)  # ground nothing can be built on; None is off the map
+EMPTY_ROOM = {"radius": 14.0}  # free ground wanted around an empty spot, in world units
+EMPTY_STEP = 12  # distance between the spots looked at for one
 LAST_HERO_ROUND = 100  # hero levels are followed to this round, freeplay included
 MEDAL_ROWS = 12  # maps listed as closest to every medal
 ACHIEVEMENT_ROWS = 12  # unfinished achievements listed, nearest first
@@ -336,6 +356,111 @@ def match_view(game):
     if placed is None:
         raise ControlError("No match is loaded, or its towers cannot be read.")
     return {"towers": placed, "selected": game.selected_tower(), "placement": game.placement()}
+
+
+def ground(game):
+    """Return the loaded map's ground as terrain() has it, or raise."""
+    found = game.terrain()
+    if found is None:
+        raise ControlError("No match is loaded, or its map cannot be read.")
+    return found
+
+
+def footprints(game):
+    """Return [(position, footprint)] of the towers in the match; one whose model does not read is left out."""
+    models = ((tower, game.tower_model(tower["name"])) for tower in game.towers() or [])
+    return [(tower["position"], footprint(model)) for tower, model in models if model and footprint(model)]
+
+
+def footprint(model):
+    """Return the footprint in a tower model tree, as rules.terrain takes it, or None."""
+    found = model["children"].get("footprint")
+    return found[0]["values"] if found else None
+
+
+def map_ground(game):
+    """Return {"map", "ground", "obstacles", "cost_to_remove_all"} of the loaded map, or raise."""
+    found = ground(game)
+    return {
+        "map": found["map"],
+        "ground": sorted({area["type"] for area in found["areas"] if not area["disabled"]}),
+        "obstacles": [
+            {"name": one["name"], "cost": one["cost"], "removed": not one["active"],
+             "at": camera.to_point(*one["position"]),
+             "ground_below": terrain.ground_at(terrain.without(found, [one])["areas"], one["position"])}
+            for one in found["removables"]
+        ],
+        "cost_to_remove_all": terrain.removal_cost(found["removables"]),
+    }  # fmt: skip
+
+
+def farm_spots(game):
+    """Return {"centre", "around"}, window points for a grid of farms around the towers standing, or raise."""
+    model = game.tower_model(FARM)
+    found = model and terrain.farm_grid(ground(game), footprint(model), footprints(game))
+    if not found:
+        raise ControlError("There is no room for a grid of farms on this map.")
+    return {"centre": camera.to_point(*found["centre"]), "around": [camera.to_point(*one) for one in found["around"]]}
+
+
+def check_spot(game, tower, point):
+    """Return what tower `tower`, such as "dart" or "dart 0-2-4", would have at window position `point`, or raise.
+
+    "fits" is careful: the game lets a tower hang over an edge a little.
+    The lengths of track are in world units, for now and with every
+    obstacle removed.
+    """
+    kind, _, tiers = tower.partition(" ")
+    name = towers.game_id(towers.normalize(kind)) + (f"-{tiers.replace('-', '')}" if tiers else "")
+    model = game.tower_model(name)
+    if not model:
+        raise ControlError(f"There is no tower model called {name}.")
+    here = camera.fraction_to_world(point["fx"], point["fy"])
+    now, reach = ground(game), model["values"].get("range", 0.0)
+    cleared = terrain.without(now, now["removables"])
+    through = bool(model["values"].get("ignoreBlockers"))
+    under = terrain.ground_at(now["areas"], here)
+    return {
+        "ground": under,
+        "ground_without_obstacles": terrain.ground_at(cleared["areas"], here),
+        "fits": under not in NO_TOWERS and terrain.fits(now, here, footprint(model), footprints(game), on=(under,)),
+        "range": reach,
+        "sees_through_obstacles": through,
+        "track": terrain.track_in_range(now, here, reach, through),
+        "track_without_obstacles": terrain.track_in_range(cleared, here, reach, through),
+    }
+
+
+def empty_spot(game):
+    """Return a window point of open ground on the loaded map, clear of towers, or None."""
+    found = read_game(game, "terrain")
+    if found is None:
+        return None
+    taken = footprints(game)
+    (left, top), (right, bottom) = camera.fraction_to_world(0.2, 0.15), camera.fraction_to_world(0.8, 0.85)
+    for x in range(round(left), round(right), EMPTY_STEP):
+        for y in range(round(top), round(bottom), EMPTY_STEP):
+            if terrain.fits(found, (x, y), EMPTY_ROOM, taken):
+                return camera.to_point(x, y)
+    return None
+
+
+def match_abilities(game):
+    """Return [{tower, base, name, ready, seconds_left, key}] of the placed towers' abilities, or raise."""
+    found, placed = game.abilities(), game.towers()
+    if found is None or placed is None:
+        raise ControlError("No match is loaded, or its abilities cannot be read.")
+    bases = {tower["id"]: tower["base"] for tower in placed}
+    keys = {
+        (one["tower"], one["name"]): None if slot["modifier"] else towers.key_name(slot["path"])
+        for slot in game.ability_keys() or []
+        for one in slot["abilities"]
+    }
+    return [
+        {"tower": one["tower"], "base": bases.get(one["tower"]), "name": one["name"], "ready": one["ready"],
+         "seconds_left": max(one["cooldown"], 0) / MATCH_FRAMES, "key": keys.get((one["tower"], one["name"]))}
+        for one in found
+    ]  # fmt: skip
 
 
 def timings(cfg):

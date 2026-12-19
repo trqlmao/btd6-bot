@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rules/discounts.py`).
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
+- MCP tools for the map and abilities: `map_ground`, `farm_spots`,
+  `check_spot`, `match_abilities`, and, with live input on, `use_ability`,
+  `remove_obstacle` and `set_targeting`. `place_tower` can be exact.
+- MCP live tools click open ground of the loaded map to deselect, not the
+  spot recorded for the chosen strategy's map.
 - The `ability` step takes a tower and the name of its ability, finds the key,
   waits until it is ready and checks that it was used. `repeat = true` uses it
   whenever it is ready.

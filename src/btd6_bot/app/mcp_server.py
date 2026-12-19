@@ -32,17 +32,18 @@ from ..core import settings, ui
 from ..game import screens, window
 from ..human import inputs
 from ..play import strategy
-from ..play.actions import Actions
-from ..rules import knowledge, progress, towers
+from ..play.actions import Actions, point_key
+from ..rules import camera, knowledge, progress, towers
 from . import views, watch
 from .control import ControlError, driving
 
 INSTRUCTIONS = (
     "Controls a Bloons TD 6 bot on the user's own PC with real mouse and keyboard input. "
-    "Call status first. Reading tools (status, game_state, game_screen, match_towers, saved_games, tower_xp, "
-    "screenshot and the account tools) send no input. Session "
+    "Call status first. Reading tools (status, game_state, game_screen, match_towers, match_abilities, map_ground, "
+    "farm_spots, check_spot, saved_games, tower_xp, screenshot and the account tools) send no input. Session "
     "tools run the farming loop; starting one needs live input like the live tools. "
-    "Live tools (place_tower, upgrade_tower, sell_tower, click, press_key) "
+    "Live tools (place_tower, upgrade_tower, sell_tower, set_targeting, use_ability, remove_obstacle, click, "
+    "press_key) "
     "work only if the user has switched live input on, nothing else is driving, and the BTD6 window is "
     "focused; never use them while the user is playing by hand. The bot never takes focus: if a tool "
     "says the game is not focused, use call_user and wait. Positions are fractions of the game window: "
@@ -130,10 +131,16 @@ def build(controller):
         return {"fx": fx, "fy": fy}
 
     def actions():
-        """Return match actions, with the safe spot of the current strategy's map if recorded."""
+        """Return match actions, with open ground on the loaded map as the safe spot.
+
+        Where the map does not read, it is the one recorded for the
+        strategy's map, which may not be the map that is loaded.
+        """
         require_match()
         game = controller.attach()
-        safe = None
+        safe = views.empty_spot(game)
+        if safe:
+            return Actions(game, safe)
         try:
             entry = controller.cfg["maps"].get(strategy.load(controller.cfg["strategy"]).map, {})
             safe = entry.get("spots", {}).get("safe")
@@ -404,6 +411,33 @@ def build(controller):
         return views.match_view(controller.attach())
 
     @tool
+    def match_abilities() -> list:
+        """Return the abilities of the placed towers: tower id, name, ready, seconds left and the key that uses it."""
+        return views.match_abilities(controller.attach())
+
+    @tool
+    def map_ground() -> dict:
+        """Return the loaded map's kinds of ground and its obstacles: name, price, position and what lies below."""
+        return views.map_ground(controller.attach())
+
+    @tool
+    def farm_spots() -> dict:
+        """Return exact positions for a 3x3 grid of farms on the loaded map, or the largest that fits.
+
+        Place with exact=true. A village in the centre needs 1-0-0 to reach
+        the corners. Takes a second or two.
+        """
+        return views.farm_spots(controller.attach())
+
+    @tool
+    def check_spot(tower: str, fx: float, fy: float) -> dict:
+        """Return whether a tower ("dart", or "dart 0-2-4" for its range) fits at a position and how much track it sees.
+
+        Given for now and with every obstacle removed.
+        """
+        return views.check_spot(controller.attach(), tower, point(fx, fy))
+
+    @tool
     def call_user(reason: str, wait_seconds: int = 60) -> str:
         """Beep and flash the taskbar so the user tabs into BTD6. Returns whether the game got focus."""
         if not window.is_focused():
@@ -419,10 +453,12 @@ def build(controller):
         return "BTD6 is still not focused."
 
     @live_tool
-    def place_tower(tower: str, fx: float, fy: float) -> dict:
-        """Place a tower at a window position. The cash dropping confirms it; cost 0 means it did not happen."""
-        target, cost = actions().place(towers.normalize(tower), point(fx, fy))
-        return {"placed": bool(target), "cost": cost, "at": target}
+    def place_tower(tower: str, fx: float, fy: float, exact: bool = False) -> dict:
+        """Place a tower near a window position, or exactly on it. "placed" says whether it stands."""
+        act = actions()
+        target, cost = act.place(towers.normalize(tower), point(fx, fy), exact=exact)
+        tower_id = act.ids.get(point_key(target)) if target else None
+        return {"placed": bool(target), "cost": cost, "at": target, "id": tower_id}
 
     @live_tool
     def upgrade_tower(fx: float, fy: float, top: int = 0, middle: int = 0, bottom: int = 0, tower: str = "") -> dict:
@@ -444,6 +480,48 @@ def build(controller):
         act.select(point(fx, fy))
         inputs.press(towers.key("sell"))
         return "Sell key pressed."
+
+    @live_tool
+    def set_targeting(tower_id: int, mode: str) -> str:
+        """Set a tower's targeting by name, such as "Strong"; match_towers has the tower ids."""
+        act = actions()
+        tower = (act.standing() or {}).get(tower_id)
+        if not tower:
+            raise ControlError(f"There is no tower with id {tower_id} in the match.")
+        at = camera.to_point(*tower["position"])
+        act.ids[point_key(at)] = tower_id
+        if not act.set_target(at, mode):
+            modes = (act.read("target_modes") or {}).get(tower_id) or []
+            raise ControlError(f"Targeting was not set to {mode}. It can be: {', '.join(modes) or 'unknown'}.")
+        return f"Targeting: {mode}."
+
+    @live_tool
+    def use_ability(tower_id: int, name: str) -> str:
+        """Use a ready ability by tower id and name, as match_abilities lists them."""
+        act = actions()
+        slot = act.ability_slot(tower_id, name)
+        if slot is None or slot["key"] is None:
+            raise ControlError(f"Tower {tower_id} has no ability '{name}' the bot can use.")
+        if not slot["ready"]:
+            raise ControlError(f"{name} is not ready.")
+        if not act.use_ability(tower_id, name):
+            raise ControlError(f"{name} was not used.")
+        return f"Used {name}."
+
+    @live_tool
+    def remove_obstacle(name: str) -> str:
+        """Pay to remove an obstacle by name, as map_ground lists them. It is checked to be gone."""
+        act = actions()
+        found = act.obstacle(name)
+        if found is None:
+            raise ControlError(f"There is no obstacle {name} on this map.")
+        if not found["active"]:
+            return f"{name} is gone already."
+        if act.cash() < found["cost"]:
+            raise ControlError(f"{name} costs ${found['cost']:,}, more than the cash there is.")
+        if not act.remove_named(name):
+            raise ControlError(f"{name} was not removed.")
+        return f"Removed {name} for ${found['cost']:,}."
 
     @live_tool
     def click(fx: float, fy: float) -> str:
