@@ -515,6 +515,7 @@ class Actions:
                 choices.append({"id": index, "tiers": tiers, "table": prices})
             plan = costs.spend_plan(self.cash(), choices, locked)
             if not plan["buy"]:
+                ui.detail(f"leftover plan: no upgrade fits the ${plan['left']:,} left")
                 return True
             ui.detail(f"leftover plan: ${plan['spent']:,} on {len(plan['buy'])} towers, ${plan['left']:,} stays")
             for step in plan["buy"]:
