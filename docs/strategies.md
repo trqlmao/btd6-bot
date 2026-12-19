@@ -135,6 +135,12 @@ say whether the strategy could afford its towers in time. `wait` for a round
 decides what stands when; what follows a `wait` for cash is built at once.
 `spend` and `free` are left out.
 
+`btd6-bot budget --strategy my-strategy` checks the other half. It walks
+through the steps with the cash each round pays and names what the strategy
+could not buy when its turn came. Income from banana farms, village discounts
+and sold towers are not counted. BTD6 has to be running, outside
+a match or in one of the same difficulty.
+
 ## What is tested
 
 Only the bundled strategy has been played in the game. The `wait` and

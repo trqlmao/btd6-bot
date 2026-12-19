@@ -157,6 +157,30 @@ def show_results():
     ui.say(ui.paint("Averages per finished match. Lives are seen about every 2 seconds.", "dim"))
 
 
+def show_budget(controller):
+    """Print whether the strategy can pay for its steps in time."""
+    try:
+        found = views.strategy_budget(controller.attach(), controller.cfg["strategy"])
+    except (ControlError, RuntimeError) as problem:
+        ui.error(str(problem))
+        return
+    ui.heading(f"Budget of {found['strategy']}")
+    ui.say(f"Rounds {found['rounds'][0]} to {found['rounds'][1]}, ${found['starting_cash']:,} to start with")
+    ui.table(["Round>", "Buys", "Cost>", "Cash left>"], [
+        [str(row["round"]), escape(row["what"]), f"${row['cost']:,}", f"${row['left']:,}"] for row in found["bought"]
+    ])  # fmt: skip
+    for row in found["problems"]:
+        if row["cost"] is None:
+            ui.warn(f"{row['what']}: needs an upgrade you have not unlocked")
+            continue
+        later = f"; there is enough by round {row['affordable_at']}" if row["affordable_at"] else ""
+        ui.warn(f"round {row['round']}, {row['what']}: costs ${row['cost']:,}, cash ${row['cash']:,}{later}")
+    if not found["problems"]:
+        ui.ok("It can pay for every step in time.")
+    for note in found["notes"]:
+        ui.say(ui.paint(note, "dim"))
+
+
 def show_test(found):
     """Print what a Sandbox test found, see play.sandbox.test."""
     ui.heading(f"Sandbox test of {found['strategy']}")

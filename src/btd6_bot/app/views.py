@@ -10,6 +10,7 @@ from ..core import settings
 from ..play import safety, strategy
 from ..play.actions import read_game
 from ..rules import (
+    budget,
     camera,
     costs,
     damage,
@@ -172,6 +173,42 @@ def tower_damage(game, tower, difficulty="hard"):
         profile = damage.profile(tree) if tree else None
         row["damage"] = profile and {key: value for key, value in profile.items() if key != "weapons"}
     return found
+
+
+def strategy_budget(game, name):
+    """Return whether strategy `name` can pay for its steps in time (see budget.check), or raise.
+
+    Adds "strategy", "rounds" ([first, last]) and "starting_cash".
+    """
+    try:
+        plan = strategy.load(name)
+    except strategy.Invalid as problem:
+        raise ControlError(f"Strategy problem: {problem}") from None
+    level = plan.mode if plan.mode in costs.DIFFICULTY else plan.difficulty  # Impoppable is a mode with its own prices
+    info = game.match_info()
+    if info and info["difficulty"].lower() != level:
+        raise ControlError(
+            f"Leave the match first: its prices are for {info['difficulty']}, the strategy's for {level}."
+        )
+    effects = [] if plan.mode == "chimps" else knowledge.active(game.knowledge())
+    first, last = budget.rounds_of(plan.difficulty, plan.mode)
+    which = "abr" if plan.mode == "alternate_rounds" else "default"
+    income = {row["round"]: row["total"] for row in
+              round_income(game, which, first, last, plan.mode in budget.HALF_INCOME)}  # fmt: skip
+    if plan.mode in budget.NO_INCOME:
+        income = dict.fromkeys(income, 0)
+    tables = price_tables(game)  # in a match they are that match's already
+    if info:
+        effects = knowledge.not_in_match_prices(effects)
+    else:
+        tables = {key: costs.at_difficulty(table, level) for key, table in tables.items()}
+    unlocked = game.unlocked_upgrades()
+    every = {upgrade for table in tables.values() for path in table["names"] for upgrade in path}
+    locked = every - set(unlocked) if unlocked else ()
+    steps = [step for step in plan.flat_steps() if step["do"] != "shuffle"]
+    cash = budget.starting_cash(plan.mode, effects)
+    found = budget.check(steps, plan.towers, tables, effects, cash, income, first, locked)
+    return {"strategy": plan.key, "rounds": [first, last], "starting_cash": cash, **found}
 
 
 def spend_plan(game, tower=None):

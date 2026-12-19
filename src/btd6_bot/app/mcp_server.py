@@ -386,6 +386,14 @@ def build(controller):
         return views.timings(controller.cfg)
 
     @tool
+    def strategy_budget(name: str) -> dict:
+        """Return whether a strategy can pay for its steps in time, from what rounds pay.
+
+        "problems" lists what it could not buy when its turn came, and the round it could afford it in.
+        """
+        return views.strategy_budget(controller.attach(), name)
+
+    @tool
     def strategy_results(strategy_names: list[str] | None = None) -> list:
         """Return how strategies did: win rate, lives lost, rounds that leak, cash spent and each tower's damage share.
 

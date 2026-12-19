@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rules/discounts.py`).
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
+- `btd6-bot budget` and the MCP tool `strategy_budget` check whether a
+  strategy can pay for its steps in time.
 - `btd6-bot test` sends rounds at a strategy in Sandbox and shows which ones
   leak, without playing the rounds before them.
 - Every match is measured: lives lost per round, cash per round and damage
@@ -96,10 +98,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The history recorded matches as ending on round 1.
-- Match prices are no longer reused when a new match's model lands at the
 - In a match, upgrade discounts from monkey knowledge were taken off twice
   when planning purchases.
+- The history recorded matches as ending on round 1.
+- Match prices are no longer reused when a new match's model lands at the
   last one's address.
 - Dictionary, list and set reads check their array and its length;
   `first_value` skips removed entries; strings up to 4096 characters read.

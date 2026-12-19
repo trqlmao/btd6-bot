@@ -45,7 +45,7 @@ core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py,
         timing.py (where a match's time goes)
 rules   pure: abilities, bananas, terrain, towers, maps, camera, knowledge, discounts, costs, damage, needs, live,
         paragon, rounds, progress,
-        records, trials
+        records, trials, budget
 ```
 
 `reader.Game.state()` returns `{cash, health, lives, round, won, lost,
