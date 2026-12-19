@@ -1,11 +1,13 @@
 """Running strategy steps against a fake game."""
 
+from pathlib import Path
+
 import pytest
 from conftest import SAFE, FakeGame, spot
 
-from btd6_bot.game import window
+from btd6_bot.game import snapshot, window
 from btd6_bot.human import inputs
-from btd6_bot.play import runner, strategy
+from btd6_bot.play import actions, runner, strategy
 from btd6_bot.play.actions import Actions
 from btd6_bot.rules import bananas, camera
 
@@ -152,6 +154,62 @@ def test_remove_clicks_the_obstacle_then_confirms(play):
     run.spots = {**SPOTS, "rock": {"fx": 0.2, "fy": 0.2}, "ok": {"fx": 0.5, "fy": 0.6}}
     assert run.do({"do": "remove", "spot": "rock", "confirm": "ok"}) is None
     assert game.clicks[:2] == [run.spots["rock"], run.spots["ok"]]
+
+
+@pytest.fixture
+def car_play(play, monkeypatch):
+    """Like `play`, with a $250 car on the map whose button answers at the `works`-th place tried."""
+
+    def build(cash, works=0):
+        run, game = play(cash, [])
+        car = {"name": "Car", "cost": 250, "position": (0.0, 0.0), "active": True}
+        game.terrain = lambda: {"removables": [car]}
+        right, down = actions.REMOVE_BUTTON[works]
+        click = inputs.click
+
+        def pay(point, *args, **kwargs):
+            click(point, *args, **kwargs)
+            if point == camera.to_point(right, down) and car["active"] and game.cash >= 250:
+                car["active"], game.cash = False, game.cash - 250
+
+        monkeypatch.setattr(inputs, "click", pay)
+        return run, game, car
+
+    return build
+
+
+@pytest.mark.parametrize("works", range(len(actions.REMOVE_BUTTON)))
+def test_remove_by_name_tries_the_button_until_the_obstacle_is_gone(car_play, works):
+    run, game, car = car_play(300, works)
+    assert run.do({"do": "remove", "obstacle": "Car"}) is None
+    assert not car["active"] and game.cash == 50
+    clicks = len(game.clicks)
+    assert clicks == 2 + 3 * works  # a miss costs the two clicks and the one that closes it
+    run.do({"do": "remove", "obstacle": "Car"})  # gone already
+    assert len(game.clicks) == clicks
+
+
+def test_every_obstacle_of_the_real_quiet_street_has_a_place_to_try(play):
+    recording = Path(__file__).parent / "snapshots" / "terrain.json.gz"
+    ground = snapshot.load(recording).results["terrain"]
+    for obstacle in ground["removables"]:
+        run, game = play(9999, [])
+        game.terrain = lambda one=obstacle: {"removables": [{**one, "active": True}]}
+        assert not run.actions.remove_named(obstacle["name"])  # nothing here ever takes the money
+        assert camera.to_point(*obstacle["position"]) in game.clicks, obstacle["name"]
+
+
+def test_remove_by_name_waits_for_the_price(car_play):
+    run, game, car = car_play(100)
+    game.end_after = 5
+    assert run.do({"do": "remove", "obstacle": "Car"}) == "victory"
+    assert car["active"] and camera.to_point(0.0, 0.0) not in game.clicks
+
+
+def test_remove_leaves_an_unknown_obstacle_alone(car_play):
+    run, game, _ = car_play(900)
+    assert run.do({"do": "remove", "obstacle": "Tree"}) is None
+    assert game.clicks == []
 
 
 class MenuGame(FakeGame):

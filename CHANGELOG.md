@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rules/discounts.py`).
 - Strategies can set targeting by name: `do = "target"` with
   `mode = "Strong"`.
+- The `remove` step takes an obstacle by its name in the game, waits for its
+  price and checks that it is gone. No recorded spots needed.
 - A level-up no longer holds a match up for a minute: the bot sees its
   screens (level, knowledge point, monkey money) at once and clicks them
   away.

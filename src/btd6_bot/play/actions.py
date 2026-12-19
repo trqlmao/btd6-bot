@@ -46,6 +46,12 @@ PLACE_SPREADS = (PLACE_SPREAD, PLACE_SPREAD / 2, 0)  # placement tries, closer e
 SETTLE_POLL = 0.03  # seconds between reads while a purchase settles
 STATE_GRACE = 1.0  # seconds the match state may be unreadable before the match counts as lost
 HOLD_DELAY = 0.3  # pause after a right-click that drops a held tower
+# Where the button that pays for a removal shows, in world units from the
+# obstacle. Taken from three removals by hand, the middle of them first; the
+# button itself cannot be read, so a miss moves on to the next.
+REMOVE_BUTTON = ((19.5, 15.8), (18.4, 20.8), (24.6, 6.5), (15.6, 20.0))
+REMOVE_AREA = ((0.04, 0.83), (0.12, 0.90))  # like MAP_AREA, but the button comes lower for an obstacle at the bottom
+REMOVE_SPREAD = 0.004  # click scatter on that button, as a share of window height
 # Panel statuses that mean the press would buy nothing; any other unknown
 # status falls back to the price and cash checks.
 NOT_BUYABLE = (STATUS_TOO_EXPENSIVE, STATUS_CLOSED)
@@ -139,6 +145,45 @@ class Actions:
         if not removed:
             self.deselect()  # close whatever opened
         return removed
+
+    def obstacle(self, name):
+        """Return the obstacle called `name` as terrain() lists it, or None if it is not there or cannot be read."""
+        ground = self.read("terrain")
+        return next((one for one in ground["removables"] if one["name"] == name), None) if ground else None
+
+    def remove_named(self, name):
+        """Pay to remove the obstacle called `name`. Return True once the game no longer has it.
+
+        Every click is checked in memory, and an open tower panel is closed
+        first, as its sell button could lie under the click.
+        """
+
+        def gone():
+            found = self.obstacle(name)
+            return found is not None and not found["active"]
+
+        found = self.obstacle(name)
+        if found is None:
+            return False
+        x, y = found["position"]
+        for right, down in REMOVE_BUTTON:
+            if gone():
+                return True
+            button = camera.to_point(x + right, y + down)
+            if not all(
+                low <= button[axis] <= high for axis, (low, high) in zip(("fx", "fy"), REMOVE_AREA, strict=True)
+            ):
+                continue  # off the map, where the game's own buttons are
+            if self.read("selected_tower"):
+                self.deselect()
+            inputs.click(camera.to_point(x, y), CLICK_DELAY, spread=REMOVE_SPREAD)
+            if self.read("selected_tower"):
+                continue  # the click took a tower instead
+            inputs.click(button, CLICK_DELAY, spread=REMOVE_SPREAD)
+            if self.settled(gone):
+                return True
+            self.deselect()  # close whatever opened
+        return gone()
 
     def deselect(self, delay=CLICK_DELAY):
         """Click empty map: deselects a tower and dismisses popups."""

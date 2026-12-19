@@ -178,13 +178,33 @@ class Runner:
             self.actions.sell(self.placed.pop(step["tower"]))
 
     def step_remove(self, step):
-        """Remove an obstacle once cash allows: wait for `cash`, click the obstacle, then confirm."""
+        """Remove an obstacle once cash allows, by its name or by two recorded spots."""
+        if "obstacle" in step:
+            return self.remove_named(step["obstacle"], step.get("cash", 0))
         if "cash" in step:
             result = self.watch(lambda state: state["cash"] >= step["cash"])
             if result:
                 return result
         if not self.actions.remove_obstacle(self.spots[step["spot"]], self.spots[step["confirm"]]):
             ui.warn(f"obstacle at '{step['spot']}' was not removed")
+        return None
+
+    def remove_named(self, name, least):
+        """Wait for the price of obstacle `name`, and for `least` cash, then remove it."""
+        found = self.actions.obstacle(name)
+        if found is None:
+            ui.warn(f"obstacle {name} is not on this map or cannot be read, left alone")
+            return None
+        if not found["active"]:
+            return None
+        needed = max(found["cost"], least)
+        result = self.watch(lambda state: state["cash"] >= needed)
+        if result:
+            return result
+        if self.actions.remove_named(name):
+            ui.info(f"obstacle {name} removed for ${found['cost']:,}")
+        else:
+            ui.warn(f"obstacle {name} was not removed")
         return None
 
     def step_shuffle(self, step):

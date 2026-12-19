@@ -103,7 +103,8 @@ are in `src/btd6_bot/rules/towers.py`.
 | `ability` | `key` | Press an ability key |
 | `sell` | `tower` | Sell a tower |
 | `shuffle` | `steps` | Run the listed steps in a random order |
-| `remove` | `spot`, `confirm`, `cash` | Wait for `cash`, click the obstacle at `spot`, then the removal button at `confirm` |
+| `remove` | `obstacle`, `cash` | Wait for the obstacle's price (and for `cash`, if given), then remove it. `obstacle` is its name in the game, such as `RemovableCarA` on Quiet Street |
+| `remove` | `spot`, `confirm`, `cash` | The same by recorded spots: wait for `cash`, click the obstacle at `spot`, then the removal button at `confirm` |
 
 Every purchase is confirmed by the cash dropping. `spend` may not sit inside a
 `shuffle` with other steps that cost money, because it empties the wallet.

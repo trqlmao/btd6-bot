@@ -93,3 +93,10 @@ def test_remove_steps_name_their_spots():
         "steps": [{"do": "remove", "spot": "rock", "confirm": "remove_ok", "cash": 900}],
     }
     assert strategy.parse("t", data).spots == ["remove_ok", "rock"]
+
+
+def test_remove_takes_an_obstacle_or_both_spots():
+    assert build([{"do": "remove", "obstacle": "RemovableCarA", "cash": 900}]).spots == ["wizard"]
+    for step in ({}, {"spot": "rock"}, {"obstacle": "RemovableCarA", "spot": "rock", "confirm": "ok"}):
+        with pytest.raises(strategy.Invalid, match="either obstacle"):
+            build([{"do": "remove", **step}])

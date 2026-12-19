@@ -17,7 +17,8 @@ Steps, in the order they are written:
     target   tower, presses         cycle a tower's targeting
     ability  key                    press an ability key
     sell     tower                  sell a tower
-    remove   spot, confirm, [cash]  buy an obstacle's removal once cash allows
+    remove   obstacle, [cash]       pay to remove an obstacle, by its name in the game
+    remove   spot, confirm, [cash]  the same by two recorded spots
     shuffle  steps                  run the listed steps in a random order
 
 `type = "$farm"` stands for the tower being farmed this match, with its
@@ -45,7 +46,7 @@ STEPS = {
     "ability": ({"key"}, set()),
     "sell": ({"tower"}, set()),
     "shuffle": ({"steps"}, set()),
-    "remove": ({"spot", "confirm"}, {"cash"}),
+    "remove": (set(), {"obstacle", "spot", "confirm", "cash"}),
 }
 
 
@@ -81,7 +82,13 @@ class Strategy:
     def spots(self):
         """Names of the single spots this strategy places towers on."""
         named = {tower["spot"] for tower in self.towers.values()}
-        named |= {step[key] for step in self.flat_steps() if step["do"] == "remove" for key in ("spot", "confirm")}
+        named |= {
+            step[key]
+            for step in self.flat_steps()
+            if step["do"] == "remove"
+            for key in ("spot", "confirm")
+            if key in step
+        }
         return sorted(named)
 
     @property
@@ -128,6 +135,8 @@ def check_step(step, declared, where):
         raise Invalid(f'{where} (wait): until can only be "end"')
     if kind == "target" and len(given & {"presses", "mode"}) > 1:
         raise Invalid(f"{where} (target): give presses or mode, not both")
+    if kind == "remove" and given - {"cash"} not in ({"obstacle"}, {"spot", "confirm"}):
+        raise Invalid(f"{where} (remove): give either obstacle, or both spot and confirm")
     if kind == "shuffle":
         kinds = {inner.get("do") for inner in step["steps"]}
         if "shuffle" in kinds:
