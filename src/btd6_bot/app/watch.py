@@ -30,6 +30,9 @@ class Watcher:
         if self.meter is None or not self.meter.same_match(seen):
             self.start()
         self.meter.add(seen)
+        summary = game.end_summary()
+        if summary and summary["won"]:
+            self.meter.win()
         return True
 
     def start(self):

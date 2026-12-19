@@ -64,6 +64,7 @@ class Meter:
         self.bananas = {}  # id -> the last sight of a banana still on the ground
         self.made = deque()  # (match seconds, cash) of each banana that appeared
         self.lost = 0  # cash in bananas that ran out
+        self.counted = 0  # the last round whose XP was shared out
         self.xp = {}  # tower type -> XP of the rounds that ended while watching
 
     def same_match(self, look):
@@ -94,10 +95,18 @@ class Meter:
             self.looks.popleft()
 
     def end_round(self, number, look):
-        """Share out the XP of round `number` among the towers of `look`."""
+        """Share out the XP of round `number` among the towers of `look`, once."""
+        if number <= self.counted:
+            return
+        self.counted = number
         xp = rounds.xp_for_round(number, look["state"]["end_round"] + 1, self.category)
         for base, share in xp_shares(look["towers"]).items():
             self.xp[base] = self.xp.get(base, 0) + xp * share * xp_factor(self.effects, base)
+
+    def win(self):
+        """Count the last round, which no later round shows the end of."""
+        if self.looks:
+            self.end_round(self.looks[-1]["state"]["round"], self.looks[-1])
 
     def see_bananas(self, look):
         """Count new bananas, and the ones that ran out. Bananas that cannot be read change nothing."""

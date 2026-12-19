@@ -33,7 +33,8 @@ def test_tower_xp_matches_real_deflation_matches(base, spent, real):
     meter = live.Meter("beginner", PERKS)
     for number in range(31, 61):
         meter.add(look(number * 10, number, towers=team, end_round=59))
-    meter.end_round(60, meter.looks[-1])
+    meter.win()
+    meter.win()  # the victory screen is seen more than once
     assert meter.xp[base] == pytest.approx(real, abs=1)
     assert "Quincy" not in meter.xp
 
@@ -139,6 +140,13 @@ def test_the_watcher_warns_about_what_comes_soon():
         empty = Game()
         empty.playing = False
         watch.watch_for(empty, 0)
+
+
+def test_the_victory_screen_ends_the_last_round():
+    game = Game()
+    assert watch.watch_for(game, 0)["xp"] == {}
+    game.end_summary = lambda: {"won": True}
+    assert watch.watch_for(game, 0)["xp"] == {"DartMonkey": 120}
 
 
 def test_the_games_own_word_on_camo_is_enough(monkeypatch):
