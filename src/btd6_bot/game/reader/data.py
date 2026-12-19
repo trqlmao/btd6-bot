@@ -10,6 +10,7 @@ import struct
 from ..process import ARRAY_ITEMS, or_none
 
 HERO_MAX_LEVEL = 20
+TICKS = 60  # of the simulation in a second
 PARAGON_DEGREES = 100
 ANCESTRY_DEPTH = 20  # a bloon's children nest far less deep than this
 
@@ -48,6 +49,28 @@ class DataReader:
                  for group in process.pointers(process.follow(round_model, "groups") or 0)]
                 for round_model in process.pointers(process.follow(address, "rounds"))
             ]  # fmt: skip
+            if rounds:
+                sets[name] = rounds
+        return sets or None
+
+    def round_spawns(self):
+        """Return {round set name: [[(bloon id, count, start, end), ...] per round]}, or None.
+
+        Like round_sets() with the seconds between which each group appears,
+        counted from the start of its round at normal speed.
+        """
+        return self._cached("round_spawns", self._read_round_spawns)
+
+    @or_none
+    def _read_round_spawns(self):
+        """Read when the bloons of every round set in GameData appear."""
+        process, sets = self.process, {}
+        for name, address in self._named_models("roundSets").items():
+            rounds = []
+            for round_model in process.pointers(process.follow(address, "rounds")):
+                groups = map(process.values, process.pointers(process.follow(round_model, "groups") or 0))
+                rounds.append([(group["bloon"], group["count"], round(group["start"] / TICKS, 2),
+                                round(group["end"] / TICKS, 2)) for group in groups])  # fmt: skip
             if rounds:
                 sets[name] = rounds
         return sets or None

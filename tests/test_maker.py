@@ -45,6 +45,7 @@ class Maker(maker.Maker):
 def plan(rounds, cash=650, pay=200, margins=None, **setup):
     setup = {**modes.START, "cash": cash, "last": len(rounds), "locked": ["BananaFarm"], **setup}
     income = dict.fromkeys(range(1, len(rounds) + 1), pay)
+    rounds = [[(*group, 0.0, 8.0) for group in groups] for groups in rounds]
     return Maker((setup, [], income, TABLES, set()), rounds, BLOONS, MAP, lambda name: None, None, margins,
                  ("dart", "ninja"))  # fmt: skip
 
@@ -106,3 +107,46 @@ def test_every_shooter_is_a_tower_the_bot_knows(name):
     from btd6_bot.rules import towers
 
     assert name in towers.GAME_IDS
+
+
+def test_a_round_is_judged_by_its_hardest_stretch():
+    groups = [("Red", 10, 0.0, 60.0), ("Red", 10, 30.0, 30.0)]
+    found = maker.stretches(groups, BLOONS)
+    seconds, need = found[0]
+    assert seconds == 0.0 and need[False, 0, False]["health"] == 100  # the bunch, not the trickle around it
+    assert found[-1][0] == 60.0 and found[-1][1][False, 0, False]["health"] == 200
+
+
+def test_a_bunch_is_harder_than_the_same_bloons_spread_out():
+    team = [{"type": "dart", "position": (0, 20), "build": plan([[("Red", 1)]]).build("dart", (0, 0, 0))}]
+    setup = {**modes.START, "cash": 0, "last": 2, "locked": []}
+    rounds = [[("Red", 20, 0.0, 1.0)], [("Red", 20, 0.0, 60.0)]]
+    both = Maker((setup, [], {1: 0, 2: 0}, TABLES, set()), rounds, BLOONS, MAP, lambda name: None, None)
+    assert both.strength(1, team) < both.strength(2, team)
+
+
+def village(position, speed=1.25, camo=False, pops_all=False):
+    support = {"range": 48.0, "speed": speed, "camo": camo, "pops_all": pops_all}
+    return {
+        "id": "village1",
+        "type": "village",
+        "tiers": (2, 0, 0),
+        "position": position,
+        "build": {"support": support},
+    }
+
+
+def test_a_village_helps_only_the_towers_in_its_range():
+    planned = plan([[("Red", 20)], [("Camo", 1)], [("Lead", 1)]])
+    dart = {"type": "dart", "position": (0, 20), "build": planned.build("dart", (0, 0, 0))}
+    alone = planned.strength(1, [dart])
+    assert planned.strength(1, [dart, village((0, 40))]) == pytest.approx(1.25 * alone)
+    assert planned.strength(1, [dart, village((100, 100))]) == alone
+    assert planned.strength(2, [dart]) == planned.strength(3, [dart]) == 0
+    assert planned.strength(2, [dart, village((0, 40), camo=True)]) > 0
+    assert planned.strength(3, [dart, village((0, 40), pops_all=True)]) > 0
+
+
+def test_a_submerged_sub_is_not_planned():
+    planned = plan([[("Red", 1)]])
+    assert maker.Maker._build(planned, "sub", (3, 0, 0)) is None

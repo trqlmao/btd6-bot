@@ -224,7 +224,8 @@ def make_strategy(game, cfg, name, difficulty, mode="standard", margins=None):
     entry = settings.map_entry(cfg, map_name)
     if entry is None:
         raise ControlError(f"The menu location of {map_name} is not known.")
-    numbers, sets, bloons = match_numbers(game, difficulty, mode), game.round_sets(), game.bloon_models(base=True)
+    numbers, sets = match_numbers(game, difficulty, mode), game.round_spawns()
+    bloons = game.bloon_models(base=True)
     if not sets or not bloons:
         raise ControlError("Round data cannot be read.")
     bindings = game.hotkeys()
