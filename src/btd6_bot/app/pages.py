@@ -8,11 +8,12 @@ from rich.markup import escape
 
 from ..core import settings, ui
 from ..rules import costs, knowledge, needs, paragon, progress, records, rounds, towers
-from . import views
+from . import views, watch
 from .control import ControlError
 
 PARAGON_BAR = 12  # width of the unlock progress bar
 INSTA_TIERS_SHOWN = 6  # tier sets listed per tower, best first
+LIVE_ROWS = 15  # towers listed while watching a match
 INCOME_ROWS = 30  # longer round tables show their first and last third of this
 DEFAULT_MEDIUM_PRICE = 500_000  # suggested when a paragon's price cannot be read
 DATE_CHARS = 16  # "YYYY-MM-DD HH:MM" of an ISO time
@@ -462,6 +463,52 @@ def damage_page(game):
     if any(row["damage"] and row["damage"]["instant"] for row in found["rows"]):
         ui.say(ui.paint("instant: also pops some bloons outright, which is not in the DPS", "dim"))
     ui.say(ui.paint("Worked out from the game's models, without buffs. Not measured in a match.", "dim"))
+
+
+def live_page(game):
+    """Follow the match being played: damage, income, bananas, XP and what comes next. Only reads."""
+    watcher = watch.Watcher(game)
+
+    def draw():
+        playing = watcher.look()
+        found = watcher.report()
+        if found is None:
+            ui.say(ui.paint("Waiting for a match. Press any key to go back.", "dim"))
+            return
+        draw_live(found, playing)
+
+    ui.live(draw, watch.LOOK_SECONDS)
+
+
+def draw_live(found, playing=True):
+    """Print one watch.Watcher report."""
+    ui.heading(f"Round {found['round']}" + ("" if playing else " (match over)"))
+    ground = found["ground"]
+    ui.rows([
+        ("Cash", ui.paint(f"${found['cash']:,}") + ui.paint(
+            f"  +${found['income']:,.0f} a minute · ${found['earned']:,} came in", "dim")),
+        ("Bananas", f"{ground['count']} waiting, ${ground['cash']:,.0f}" + ui.paint(
+            f"  ${found['bananas_made']:,.0f} a minute made · ${found['lost']:,.0f} ran out", "dim")),
+        ("Damage", ui.paint(f"{found['dps']:,.0f} a second", "accent")),
+        ("Tower XP", " · ".join(f"{shown_tower(base)} {xp:,}" for base, xp in found["xp"].items())
+         or ui.paint("counted as rounds end", "dim")),
+        ("Not handled", ui.paint(" · ".join(
+            f"{trait.replace('_', ' ')} from round {number}" for trait, number in found["gaps"].items()), "warn")
+         if found["gaps"] else ui.paint("nothing soon", "good")),
+    ])  # fmt: skip
+    body = [
+        [shown_tower(row["base"]), "hero" if row["is_hero"] else "-".join(map(str, row["tiers"])),
+         f"{row['dps']:,.1f}", f"{row['average_dps']:,.1f}",
+         "?" if row["model_dps"] is None else f"{row['model_dps']:,.1f}" + ("*" if row["partial"] else ""),
+         "?" if row["damage"] is None else f"{row['damage']:,.0f}",
+         f"${row['cash_earned']:,.0f}" if row["cash_earned"] else ""]
+        for row in found["towers"][:LIVE_ROWS]
+    ]  # fmt: skip
+    ui.table(["Tower", "Upgrades", "DPS now>", "Average>", "Stats say>", "Damage>", "Earned>"], body)
+    hidden = len(found["towers"]) - len(body)
+    more = f"{hidden} more towers not shown. " if hidden > 0 else ""
+    ui.say(ui.paint(f"{more}Times are match time, so fast-forward does not change the rates. "
+                    "Stats say: against one bloon; * leaves some attacks out. Any key goes back.", "dim"))  # fmt: skip
 
 
 def needs_page(game):

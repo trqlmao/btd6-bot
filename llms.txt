@@ -33,6 +33,7 @@ The repository is private for now, so these links need access to resolve.
 - [app/menu.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/app/menu.py): The interactive menu. It stays usable while a session runs on its worker thread.
 - [app/pages.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/app/pages.py): Account pages of the menu: an overview, then one page per subject.
 - [app/reports.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/app/reports.py): Read-only screens: the status panel, statistics and the strategy list.
+- [app/watch.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/app/watch.py): Follows a match the user plays, for the live page and the MCP tool.
 - [app/views.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/app/views.py): What the front ends show, gathered once: plain data for the menu pages and the MCP server alike.
 
 ### Playing matches (play)
@@ -75,6 +76,7 @@ The repository is private for now, so these links need access to resolve.
 
 - [rules/costs.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/costs.py): Permutation costs, and the upgrades that leave the least cash.
 - [rules/damage.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/damage.py): What a tower's attacks do, from its model tree.
+- [rules/live.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/live.py): Damage per second, income, bananas and tower XP from looks at a match.
 - [rules/needs.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/needs.py): Which rounds need camo detection, lead popping and the like.
 - [rules/discounts.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/discounts.py): What village discounts do to a price.
 - [rules/knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/knowledge.py): Monkey knowledge: what the player owns and what it does to prices.
@@ -102,6 +104,7 @@ The repository is private for now, so these links need access to resolve.
 - [test_progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_progress.py): Heroes to buy, money goals and medal counting.
 - [test_paragon.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_paragon.py): Paragon power caps, degree table and plans.
 - [test_safety.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_safety.py): Safety caps, quiet hours, rests and tempo.
+- [test_live.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_live.py): Watching a match: rates, bananas, XP against real matches, warnings.
 - [test_calculators.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_calculators.py): Costs, damage, round needs and the leftover cash plan.
 - [test_rounds.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_rounds.py): Round income and hero XP.
 - [test_recorder.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_recorder.py): Turning a played match into a strategy.

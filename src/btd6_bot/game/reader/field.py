@@ -78,6 +78,11 @@ class FieldReader:
         return self._int(self.process.follow(self._simulation(), "time"), "elapsed")
 
     @or_none
+    def match_seconds(self):
+        """Return how long the match has run in its own time, which fast-forward speeds up and a pause stops."""
+        return None if self._simulation() is None else self._now() / FRAMES_PER_SECOND
+
+    @or_none
     def bloons(self):
         """Return the bloons on the track, or None when they cannot be read.
 

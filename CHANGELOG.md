@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tower and bloon models are read in full: attacks, projectiles, damage,
   buffs, banana output, abilities and bloon traits.
+- `btd6-bot live` (menu **v**) follows a match you play yourself: damage per
+  second of every tower, income, bananas, tower XP, and camo, lead or purple
+  bloons coming soon that no tower handles. It only reads.
 - Calculators on the Account page and over MCP: the cost and damage of every
   upgrade permutation, the rounds that need camo detection or lead popping,
   and the upgrades that would leave the least cash in the open match.

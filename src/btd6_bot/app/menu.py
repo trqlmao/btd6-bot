@@ -27,6 +27,7 @@ IDLE_MENU = [
     ("6", "Screen probes"),
     ("r", "Recorder", "play, get a strategy"),
     "Look",
+    ("v", "Live match", "while you play"),
     ("8", "Statistics"),
     ("9", "Account", "heroes, medals, paragons"),
     ("q", "Quit"),
@@ -44,6 +45,7 @@ RUNNING_MENU = [
     ("2", "Towers to farm"),
     ("3", "Goals", "XP, money, instas"),
     ("7", "Limits and sound"),
+    ("v", "Live match", "damage, income, XP"),
     ("8", "Statistics"),
     ("9", "Account", "heroes, medals, paragons"),
     ("q", "Quit", "stops the session"),
@@ -148,6 +150,7 @@ RUNNING_EDITS = ("2", "3", "7")  # the rest record, or change the strategy the s
 SHARED = {
     "b": toggle_beeps,
     "t": toggle_tab_out,
+    "v": lambda c: pages.live_page(c.attach()),
     "8": lambda c: look(c, "stats"),
     "9": lambda c: look(c, "account"),
 }

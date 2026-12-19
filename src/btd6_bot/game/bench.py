@@ -12,7 +12,7 @@ REPEATS = 50
 # Readers called while playing or navigating, the ones whose cost matters.
 LIVE_READERS = (
     "state", "match_info", "towers", "selected_tower", "placement", "abilities",
-    "bloons", "bananas", "tower_stats", "discount_zones",
+    "bloons", "bananas", "tower_stats", "discount_zones", "match_seconds",
     "menu", "popups", "selection", "map_page",
 )  # fmt: skip
 

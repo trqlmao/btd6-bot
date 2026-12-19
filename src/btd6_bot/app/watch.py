@@ -1,0 +1,90 @@
+"""Watching a match you play yourself: samples the readers and gives rules.live what they saw. Never sends input."""
+
+import time
+
+from ..rules import damage, live, maps, needs
+from .control import ControlError
+
+LOOK_SECONDS = 0.5  # real time between two looks
+NO_MATCH = "No match is loaded."
+
+
+class Watcher:
+    """Follows whatever match is loaded, starting over when another one is."""
+
+    def __init__(self, game):
+        """Take a reader.Game."""
+        self.game = game
+        self.meter = None
+        self.rows = []  # what each round brings, for this match's rounds
+        self.profiles = {}  # (tower id, tiers, buffs) -> its damage.profile, or None
+
+    def look(self):
+        """Read the match once. Return False when none is loaded or it did not read cleanly."""
+        game = self.game
+        state, towers, seconds = game.state(), game.towers(), game.match_seconds()
+        if state is None or towers is None or seconds is None:
+            return False
+        seen = {"seconds": seconds, "state": state, "towers": towers,
+                "stats": game.tower_stats(), "bananas": game.bananas()}  # fmt: skip
+        if self.meter is None or not self.meter.same_match(seen):
+            self.start()
+        self.meter.add(seen)
+        return True
+
+    def start(self):
+        """Begin a new match: its map, rounds and knowledge."""
+        game, info = self.game, self.game.match_info() or {}
+        category = next((maps.CATEGORIES[index] for name, index, _ in game.map_list() or [] if name == info.get("map")),
+                        maps.CATEGORIES[0])  # fmt: skip
+        self.meter = live.Meter(category, live.active_xp_effects(game.knowledge()))
+        self.profiles = {}
+        which = "AlternateRoundSet" if "Alternate" in (info.get("mode") or "") else "DefaultRoundSet"
+        sets, bloons = game.round_sets() or {}, game.bloon_models()
+        self.rows = needs.by_round(sets[which], bloons) if which in sets and bloons else []
+
+    def profile(self, tower, stats):
+        """Return the damage.profile of a placed tower as it is now, buffs included, or None."""
+        key = (tower["id"], tuple(tower["tiers"]), tuple(sorted((b["id"], b["stacks"] or 0) for b in stats["buffs"])))
+        if key not in self.profiles:
+            trees = self.game.placed_model(tower["id"])
+            self.profiles[key] = damage.profile(trees["now"]) if trees else None
+        return self.profiles[key]
+
+    def report(self):
+        """Return live.Meter.report() with each tower's "model_dps" and "partial", and "gaps"; or None.
+
+        "model_dps" is what the tower's stats promise against one bloon, and
+        "partial" says that some of its attacks are not in that. "gaps" is
+        {trait: round} of what comes soon and no placed tower handles,
+        abilities and effects left aside.
+        """
+        if self.meter is None:
+            return None
+        found, last = self.meter.report(), self.meter.looks[-1]
+        handled = set()
+        for tower in found["towers"]:
+            stats = (last["stats"] or {}).get(tower["id"])
+            profile = self.profile(tower, stats) if stats else None
+            tower["model_dps"] = profile and profile["single"]
+            tower["partial"] = bool(profile and profile["unmodelled"])
+            if profile:
+                handled |= {name for name, can in profile["pops"].items() if can}
+                handled |= {"camo"} if profile["sees_camo"] and profile["weapons"] else set()
+        first, final = found["round"], last["state"]["end_round"] + 1
+        soon = [row for row in self.rows if first <= row["round"] <= min(first + live.AHEAD, max(final, first))]
+        return {**found, "gaps": live.gaps(soon, handled)}
+
+
+def watch_for(game, seconds):
+    """Watch the loaded match for `seconds` of real time and return the report, or raise."""
+    watcher, end = Watcher(game), time.perf_counter() + seconds
+    while True:
+        watcher.look()
+        if time.perf_counter() >= end:
+            break
+        time.sleep(LOOK_SECONDS)
+    found = watcher.report()
+    if found is None:
+        raise ControlError(NO_MATCH)
+    return found

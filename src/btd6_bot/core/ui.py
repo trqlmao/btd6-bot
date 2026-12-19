@@ -6,6 +6,8 @@ tables for numbers. Text passed in is never read as rich markup; only
 `paint` adds style, so a "[F8]" in a message prints as written.
 """
 
+import contextlib
+import msvcrt
 import os
 import sys
 import threading
@@ -18,6 +20,7 @@ from prompt_toolkit.patch_stdout import patch_stdout
 from prompt_toolkit.styles import Style
 from rich.box import ROUNDED, SIMPLE_HEAD
 from rich.console import Console, Group
+from rich.live import Live
 from rich.markup import escape
 from rich.padding import Padding
 from rich.panel import Panel
@@ -235,6 +238,25 @@ def table(columns, body, title=None):
     for line in body:
         shown.add_row(*(str(cell) for cell in line))
     console.print(Padding(shown, (0, 0, 1, INDENT)), width=layout_width())  # a blank line before any note
+
+
+def live(draw, seconds):
+    """Show what `draw()` prints, again every `seconds`, until a key is pressed or Ctrl+C.
+
+    `draw` prints with the functions of this module. Shown once when output
+    is not a terminal.
+    """
+    if not console.is_terminal:
+        draw()
+        return
+    screen = Console(theme=THEME, highlight=False, no_color=console.no_color)
+    with contextlib.suppress(KeyboardInterrupt), Live(console=screen, screen=True, auto_refresh=False) as shown:
+        while not msvcrt.kbhit():
+            with console.capture() as drawn:
+                draw()
+            shown.update(Text.from_ansi(drawn.get()), refresh=True)
+            time.sleep(seconds)
+        msvcrt.getwch()  # the key was only meant to end this
 
 
 # -- prompts ----------------------------------------------------------------------

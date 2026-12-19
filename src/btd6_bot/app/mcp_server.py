@@ -34,7 +34,7 @@ from ..human import inputs
 from ..play import strategy
 from ..play.actions import Actions
 from ..rules import knowledge, progress, towers
-from . import views
+from . import views, watch
 from .control import ControlError, driving
 
 INSTRUCTIONS = (
@@ -58,6 +58,7 @@ DEFAULT_PORT = 8765
 CLICK_DELAY = 0.3  # seconds after an agent's click
 CALL_USER_MAX = 300  # longest call_user wait, in seconds
 CALL_USER_TICK = 0.5
+MOST_WATCHED = 30  # longest live_match, in seconds
 CALL_USER_NAG_TICKS = 16  # beep and flash every this many ticks
 LIVE_OFF = (
     'Live input is switched off. Only the user can switch it on: "mcp_live_input": true in the config, '
@@ -391,6 +392,11 @@ def build(controller):
     def medal_details() -> list:
         """Return wins, best round and whether a no-save win exists, per map, difficulty and mode."""
         return views.medal_details(controller.attach())
+
+    @tool
+    def live_match(seconds: float = 5.0) -> dict:
+        """Watch the loaded match for up to 30 seconds: damage per second per tower, income, bananas, XP, gaps."""
+        return watch.watch_for(controller.attach(), min(max(seconds, 0), MOST_WATCHED))
 
     @tool
     def match_towers() -> dict:
