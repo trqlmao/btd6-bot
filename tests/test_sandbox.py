@@ -44,12 +44,16 @@ class FakeSandbox(FakeGame):
         self.swallow = swallow  # clicks on the panel the game ignores
         self.sent = []  # (round, towers standing)
         self.page = None  # a screen over the match
+        self.fast, self.toggles = True, 0
 
     def match_info(self):
         return {"map": "Tutorial", "difficulty": "Easy", "mode": "Sandbox"}
 
     def menu(self):
         return {"name": self.page, "transitioning": False, "lock": 0, "in_game": True}
+
+    def fast_forward(self):
+        return self.fast
 
     def bloon_panel(self):
         return self.panel
@@ -69,6 +73,8 @@ class FakeSandbox(FakeGame):
     def press(self, key):
         if key == "esc":
             self.page = None
+        elif key == "space" and self.left:
+            self.fast, self.toggles = not self.fast, self.toggles + 1
         elif self.typed is None:
             super().press(key)
         elif key == "enter":
@@ -84,7 +90,7 @@ class FakeSandbox(FakeGame):
         elif point == maps.SANDBOX_ROUND and self.panel:
             self.typed = ""
         elif point == maps.SANDBOX_SEND and self.panel:
-            self.round, self.left = self.field, 3
+            self.round, self.left = self.field, 6
             self.sent.append((self.round, len(self.placed)))
         else:
             assert not (self.held and self.panel), "towers are placed with the shop open"
@@ -130,6 +136,13 @@ def test_a_round_that_never_ends_stops_the_test(test_it, monkeypatch):
     assert found["holds_to"] == 20 and "did not end" in found["notes"][-1]  # what was found before is kept
 
 
+def test_fast_forward_is_turned_on_once(test_it):
+    game = FakeSandbox()
+    game.fast = False
+    assert test_it(game, 20, 22)["holds_to"] == 22
+    assert game.fast is True and game.toggles == 1
+
+
 def test_enough_leaks_end_the_test_early(test_it, monkeypatch):
     game = FakeSandbox(leaks=dict.fromkeys(range(20, 30), 5))
     make = sandbox.test
@@ -141,6 +154,20 @@ def test_a_tower_page_over_the_match_is_closed(test_it):
     game = FakeSandbox()
     game.page = "TowerUpgradesUI"
     assert test_it(game, 20, 20)["holds_to"] == 20 and game.page is None
+
+
+def test_a_tower_page_that_opens_while_a_round_is_set_is_closed_too(test_it):
+    game = FakeSandbox()
+    press = game.press
+
+    def interrupted(key):
+        if key == "enter" and not game.sent and not game.interrupted:
+            game.interrupted, game.page, game.typed = True, "TowerUpgradesUI", None
+        elif not game.page or key == "esc":
+            press(key)
+
+    game.interrupted, game.press = False, interrupted
+    assert test_it(game, 20, 20)["holds_to"] == 20 and game.interrupted and game.page is None
 
 
 def test_any_other_screen_is_left_alone(test_it):

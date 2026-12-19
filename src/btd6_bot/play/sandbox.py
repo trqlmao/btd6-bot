@@ -10,7 +10,7 @@ import time
 
 from ..core import ui
 from ..human import inputs
-from ..rules import maps, trials
+from ..rules import maps, towers, trials
 from .actions import read_game
 
 SANDBOX = "Sandbox"
@@ -21,6 +21,7 @@ LEFT_OUT = {
     "free": "is left to chance",
 }
 INFO_PAGE = "TowerUpgradesUI"  # the page about a tower's upgrades; Escape closes it
+STARTS = 3  # tries to get a round going
 TRIES = 2  # for each click on the panel
 REACT_SECONDS = 2.0  # how long the game may take to answer one
 ROUND_SECONDS = 300  # a round still running after this long is given up on
@@ -119,6 +120,18 @@ class Sandbox:
                 return
         raise RuntimeError(f"The round could not be set to {number}.")
 
+    def begin(self, number, actions):
+        """Start round `number`, beginning anew if something gets in the way, such as a click that selects a tower."""
+        for attempt in range(STARTS):
+            self.clear(actions)
+            try:
+                self.show_panel(True)
+                self.start_round(number)
+                return
+            except RuntimeError:
+                if attempt + 1 == STARTS:
+                    raise
+
     def start_round(self, number):
         """Send round `number` and see it start."""
         self.set_round(number)
@@ -130,7 +143,13 @@ class Sandbox:
         if shown != number:
             raise RuntimeError(f"Round {number} did not start; the game shows {shown}.")
 
-    def play_round(self, number, during=None):
+    def speed_up(self):
+        """Turn fast-forward on, which the game then remembers. Only while a round runs: else the key sends one."""
+        if read_game(self.game, "fast_forward") is False and self.state()["round_running"]:
+            inputs.press(towers.key("start"))
+            self.settled(lambda: read_game(self.game, "fast_forward") is not False)
+
+    def play_round(self, number, actions, during=None):
         """Send round `number` and watch it to its end; call `during(state)` at every look.
 
         Returns {"round", "lives_lost", "seconds", "damage" ({tower type:
@@ -138,8 +157,9 @@ class Sandbox:
         """
         before, trial = self.damage(), trials.Trial()
         trial.look(self.state())
-        self.start_round(number)
+        self.begin(number, actions)
         started = time.perf_counter()
+        self.speed_up()
         while time.perf_counter() - started < ROUND_SECONDS:
             state = self.state()
             trial.look(state)
@@ -191,9 +211,7 @@ def test(game, runner, first, last, most_leaks=None):
             for step in steps:
                 runner.do(step)
             for number in numbers:
-                sandbox.clear(runner.actions)
-                sandbox.show_panel(True)
-                row = sandbox.play_round(number, runner.use_repeated)
+                row = sandbox.play_round(number, runner.actions, runner.use_repeated)
                 rows.append(row)
                 lost = row["lives_lost"]
                 (ui.warn if lost else ui.ok)(f"round {number}: {f'{lost:,} lives lost' if lost else 'held'}")
