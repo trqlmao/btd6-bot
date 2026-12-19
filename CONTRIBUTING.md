@@ -50,7 +50,7 @@ a step, play one match with the bundled strategy and confirm:
 
 - the match loads from the home screen, also with a leftover save;
 - every tower lands on its spot and the cash ends near zero;
-- the round starts on fast-forward and the bot tabs out;
+- the round starts on fast-forward, and the bot tabs out only with `tab_out` on;
 - the bot returns to the home screen after the win and starts the next match;
 - F9 ends the session after the match, F8 pauses, F10 stops at once.
 
@@ -92,7 +92,7 @@ Ruff enforces formatting, import order and docstrings (config in
 - Every public module, class and function has a docstring that says what it
   does; comments explain why, not what.
 - Tunable numbers are named constants at the top of their module.
-- All game input goes through `inputs.py`, which refuses to act unless the
+- All game input goes through `human/inputs.py`, which refuses to act unless the
   game is focused. See [CLAUDE.md](CLAUDE.md) for the rest of the patterns.
 
 ## Code of Conduct

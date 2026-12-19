@@ -8,8 +8,10 @@ for this repository. Conduct reports go the same way; mark them as such.
 
 ## What counts as a vulnerability here
 
-- A way for a crafted `config.json`, history file, or command-line argument to
-  make the bot run code or act outside the game window.
+- A way for a crafted strategy file, `config.json`, history file, or
+  command-line argument to make the bot run code or act outside the game window.
+- A way to reach the local MCP server from another site or machine, or to make
+  it send input without the user's opt-in.
 - The bot sending clicks or key presses to a window other than the game.
 - The memory reader writing to, or injecting into, the game process.
 - A dependency CVE that affects users of this project at run time.

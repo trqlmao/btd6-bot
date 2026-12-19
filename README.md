@@ -116,7 +116,6 @@ src/btd6_bot/       layered: each package imports only those below it
   play/             a session: rotation and goals, safety, navigation,
                     the strategy runner, purchases checked by cash,
                     strategy files and the recorder
-    strategies/     bundled strategy files
   human/            humanised input: state and stop keys, cursor motion,
                     alerts, idle habits; inputs.py is the one entry point
   game/             the game: read-only memory (process, reader), window,
@@ -124,6 +123,7 @@ src/btd6_bot/       layered: each package imports only those below it
   core/             settings and history, terminal output, randomness
   rules/            pure game rules: towers, maps, knowledge, paragons,
                     rounds, progress, match records (imports nothing else)
+  strategies/       bundled strategy files
 tests/          pytest; whole matches run against a fake game
 docs/           user guides
 ```
@@ -145,7 +145,7 @@ you own your commits (no AI-attribution trailers).
 
 ## Acknowledgements
 
-The menu button positions in `maps.py` were taken, as numbers, from the
+The menu button positions in `rules/maps.py` were taken, as numbers, from the
 layout data in [AutoBTD6](https://github.com/ANRAR4/AutoBTD6). No code from
 that project is used.
 
