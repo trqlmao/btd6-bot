@@ -103,7 +103,9 @@ class Game:
         return self.clock
 
     def tower_stats(self):
-        return {1: {"damage": self.clock * 2, "cash_earned": 0, "buffs": [{"id": "b", "stacks": None}]}}
+        return {
+            1: {"damage": self.clock * 2, "cash_earned": 0, "sees_camo": False, "buffs": [{"id": "b", "stacks": None}]}
+        }
 
     def placed_model(self, tower_id):
         def node(name, values=None, **children):
@@ -137,6 +139,16 @@ def test_the_watcher_warns_about_what_comes_soon():
         empty = Game()
         empty.playing = False
         watch.watch_for(empty, 0)
+
+
+def test_the_games_own_word_on_camo_is_enough(monkeypatch):
+    game = Game()
+    monkeypatch.setattr(live, "AHEAD", 30)
+    assert watch.watch_for(game, 0)["gaps"] == {"lead": 7, "camo": 30}
+    stats = game.tower_stats()
+    stats[1]["sees_camo"] = True
+    game.tower_stats = lambda: stats
+    assert watch.watch_for(game, 0)["gaps"] == {"lead": 7}
 
 
 def test_the_live_command_prints_the_match(monkeypatch, capsys):

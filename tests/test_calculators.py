@@ -99,6 +99,14 @@ def test_what_is_not_understood_is_named_and_no_rate_is_no_damage():
     assert damage.profile(tower(SHARP, pierce=9999))["most"] is None
 
 
+def test_psi_handles_bloons_though_its_damage_is_listed_as_zero():
+    nothing = node("DamageModel", {"immuneBloonProperties": 72})
+    found = damage.profile(tower(nothing, weapon=[node("PsiLimitProjectileModel")]))
+    assert found["single"] == 0 and found["unmodelled"] == ["PsiLimitProjectileModel"]
+    assert found["sees_camo"] and found["pops"]["camo_lead"] and not found["pops"]["purple"]
+    assert damage.profile(tower(nothing))["weapons"] == []
+
+
 def test_an_instant_pop_is_not_a_rate_of_damage():
     found = damage.profile(tower(SHARP, node("DamageModel", {"damage": 9999999})))
     assert found["instant"] and found["single"] == 2 and found["most"] == 12

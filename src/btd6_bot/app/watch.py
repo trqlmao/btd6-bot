@@ -70,7 +70,8 @@ class Watcher:
             tower["partial"] = bool(profile and profile["unmodelled"])
             if profile:
                 handled |= {name for name, can in profile["pops"].items() if can}
-                handled |= {"camo"} if profile["sees_camo"] and profile["weapons"] else set()
+            if stats and stats["sees_camo"] and (stats["damage"] or (profile and profile["weapons"])):
+                handled.add("camo")  # the game's own word, so it holds for attacks the profile does not know
         first, final = found["round"], last["state"]["end_round"] + 1
         soon = [row for row in self.rows if first <= row["round"] <= min(first + live.AHEAD, max(final, first))]
         return {**found, "gaps": live.gaps(soon, handled)}

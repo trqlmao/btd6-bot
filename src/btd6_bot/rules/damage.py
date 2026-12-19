@@ -27,7 +27,8 @@ KNOWN = {
     "WeaponRateMinModel", "FilterBloonIfDamageTypeModel",
 }  # fmt: skip
 # A class with one of these in its name changes damage, or how often or how much is fired.
-MATTERS = ("Damage", "CreateProjectile", "Crit", "Burst", "AlternateProjectile", "AttackSpeed", "AlternateWeapon")
+PSI = "PsiLimitProjectileModel"  # on a weapon that drains bloons: its damage is listed as 0
+MATTERS = ("Damage", "CreateProjectile", "Crit", "Burst", "AlternateProjectile", "AttackSpeed", "AlternateWeapon", PSI)
 
 
 def children(node, field):
@@ -65,13 +66,14 @@ def emitted(node):
     return 1
 
 
-def hits_of(projectile, count=1, times=1):
+def hits_of(projectile, count=1, times=1, drains=False):
     """Return the hits of a projectile and of those it makes.
 
     Each is {"damage", "pierce", "count", "times", "immune", "bonus",
     "every"}. `count` is how many fly at once and `times` how many bloons
     set it off, at most. `bonus` is {tag: extra damage}, and `every` the
-    seconds between ticks of damage over time, else None.
+    seconds between ticks of damage over time, else None. A hit of 0 only
+    counts when it has a bonus, or `drains` says the weapon is Psi's.
     """
     pierce = projectile["values"].get("pierce", 1)
     found, bonus = [], {}
@@ -90,8 +92,10 @@ def hits_of(projectile, count=1, times=1):
 
     for node in behaviors:
         name = node["class"]
-        if name == "DamageModel" and node["values"].get("damage", 0):
-            found.append(hit(node))
+        if name == "DamageModel":
+            dealt = hit(node)
+            if dealt["damage"] or drains or any(extra > 0 for extra in dealt["bonus"].values()):
+                found.append(dealt)
         elif name == "AddBehaviorToBloonModel":
             found += [
                 hit(tick, tick["values"]["interval"])
@@ -103,14 +107,15 @@ def hits_of(projectile, count=1, times=1):
             if name == ON_PIERCE:
                 made_at = min(pierce / (node["values"].get("pierceInterval") or 1), node["values"].get("count", 1))
             for made in children(node, "projectile"):
-                found += hits_of(made, count * emitted(node), times * made_at)
+                found += hits_of(made, count * emitted(node), times * made_at, drains)
     return found
 
 
 def weapon(attack, node):
     """Return what one weapon of an attack does, or None for one that does no damage."""
     rate = node["values"].get("rate")
-    hits = [hit for projectile in children(node, "projectile") for hit in hits_of(projectile, emitted(node))]
+    drains = any(behavior["class"] == PSI for behavior in children(node, "behaviors"))
+    hits = [hit for made in children(node, "projectile") for hit in hits_of(made, emitted(node), drains=drains)]
     if not hits or not rate:
         return None
     projectiles = children(node, "projectile")
