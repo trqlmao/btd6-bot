@@ -164,6 +164,8 @@ def car_play(play, monkeypatch):
         run, game = play(cash, [])
         car = {"name": "Car", "cost": 250, "position": (0.0, 0.0), "active": True}
         game.terrain = lambda: {"removables": [car]}
+        # As in a real match: there is always a panel to read, even with no tower selected.
+        game.selected_tower = lambda: {"id": None, "panel": {"showing": False, "paths": []}}
         right, down = actions.REMOVE_BUTTON[works]
         click = inputs.click
 

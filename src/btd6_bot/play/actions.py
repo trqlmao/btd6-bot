@@ -47,9 +47,10 @@ SETTLE_POLL = 0.03  # seconds between reads while a purchase settles
 STATE_GRACE = 1.0  # seconds the match state may be unreadable before the match counts as lost
 HOLD_DELAY = 0.3  # pause after a right-click that drops a held tower
 # Where the button that pays for a removal shows, in world units from the
-# obstacle. Taken from three removals by hand, the middle of them first; the
-# button itself cannot be read, so a miss moves on to the next.
-REMOVE_BUTTON = ((19.5, 15.8), (18.4, 20.8), (24.6, 6.5), (15.6, 20.0))
+# obstacle. Taken from three removals by hand; the button itself cannot be
+# read, so a miss moves on to the next. On Quiet Street the first worked for a
+# car near the top, the second for ice at the bottom edge.
+REMOVE_BUTTON = ((18.4, 20.8), (24.6, 6.5), (15.6, 20.0))
 REMOVE_AREA = ((0.04, 0.83), (0.12, 0.90))  # like MAP_AREA, but the button comes lower for an obstacle at the bottom
 REMOVE_SPREAD = 0.004  # click scatter on that button, as a share of window height
 # Panel statuses that mean the press would buy nothing; any other unknown
@@ -151,6 +152,11 @@ class Actions:
         ground = self.read("terrain")
         return next((one for one in ground["removables"] if one["name"] == name), None) if ground else None
 
+    def tower_selected(self):
+        """Return True while a tower is selected, so that its panel is open."""
+        selected = self.read("selected_tower")
+        return bool(selected) and (selected["id"] is not None or selected["panel"]["showing"])
+
     def remove_named(self, name):
         """Pay to remove the obstacle called `name`. Return True once the game no longer has it.
 
@@ -174,10 +180,10 @@ class Actions:
                 low <= button[axis] <= high for axis, (low, high) in zip(("fx", "fy"), REMOVE_AREA, strict=True)
             ):
                 continue  # off the map, where the game's own buttons are
-            if self.read("selected_tower"):
+            if self.tower_selected():
                 self.deselect()
             inputs.click(camera.to_point(x, y), CLICK_DELAY, spread=REMOVE_SPREAD)
-            if self.read("selected_tower"):
+            if self.tower_selected():
                 continue  # the click took a tower instead
             inputs.click(button, CLICK_DELAY, spread=REMOVE_SPREAD)
             if self.settled(gone):
