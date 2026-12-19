@@ -58,6 +58,7 @@ class Meter:
         self.effects = effects
         self.looks = deque()  # the looks of the last WINDOW seconds, and one before
         self.first = None
+        self.met = {}  # tower id -> the first look it was in
         self.income = deque()  # (match seconds, cash that came in)
         self.earned = 0  # all cash that came in while watching
         self.bananas = {}  # id -> the last sight of a banana still on the ground
@@ -86,6 +87,8 @@ class Meter:
                 self.end_round(number, last)
         self.see_bananas(look)
         self.first = self.first or look
+        for tower_id in look["stats"] or {}:
+            self.met.setdefault(tower_id, look)
         self.looks.append(look)
         while len(self.looks) > 2 and self.looks[1]["seconds"] <= now - WINDOW:
             self.looks.popleft()
@@ -119,8 +122,9 @@ class Meter:
         return sum(cash for _, cash in events) * 60 / watched if watched > 0 else 0.0
 
     def rate(self, tower_id, key, since):
-        """Return how fast total `key` of a tower grew since look `since`, per match second."""
-        now = self.looks[-1]
+        """Return how fast total `key` of a tower grew since look `since`, or since it was placed, per match second."""
+        now, met = self.looks[-1], self.met.get(tower_id, since)
+        since = max(since, met, key=lambda look: look["seconds"])
         before, after = (since["stats"] or {}).get(tower_id), (now["stats"] or {}).get(tower_id)
         passed = now["seconds"] - since["seconds"]
         return (after[key] - before[key]) / passed if before and after and passed > 0 else 0.0

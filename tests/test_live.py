@@ -47,6 +47,16 @@ def test_damage_rates_use_match_time_and_the_recent_looks():
     assert row["dps"] == 20 and row["average_dps"] == 10 and row["damage"] == 300
 
 
+def test_a_tower_placed_later_is_averaged_from_then_on():
+    meter = live.Meter()
+    meter.add(look(0))
+    for seconds in (20, 30, 40):
+        stats = {7: {"damage": (seconds - 20) * 3, "cash_earned": 0}}
+        meter.add(look(seconds, towers=[placed(7, "TackShooter", 280)], stats=stats))
+    row = meter.report()["towers"][0]
+    assert row["average_dps"] == 3 and row["dps"] == 3
+
+
 def test_income_ignores_spending():
     meter = live.Meter()
     for seconds, cash in ((0, 500), (10, 600), (20, 200), (30, 250)):
