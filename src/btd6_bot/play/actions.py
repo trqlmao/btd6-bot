@@ -91,7 +91,6 @@ class Actions:
         self.safe = safe
         self.spent = Counter()  # cash spent per tower type this match
         self.tables = {}  # tower type -> the game's price table, or None
-        self.listed = {}  # tower type -> the same before knowledge
         self.paid = {}  # (type, path, tier, village share) -> what that upgrade really cost
         self.locked = set()  # (type, path, tier) the game refused, or the player has not unlocked
         self.refused = {}  # (type, path, tier) -> presses that bought nothing with the cash there
@@ -437,32 +436,28 @@ class Actions:
     # -- prices ---------------------------------------------------------------
 
     def effects(self):
-        """Return the player's active knowledge effects, read once per match."""
+        """Return the player's knowledge effects that the match's prices leave out, read once per match."""
         if self._effects is None:
             read = getattr(self.game, "knowledge", None)
-            self._effects = knowledge.active(read() if read else None)
+            self._effects = knowledge.not_in_match_prices(knowledge.active(read() if read else None))
         return self._effects
 
     def prices(self, kind):
-        """Return the price table for a tower type with knowledge applied, or None.
+        """Return the match's price table for a tower type, or None.
 
-        Upgrade prices lose the player's knowledge discounts. A tier the
-        player has not unlocked is marked locked, so it is never pressed.
+        The game has taken the knowledge discounts off upgrades already. A
+        tier the player has not unlocked is marked locked, so it is never
+        pressed.
         """
         if kind not in self.tables:
             read = getattr(self.game, "prices", None)
-            table = self.listed[kind] = read(towers.game_id(kind)) if read else None
+            table = read(towers.game_id(kind)) if read else None
             if table and table.get("names"):
                 unlocked = getattr(self.game, "unlocked_upgrades", lambda: None)()
-                paths = [list(path) for path in table["paths"]]
                 for path in range(3):
                     for tier, name in enumerate(table["names"][path]):
-                        if name is None or paths[path][tier] is None:
-                            continue
-                        paths[path][tier] = knowledge.upgrade_price(paths[path][tier], name, self.effects())
-                        if unlocked and name not in unlocked:
+                        if name and unlocked and name not in unlocked:
                             self.locked.add((kind, path, tier))
-                table = {**table, "paths": paths}
             self.tables[kind] = table
         return self.tables[kind]
 
@@ -494,9 +489,9 @@ class Actions:
         table = self.prices(kind)
         if not table or tier >= 5:
             return None
-        listed = self.listed[kind]["paths"][path][tier]
+        listed = table["paths"][path][tier]
         if not share or listed is None:
-            return table["paths"][path][tier]
+            return listed
         name = table["names"][path][tier] if table.get("names") else None
         return knowledge.upgrade_price(listed, name, self.effects(), share)
 
@@ -556,7 +551,7 @@ class Actions:
         plan cannot be made or kept, so the caller should look at the panels
         instead.
         """
-        table = self.prices(kind) and self.listed[kind]
+        table = self.prices(kind)
         if not table or not table.get("names"):
             return False
         for _ in range(PLAN_TRIES):

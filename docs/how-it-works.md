@@ -103,11 +103,12 @@ sits) is cached in `%APPDATA%\btd6-bot\game_data.json` by game build.
 ## Buying: prices plan, cash decides
 
 When a match loads, the bot reads every tower's and upgrade's price for that
-match. The difficulty is already in those numbers. Monkey knowledge is not,
-so the bot applies it itself:
+match. The difficulty and the upgrade discounts from monkey knowledge are
+already in those numbers. The bot handles the rest itself:
 
-- **Upgrade discounts** match by upgrade name. `MagicTricks` takes 25 off
-  Guided Magic; `CheaperDoubles` takes 50 off Double Shot.
+- **Upgrade discounts** are applied by the bot only when it reads prices
+  outside a match. `MagicTricks` takes 25 off Guided Magic; `CheaperDoubles`
+  takes 50 off Double Shot.
 - **Tower discounts** apply to listed tower types. Some have a limited
   number of uses per match: `MilitaryConscription` takes 33% off the first
   military tower only. The bot counts those uses.

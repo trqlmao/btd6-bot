@@ -24,6 +24,11 @@ def active(info):
     return info.get("effects") or []
 
 
+def not_in_match_prices(effects):
+    """Return the effects a match's own price list leaves out: the game has taken the upgrade discounts off already."""
+    return [e for e in effects if e["kind"] != "UpgradeCost"]
+
+
 def tower_discounts(effects, tower_id):
     """Return the tower discounts that apply to placing `tower_id`."""
     return [e for e in effects if e["kind"] == "TowerDiscount" and tower_id in e["towers"]]

@@ -98,6 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The history recorded matches as ending on round 1.
 - Match prices are no longer reused when a new match's model lands at the
+- In a match, upgrade discounts from monkey knowledge were taken off twice
+  when planning purchases.
   last one's address.
 - Dictionary, list and set reads check their array and its length;
   `first_value` skips removed entries; strings up to 4096 characters read.

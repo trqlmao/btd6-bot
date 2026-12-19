@@ -78,7 +78,8 @@ positions belong to a map: `cfg["maps"][name]["spots"]` and `["lists"]`.
   without one still works.
 
 - **Prices plan, cash decides.** `game.prices()` gives the match's price
-  list with upgrade names; monkey knowledge is not in it. `Actions.prices`
+  list with upgrade names; upgrade discounts from monkey knowledge are in it,
+  tower discounts are not (outside a match neither is). `Actions.prices`
   applies `knowledge.py` to it (from `game.knowledge()`) and marks upgrades
   missing from `game.unlocked_upgrades()` as locked. `Actions` uses the
   result to skip presses that cannot go through and to plan the leftover

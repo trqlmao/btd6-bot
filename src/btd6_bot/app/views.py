@@ -151,9 +151,12 @@ def tower_costs(game, tower, difficulty="hard", village_share=0.0):
     if table is None:
         raise ControlError(f"No upgrade prices for '{tower}'.")
     in_match = game.state() is not None
-    if not in_match:
+    effects = knowledge.active(game.knowledge())
+    if in_match:
+        effects = knowledge.not_in_match_prices(effects)
+    else:
         table = costs.at_difficulty(table, difficulty)
-    table = costs.after_discounts(table, tower_id, knowledge.active(game.knowledge()), village_share)
+    table = costs.after_discounts(table, tower_id, effects, village_share)
     return {"tower": tower_id, "in_match": in_match, "rows": costs.all_totals(table)}
 
 
@@ -183,7 +186,7 @@ def spend_plan(game, tower=None):
     unlocked = game.unlocked_upgrades()
     if zones is None or unlocked is None:
         raise ControlError("Village discounts or unlocked upgrades cannot be read.")
-    effects = knowledge.active(game.knowledge())
+    effects = knowledge.not_in_match_prices(knowledge.active(game.knowledge()))
     wanted = tower and towers.game_id(tower)
     standing = []
     for entry in placed:

@@ -195,23 +195,11 @@ def named(top, middle, bottom):
     return table
 
 
-def test_knowledge_discounts_make_an_upgrade_affordable(make_game):
-    game = make_game(400 + 90)
-    game.costs = {",": 5000, ".": 90, "/": 5000}
-    game.listed = named(5000, 200, 5000)
-    game.knowledge_info = {
-        "enabled": True,
-        "effects": [{"knowledge": "Cheap", "kind": "UpgradeCost", "upgrade": "M1", "amount": 110, "percent": 0.0}],
-    }
-    Actions(game, SAFE).spend("druid", "0-0-0", [spot(0)])
-    assert game.upgrades == ["."] and game.cash == 0
-
-
-def test_knowledge_switched_off_is_not_applied(make_game):
+def test_upgrade_discounts_are_in_the_match_prices_already(make_game):
     game = make_game(400)
     game.listed = named(5000, 200, 5000)
     game.knowledge_info = {
-        "enabled": False,
+        "enabled": True,
         "effects": [{"knowledge": "Cheap", "kind": "UpgradeCost", "upgrade": "M1", "amount": 110, "percent": 0.0}],
     }
     assert Actions(game, SAFE).upgrade_price("druid", 1, 0) == 200
