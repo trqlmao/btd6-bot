@@ -24,7 +24,7 @@ def test_knowledge_off_or_unread_has_no_effects():
 
 def test_a_one_off_tower_discount_applies_to_the_first_tower_only():
     used = {}
-    assert knowledge.tower_price(680, "MonkeyAce", [CONSCRIPTION], used) == 456
+    assert knowledge.tower_price(680, "MonkeyAce", [CONSCRIPTION], used) == 455  # to the nearest $5
     knowledge.spend_charges([CONSCRIPTION], "MonkeyAce", used)
     assert knowledge.tower_price(680, "MonkeyAce", [CONSCRIPTION], used) == 680
     assert knowledge.tower_price(680, "DartMonkey", [CONSCRIPTION], used) == 680

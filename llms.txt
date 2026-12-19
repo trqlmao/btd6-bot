@@ -73,6 +73,9 @@ The repository is private for now, so these links need access to resolve.
 
 ### Game rules, pure (rules)
 
+- [rules/costs.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/costs.py): Permutation costs, and the upgrades that leave the least cash.
+- [rules/damage.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/damage.py): What a tower's attacks do, from its model tree.
+- [rules/needs.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/needs.py): Which rounds need camo detection, lead popping and the like.
 - [rules/discounts.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/discounts.py): What village discounts do to a price.
 - [rules/knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/knowledge.py): Monkey knowledge: what the player owns and what it does to prices.
 - [rules/camera.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/rules/camera.py): The match camera: world units of the simulation against window fractions.
@@ -99,6 +102,7 @@ The repository is private for now, so these links need access to resolve.
 - [test_progress.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_progress.py): Heroes to buy, money goals and medal counting.
 - [test_paragon.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_paragon.py): Paragon power caps, degree table and plans.
 - [test_safety.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_safety.py): Safety caps, quiet hours, rests and tempo.
+- [test_calculators.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_calculators.py): Costs, damage, round needs and the leftover cash plan.
 - [test_rounds.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_rounds.py): Round income and hero XP.
 - [test_recorder.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_recorder.py): Turning a played match into a strategy.
 - [test_knowledge.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_knowledge.py): Knowledge discounts, limited charges and descriptions.

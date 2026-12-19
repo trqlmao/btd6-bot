@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tower and bloon models are read in full: attacks, projectiles, damage,
   buffs, banana output, abilities and bloon traits.
+- Calculators on the Account page and over MCP: the cost and damage of every
+  upgrade permutation, the rounds that need camo detection or lead popping,
+  and the upgrades that would leave the least cash in the open match.
 - Match timings: time per phase, menu step, strategy step and round, and
   the bot's own processor and memory use. See them with `btd6-bot timings`,
   on the statistics page or with the MCP tool `timings`.
@@ -30,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Knowledge discounts are rounded to the nearest $5, as the game does.
 - The click that deselects lands on a different empty spot each time, near
   the recorded safe one and clear of every tower.
 - The cursor moves now and then while the rounds run, unless you are using

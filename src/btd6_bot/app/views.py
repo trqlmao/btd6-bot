@@ -8,7 +8,7 @@ built raises ControlError with a message for the user.
 
 from ..core import settings
 from ..play import safety, strategy
-from ..rules import maps, paragon, progress, records, rounds, towers
+from ..rules import costs, damage, discounts, knowledge, maps, needs, paragon, progress, records, rounds, towers
 from .control import ControlError
 
 ROUND_SETS = {"default": "DefaultRoundSet", "abr": "AlternateRoundSet"}
@@ -90,6 +90,90 @@ def round_income(game, which="default", first=1, last=40, half_cash=False):
     income = incomes.get(INCOME_SET) or next(iter(incomes.values()))
     factor = HALF_CASH if half_cash else 1.0
     return rounds.income_table(sets[ROUND_SETS[which]], cash, income, first, last, factor)
+
+
+def round_needs(game, which="default", first=1, last=100):
+    """Return {trait: [rounds]} from `first` to `last`: camo, lead, camo_lead, purple... (see needs), or raise."""
+    if which not in ROUND_SETS:
+        raise ControlError(f"Round set is {' or '.join(ROUND_SETS)}.")
+    sets, bloons = game.round_sets(), game.bloon_models()
+    if not sets or not bloons or ROUND_SETS[which] not in sets:
+        raise ControlError("Round data cannot be read.")
+    return needs.rounds_with(needs.by_round(sets[ROUND_SETS[which]], bloons, max(first, 1), last))
+
+
+# -- costs and damage ---------------------------------------------------------
+
+
+def price_tables(game):
+    """Return every tower's price table, or raise."""
+    tables = game.price_list()
+    if not tables:
+        raise ControlError("Prices cannot be read.")
+    return tables
+
+
+def tower_costs(game, tower, difficulty="hard", village_share=0.0):
+    """Return {"tower", "in_match", "rows": [{"tiers", "upgrades", "total"}]}, cheapest first, or raise.
+
+    In a match the prices are that match's and `difficulty` is not used.
+    Knowledge is included, except discounts on only the first few towers.
+    `village_share` is what villages take off, e.g. 0.15.
+    """
+    if difficulty not in costs.DIFFICULTY:
+        raise ControlError(f"Difficulty is {DIFFICULTIES}.")
+    if not 0 <= village_share < 1:
+        raise ControlError("The village share is from 0 to 1, e.g. 0.15.")
+    tower_id = towers.game_id(tower)
+    table = price_tables(game).get(tower_id)
+    if table is None:
+        raise ControlError(f"No upgrade prices for '{tower}'.")
+    in_match = game.state() is not None
+    if not in_match:
+        table = costs.at_difficulty(table, difficulty)
+    table = costs.after_discounts(table, tower_id, knowledge.active(game.knowledge()), village_share)
+    return {"tower": tower_id, "in_match": in_match, "rows": costs.all_totals(table)}
+
+
+def tower_damage(game, tower, difficulty="hard"):
+    """Return tower_costs with each row's "damage" (see damage.profile, without its weapons), or raise.
+
+    Outside a match, or in one, these are the tower's own stats, without buffs.
+    """
+    found = tower_costs(game, tower, difficulty)
+    for row in found["rows"]:
+        name = found["tower"] + ("-" + "".join(map(str, row["tiers"])) if any(row["tiers"]) else "")
+        tree = game.tower_model(name)
+        profile = damage.profile(tree) if tree else None
+        row["damage"] = profile and {key: value for key, value in profile.items() if key != "weapons"}
+    return found
+
+
+def spend_plan(game, tower=None):
+    """Return the upgrades that leave the least cash in the loaded match (see costs.spend_plan), or raise.
+
+    Only towers of type `tower` are upgraded, or all of them. Nothing is bought.
+    """
+    state, placed = game.state(), game.towers()
+    if state is None or placed is None:
+        raise ControlError("No match is loaded, or its towers cannot be read.")
+    tables, zones = price_tables(game), game.discount_zones()
+    unlocked = game.unlocked_upgrades()
+    if zones is None or unlocked is None:
+        raise ControlError("Village discounts or unlocked upgrades cannot be read.")
+    effects = knowledge.active(game.knowledge())
+    wanted = tower and towers.game_id(tower)
+    standing = []
+    for entry in placed:
+        table = tables.get(entry["base"])
+        if entry["is_hero"] or table is None or (wanted and entry["base"] != wanted) or not costs.legal(entry["tiers"]):
+            continue
+        share = discounts.share_at(zones, entry["position"], 1, entry["id"])
+        standing.append({**entry, "table": costs.after_discounts(table, entry["base"], effects, share)})
+    names = {name for entry in standing for path in entry["table"]["names"] for name in path if name}
+    plan = costs.spend_plan(int(state["cash"]), standing, names - set(unlocked))
+    bases = {entry["id"]: entry["base"] for entry in standing}
+    return {**plan, "buy": [{"tower": bases[step["id"]], **step} for step in plan["buy"]]}
 
 
 def hero_names(game):

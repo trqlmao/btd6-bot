@@ -229,6 +229,11 @@ class DataReader:
         model = self._match_model()
         return self._price_table(model).get(tower_id) if model else None
 
+    @or_none
+    def price_list(self):
+        """Return {tower id: prices as in prices()} for every tower, at Medium prices outside a match, or None."""
+        return self._price_table(self._current_model()) or None
+
     def _price_table(self, model):
         """Read every tower's prices from a match model, once per match.
 

@@ -41,7 +41,8 @@ game    reader.Game: what the game knows (.state(), prices, profile...),
         window.py (position, focus), screens.py (probes)
 core    settings.py (%APPDATA%\btd6-bot), ui.py (rich output), rand.py,
         timing.py (where a match's time goes)
-rules   pure: towers, maps, camera, knowledge, discounts, paragon, rounds, progress,
+rules   pure: towers, maps, camera, knowledge, discounts, costs, damage, needs,
+        paragon, rounds, progress,
         records
 ```
 

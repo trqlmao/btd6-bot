@@ -309,6 +309,26 @@ def build(controller):
         return views.round_income(controller.attach(), "abr" if alternate else "default", first, last, half_cash)
 
     @tool
+    def round_needs(first: int = 1, last: int = 100, alternate: bool = False) -> dict:
+        """Return the rounds that have camo, lead, camo_lead, purple, black, white, regrow, fortified or moab bloons."""
+        return views.round_needs(controller.attach(), "abr" if alternate else "default", first, last)
+
+    @tool
+    def tower_costs(tower: str, difficulty: str = "hard", village_share: float = 0.0) -> dict:
+        """Return the cost of every upgrade permutation, knowledge included; village_share e.g. 0.15 for 15% off."""
+        return views.tower_costs(controller.attach(), tower, difficulty, village_share)
+
+    @tool
+    def tower_damage(tower: str, difficulty: str = "hard") -> dict:
+        """Return cost and damage per second of every permutation, from the models; "unmodelled" is not counted."""
+        return views.tower_damage(controller.attach(), tower, difficulty)
+
+    @tool
+    def spend_plan(tower: str = "") -> dict:
+        """Return the upgrades that would leave the least cash in the loaded match. Buys nothing."""
+        return views.spend_plan(controller.attach(), tower or None)
+
+    @tool
     def hero_levels(
         hero: str, map_category: str = "beginner", difficulty: str = "hard", placed: int = 1, xp_bonus: float = 0.0
     ) -> dict:

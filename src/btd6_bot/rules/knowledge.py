@@ -12,6 +12,8 @@ Effects come from reader.Game.knowledge() as plain dicts, one per effect:
 Everything here is pure, so it is tested without the game.
 """
 
+from . import discounts
+
 UNLIMITED = 100_000  # charges at or above this never run out within a match
 
 
@@ -33,24 +35,29 @@ def charges(effect):
     return UNLIMITED if found is None else found
 
 
-def discounted(price, subtract, share):
-    """Return `price` less `subtract`, then less `share` of what is left."""
-    return (price - (subtract or 0)) * (1 - (share or 0))
+def discounted(listed, cuts, share):
+    """Return what is charged for `listed` after `cuts`, [(dollars, share)], and a village's `share`.
+
+    Dollars come off first; then all shares are added together.
+    """
+    dollars = sum(subtract or 0 for subtract, _ in cuts)
+    return discounts.price_with(listed - dollars, share + sum(percent or 0 for _, percent in cuts))
 
 
-def tower_price(listed, tower_id, effects, used=None):
+def tower_price(listed, tower_id, effects, used=None, share=0.0):
     """Return what placing `tower_id` costs after knowledge, given its listed price.
 
     `used` maps a knowledge name to the charges already spent this match;
     a discount with charges left applies, one that is used up does not.
+    `share` is what villages take off.
     """
     used = used or {}
-    price = listed
-    for effect in tower_discounts(effects, tower_id):
-        if used.get(effect["knowledge"], 0) >= charges(effect):
-            continue
-        price = discounted(price, effect.get("subtraction"), effect.get("multiplier"))
-    return max(0, round(price))
+    cuts = [
+        (effect.get("subtraction"), effect.get("multiplier"))
+        for effect in tower_discounts(effects, tower_id)
+        if used.get(effect["knowledge"], 0) < charges(effect)
+    ]
+    return discounted(listed, cuts, share)
 
 
 def spend_charges(effects, tower_id, used):
@@ -60,13 +67,14 @@ def spend_charges(effects, tower_id, used):
             used[effect["knowledge"]] = used.get(effect["knowledge"], 0) + 1
 
 
-def upgrade_price(listed, upgrade_name, effects):
-    """Return what upgrade `upgrade_name` costs after knowledge, given its listed price."""
-    price = listed
-    for effect in effects:
-        if effect["kind"] == "UpgradeCost" and effect["upgrade"] == upgrade_name:
-            price = discounted(price, effect.get("amount"), effect.get("percent"))
-    return max(0, round(price))
+def upgrade_price(listed, upgrade_name, effects, share=0.0):
+    """Return what upgrade `upgrade_name` costs after knowledge and a village's `share`, given its listed price."""
+    cuts = [
+        (effect.get("amount"), effect.get("percent"))
+        for effect in effects
+        if effect["kind"] == "UpgradeCost" and effect["upgrade"] == upgrade_name
+    ]
+    return discounted(listed, cuts, share)
 
 
 def free_towers(effects):

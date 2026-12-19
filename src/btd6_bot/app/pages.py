@@ -7,7 +7,7 @@ state. Pages only read memory; nothing here sends input to the game.
 from rich.markup import escape
 
 from ..core import settings, ui
-from ..rules import knowledge, paragon, progress, records, rounds, towers
+from ..rules import costs, knowledge, needs, paragon, progress, records, rounds, towers
 from . import views
 from .control import ControlError
 
@@ -305,6 +305,9 @@ PAGES = [
     ("c", "Paragon degree"),
     ("n", "Round income"),
     ("l", "Hero levels"),
+    ("d", "Tower costs and damage"),
+    ("x", "What the rounds need"),
+    ("u", "Best use of leftover cash"),
     ("b", "Back"),
 ]
 
@@ -339,6 +342,9 @@ def account_menu(controller):
             "c": lambda: calculator_page(game),
             "n": lambda: income_page(game),
             "l": lambda: hero_levels_page(game),
+            "d": lambda: damage_page(game),
+            "x": lambda: needs_page(game),
+            "u": lambda: spend_page(game),
             "s": lambda: safety_page(game, controller.cfg),
         }[choice]
         try:
@@ -427,6 +433,54 @@ def income_page(game):
     ui.say(
         ui.paint("Pops count every layer at $1 with the game's income steps; modes like Deflation pay nothing.", "dim")
     )
+
+
+def damage_page(game):
+    """Ask for a tower and print what every permutation costs and does."""
+    ui.heading("Tower costs and damage")
+    name = ui.ask("Tower", "druid", lambda a: None if towers.game_id(a) in towers.GAME_NAMES else "no such tower")
+    difficulty = ui.ask("Difficulty", "hard", lambda a: None if a.lower() in costs.DIFFICULTY else
+                        views.DIFFICULTIES).lower()  # fmt: skip
+    found = views.tower_damage(game, name, difficulty)
+    body, left_out = [], set()
+    for row in found["rows"]:
+        profile = row["damage"]
+        cells = ["?"] * 4
+        if profile:
+            left_out |= set(profile["unmodelled"])
+            worth = profile["single"] / row["total"] * 1000 if row["total"] else 0
+            pops = [trait for trait, can in profile["pops"].items() if can and trait in ("lead", "purple")]
+            cells = [f"{profile['single']:.1f}" + ("*" if profile["unmodelled"] else ""), f"{worth:.1f}",
+                     "no limit" if profile["most"] is None else f"{profile['most']:,.0f}",
+                     " ".join((["camo"] if profile["sees_camo"] else []) + pops)]  # fmt: skip
+        body.append(["-".join(map(str, row["tiers"])), f"${row['total']:,}", *cells])
+    ui.table(["Upgrades", "Cost>", "DPS, one bloon>", "Per $1,000>", "DPS at most>", "Handles"], body)
+    if left_out:
+        ui.say(ui.paint(f"* not counted: {', '.join(sorted(left_out))}", "dim"))
+    ui.say(ui.paint("Worked out from the game's models, without buffs. Not measured in a match.", "dim"))
+
+
+def needs_page(game):
+    """Ask for a round range and print which rounds need camo detection, lead popping and so on."""
+    ui.heading("What the rounds need")
+    which = ui.ask("Rounds: default or abr", "default",
+                   lambda a: None if a.lower() in views.ROUND_SETS else "default or abr").lower()  # fmt: skip
+    first, last = int(ui.ask_number("From round", 1)), int(ui.ask_number("To round", 40))
+    found = views.round_needs(game, which, first, last)
+    ui.table(["Bloons", "First>", "Rounds"], [
+        [trait.replace("_", " "), str(seen[0]), needs.spans(seen)] for trait, seen in found.items()
+    ])  # fmt: skip
+
+
+def spend_page(game):
+    """Print the upgrades that would leave the least cash in the loaded match."""
+    plan = views.spend_plan(game)
+    ui.heading(f"Spend ${plan['spent']:,}, ${plan['left']:,} left")
+    ui.table(["Tower", "From", "To", "Cost>"], [
+        [shown_tower(step["tower"]), "-".join(map(str, step["from"])), "-".join(map(str, step["to"])),
+         f"${step['cost']:,}"]
+        for step in plan["buy"]
+    ])  # fmt: skip
 
 
 def hero_levels_page(game):
