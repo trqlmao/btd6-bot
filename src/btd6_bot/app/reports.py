@@ -106,6 +106,7 @@ def show_stats(game=None):
 
 
 LEAKS_SHOWN = 4  # rounds named per strategy, the leakiest first
+TOWERS_SHOWN = 3  # tower types named per tested round
 SLOWEST_ROUNDS = 8  # rounds listed, the longest first
 SPAN_TITLES = {"phase": "Where a match goes", "menu": "Menu steps", "step": "Strategy steps", "wait": "Waiting"}
 
@@ -154,6 +155,22 @@ def show_results():
         for row in found
     ])  # fmt: skip
     ui.say(ui.paint("Averages per finished match. Lives are seen about every 2 seconds.", "dim"))
+
+
+def show_test(found):
+    """Print what a Sandbox test found, see play.sandbox.test."""
+    ui.heading(f"Sandbox test of {found['strategy']}")
+    ui.table(["Round>", "Lives lost>", "Time>", "Most damage"], [
+        [str(row["round"]), f"{row['lives_lost']:,}" if row["finished"] else "did not end", f"{row['seconds']:.0f} s",
+         escape(", ".join(f"{base} {done:,}" for base, done in list(row["damage"].items())[:TOWERS_SHOWN]))]
+        for row in found["rounds"]
+    ])  # fmt: skip
+    held = found["holds_to"]
+    ui.say(f"Holds to round {held}." if held else "The first round already leaked.")
+    if found["leaks"]:
+        ui.say(f"Leaks in round {', '.join(map(str, found['leaks']))}.")
+    for note in found["notes"]:
+        ui.say(ui.paint(note, "dim"))
 
 
 def show_strategies(copy=None):

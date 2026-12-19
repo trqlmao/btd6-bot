@@ -120,6 +120,21 @@ This is a best guess at the menu; the loaded match is checked by name before
 anything is played, and a wrong guess can be fixed in the map's config block
 (`category`, `page`, `slot`).
 
+## Testing a strategy in Sandbox
+
+```powershell
+btd6-bot test --strategy my-strategy --rounds 20-40
+```
+
+The bot opens the strategy's map in Sandbox, builds what the strategy has by
+each round, sends the round and reports the lives lost. Sandbox must be
+unlocked for the map on that difficulty.
+
+Only the defence is tested. Sandbox has cash to spare, so the test does not
+say whether the strategy could afford its towers in time. `wait` for a round
+decides what stands when; what follows a `wait` for cash is built at once.
+`spend` and `free` are left out.
+
 ## What is tested
 
 Only the bundled strategy has been played in the game. The `wait` and

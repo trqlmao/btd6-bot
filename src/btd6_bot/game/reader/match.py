@@ -179,6 +179,13 @@ class MatchReader:
         return names if all(names) else []
 
     @or_none
+    def bloon_panel(self):
+        """Return whether the bloon panel of a Sandbox match is open, or None outside a match."""
+        if self._simulation() is None:
+            return None
+        return self._flag(self.process.follow(self._context(), "bloonMenu"), "showing")
+
+    @or_none
     def selected_tower(self):
         """Return {id, panel} for the tower selection, or None outside a match.
 

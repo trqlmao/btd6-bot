@@ -13,8 +13,10 @@ from ctypes import wintypes
 from ..core import settings, ui
 from ..game import reader
 from ..human import inputs
-from ..play import session, strategy
-from ..rules import records, towers
+from ..play import sandbox, session, strategy
+from ..play.actions import Actions
+from ..play.runner import Runner
+from ..rules import maps, records, towers
 
 # One named mutex for the whole PC: whoever holds it owns the mouse. It keeps
 # a session and a live tool apart even when they run in different processes,
@@ -133,6 +135,38 @@ class Controller:
         ui.info(
             f"Session: {self.session.summary()}. Bot time today: {ui.hours(records.seconds_today(settings.history()))}"
         )
+
+    def test(self, name, first, last):
+        """Test strategy `name` in Sandbox on rounds `first` to `last`, in the calling thread (see play.sandbox).
+
+        Uses the Sandbox match that is loaded if it is empty and on the
+        right map, or starts one from the home screen. Raise ControlError if
+        it cannot start.
+        """
+        try:
+            plan = strategy.load(name)
+        except strategy.Invalid as problem:
+            raise ControlError(f"Strategy problem: {problem}") from None
+        gaps = settings.missing(self.cfg, plan)
+        if gaps:
+            raise ControlError("Record positions first. Missing: " + ", ".join(gaps))
+        if not 1 <= first <= last:
+            raise ControlError("Give the rounds as FIRST-LAST, such as 20-40.")
+        if self.running():
+            raise ControlError("A session is running.")
+        game, place = self.attach(), settings.map_entry(self.cfg, plan.map)
+        with driving():
+            tester = session.Session(self.cfg, game)
+            tester.load_keys()
+            info = game.match_info()
+            if info is None:
+                difficulty = plan.difficulty if "sandbox" in maps.MODES[plan.difficulty] else "easy"
+                tester.navigator.reach_home()
+                tester.navigator.enter_match(plan.map, place, difficulty, "sandbox")
+            elif info["map"] != place["game_name"]:
+                raise ControlError(f"The match that is loaded is on {info['map']}, not on {plan.map}.")
+            moves = Runner(Actions(game, place["spots"]["safe"]), game, plan, place["spots"], place["lists"])
+            return sandbox.test(game, moves, first, last)
 
     def wait(self):
         """Block until the session ends, staying responsive to Ctrl+C."""

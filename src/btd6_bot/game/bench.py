@@ -11,7 +11,8 @@ from typing import NamedTuple
 REPEATS = 50
 # Readers called while playing or navigating, the ones whose cost matters.
 LIVE_READERS = (
-    "state", "match_info", "towers", "selected_tower", "placement", "abilities", "ability_keys", "target_modes",
+    "state", "match_info", "towers", "selected_tower", "bloon_panel", "placement",
+    "abilities", "ability_keys", "target_modes",
     "bloons", "bananas", "tower_stats", "discount_zones", "match_seconds", "terrain",
     "menu", "popups", "selection", "map_page",
 )  # fmt: skip

@@ -38,6 +38,11 @@ LEFT_ARROW = at(360, 560, MEDIUM)
 RIGHT_ARROW = at(2195, 560, MEDIUM)
 ARROWS = {"left": LEFT_ARROW, "right": RIGHT_ARROW}
 TILES = [at(x, y, LARGE) for y in (350, 760) for x in (714, 1280, 1845)]  # slots 0-5 of a page
+# The round controls of a Sandbox match: the button that swaps shop and bloon
+# panel, and on the panel the round field and the button that sends the round.
+SANDBOX_PANEL = at(2323, 1365, SMALL)
+SANDBOX_ROUND = at(2301, 88, 0.004)
+SANDBOX_SEND = at(2440, 70, 0.006)
 DIFFICULTIES = {"easy": at(840, 550, LARGE), "medium": at(1280, 550, LARGE), "hard": at(1720, 550, LARGE)}
 # Measured on the hard layout (and Deflation on easy). The easy and medium
 # bottom rows are assumed to share the hard positions: not measured.

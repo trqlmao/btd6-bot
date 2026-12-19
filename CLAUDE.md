@@ -30,6 +30,7 @@ play    session.Session(cfg, game).farm()   rotation, goals, safety.Guard
                │                   ends on the VictoryUI / DefeatUI screen
                └─ actions.Actions  place / upgrade / sell, checked by the
                                    tower list and panel, cash as fallback
+        sandbox.test(game, runner)   sends rounds at a strategy in Sandbox
 human   inputs.py: the one entry point for input. state.py (stop, finish,
         pause), motion.py (cursor, clicks, keys), alerts.py,
         habits.py (idle cursor)

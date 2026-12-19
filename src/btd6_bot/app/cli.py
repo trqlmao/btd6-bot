@@ -10,6 +10,7 @@ btd6-bot strategies         list strategies; --copy NAME to get one to edit
 btd6-bot stats              what the bot has done so far
 btd6-bot timings            where the time of the last matches went
 btd6-bot results            how well each strategy did: wins, leaks, cost
+btd6-bot test --rounds 1-40 send rounds at a strategy in Sandbox and see what leaks
 btd6-bot live               damage, income and XP of the match you are playing
 btd6-bot account            the account overview and every account page
 btd6-bot config             show the settings and where they are stored
@@ -22,6 +23,7 @@ btd6-bot --mcp [PORT]       menu or run, plus MCP on 127.0.0.1 (default port 876
 import argparse
 
 from ..core import settings, ui
+from ..human import inputs
 from ..rules import towers
 from . import editors, mcp_server, pages, reports
 from .control import ControlError, Controller
@@ -37,6 +39,7 @@ COMMANDS = [
     "stats",
     "timings",
     "results",
+    "test",
     "live",
     "account",
     "config",
@@ -58,6 +61,19 @@ def watch_match(controller):
     try:
         pages.live_page(controller.attach())
     except ControlError as problem:
+        ui.error(str(problem))
+
+
+def test_strategy(controller, rounds):
+    """Test the strategy in Sandbox on `rounds`, such as "20-40", for the `test` command."""
+    first, _, last = rounds.partition("-")
+    try:
+        if not (first.isdigit() and (last or first).isdigit()):
+            raise ControlError("Give the rounds as FIRST-LAST, such as 20-40.")
+        reports.show_test(controller.test(controller.cfg["strategy"], int(first), int(last or first)))
+    except inputs.Stop:
+        ui.warn("Stopped by you.")
+    except (ControlError, RuntimeError) as problem:
         ui.error(str(problem))
 
 
@@ -95,7 +111,8 @@ def parser():
     found.add_argument("--runs", type=int, help="run: stop after this many matches")
     found.add_argument("--hours", type=float, help="run: stop after this many hours (overrides the saved limit)")
     found.add_argument("--towers", type=towers.parse_plan, help='run: towers to farm, e.g. "druid:2-0-5 ace:2-0-5"')
-    found.add_argument("--strategy", help="run, calibrate: use this strategy instead of the saved one")
+    found.add_argument("--strategy", help="run, calibrate, test: use this strategy instead of the saved one")
+    found.add_argument("--rounds", default="1-40", metavar="FIRST-LAST", help="test: the rounds to send")
     found.add_argument("--copy", metavar="NAME", help="strategies: copy NAME into your folder to edit it")
     found.add_argument("--mcp", metavar="PORT", type=int, nargs="?", const=mcp_server.DEFAULT_PORT,
                        help="menu, run: also serve MCP on 127.0.0.1:PORT")  # fmt: skip
@@ -109,7 +126,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     cfg = settings.load()
     towers.configure(cfg["keys"])
-    if args.strategy and args.command in ("run", "calibrate"):
+    if args.strategy and args.command in ("run", "calibrate", "test"):
         cfg["strategy"] = args.strategy  # for this run only; saved only if the command saves anyway
     controller = Controller(cfg, live_input=args.live)
     if args.command == "mcp":
@@ -132,6 +149,7 @@ def main(argv=None):
         "stats": reports.show_stats,
         "timings": lambda: reports.show_timings(cfg),
         "results": reports.show_results,
+        "test": lambda: test_strategy(controller, args.rounds),
         "live": lambda: watch_match(controller),
         "account": lambda: pages.show_everything(controller),
         "config": lambda: show_config(cfg),

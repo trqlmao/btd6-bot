@@ -41,6 +41,7 @@ The repository is private for now, so these links need access to resolve.
 - [play/actions.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/actions.py): What the bot can do inside a match: place, upgrade, sell, retarget.
 - [play/navigator.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/navigator.py): Move between the home screen and a match, one verified click at a time.
 - [play/recorder.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/recorder.py): Record a strategy while the user plays a match.
+- [play/sandbox.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/sandbox.py): Tests a strategy in Sandbox, round by round.
 - [play/runner.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/runner.py): Play one match by running a strategy's steps.
 - [play/safety.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/safety.py): Account safety: when the bot may play, for how long, and when it must stop.
 - [play/session.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/src/btd6_bot/play/session.py): A farming session: which tower to farm next, when to stop, what happened.
@@ -122,6 +123,7 @@ The repository is private for now, so these links need access to resolve.
 - [test_rules_edges.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_rules_edges.py): Edge cases of the pure rules: bad reads and odd input never reach the arithmetic.
 - [test_screens.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_screens.py): Screen probes against made-up pictures.
 - [test_settings.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_settings.py): Config defaults, migration of older layouts, and the run history.
+- [test_sandbox.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_sandbox.py): Testing a strategy in a fake Sandbox.
 - [test_trials.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_trials.py): Measuring a match and comparing strategies.
 - [test_timing.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_timing.py): Match timings, their averages and the timings page.
 - [test_towers.py](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/tests/test_towers.py): Tower names, upgrade notation, game ids and key bindings.
