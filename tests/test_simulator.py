@@ -122,3 +122,36 @@ def test_a_plan_out_of_lives_is_dropped_and_one_that_holds_is_played_out():
     dead, held = simulator.results(out.stdout)
     assert sum(dead.values()) >= 5 and 2 not in dead
     assert held == {1: 0, 2: 0}
+
+
+def test_a_wall_of_fire_stays_and_a_shuriken_turns():
+    fire = {"InstantModel": {}, "AgeModel": {"lifespan": 5.4}}
+    assert simulator.flight(fire, 50) == (simulator.INSTANT, 0, 5.4, 0)
+    shuriken = {
+        "TravelStraitModel": {"speed": 300.0, "lifespan": 0.6},
+        "TrackTargetWithinTimeModel": {"turnRate": 999.0},
+    }
+    assert simulator.flight(shuriken, 50) == (simulator.HOMING, 300.0, 0.6, 999.0)
+
+
+@built
+def test_fire_that_refills_burns_on_after_its_pierce_is_spent():
+    refills = [node("ClearHitBloonsModel", {"interval": 0.1}), node("RefreshPierceModel", {"interval": 0.1})]
+    lasting = [node("InstantModel"), node("AgeModel", {"lifespan": 9.0})]
+    rounds = [[("Red", 1, 0.0, 0.0)]]
+    once = tower(damage=5.0, shots=0.01, extra=lasting)
+    assert simulate(rounds, [once], [tower(damage=5.0, shots=0.01, extra=[*lasting, *refills])]) == [{1: 10}, {1: 0}]
+
+
+@built
+def test_an_ability_fires_once_and_heat_helps_the_towers_around():
+    bolt = tower(damage=1.0)["build"]["tree"]["children"]["behaviors"][0]
+    ability = node("AbilityModel", {"cooldown": 99.0}, behaviors=[
+        node("ActivateAttackModel", {"isOneShot": True}, behaviors=[bolt])])  # fmt: skip
+    tree = node("TowerModel", {"range": 40.0}, behaviors=[ability])
+    arsenal = simulator.Arsenal()
+    (one,), turbos = arsenal.of(tree)
+    assert one["ability"] == 99.0 and one["span"] < simulator.ONE_STEP and not turbos
+    heat = node("PierceUpTowersModel", {"increase": 1.0, "lifespan": 8.0})
+    arsenal.of(tower(extra=[heat, node("HeatItUpDamageBuffModel")])["build"]["tree"])
+    assert "heat 1.0 1 8.0" in arsenal.lines()

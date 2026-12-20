@@ -1,6 +1,6 @@
 //! One round being played.
 
-use crate::input::{Meets, Move, Path, Shot, Unit, When, World};
+use crate::input::{Aim, Meets, Move, Path, Shot, Unit, Weapon, When, World};
 
 const STEP: f64 = 1.0 / 60.0;
 const LONGEST: f64 = 400.0; // seconds after which a round is given up
@@ -49,6 +49,29 @@ struct Origin {
     camo: bool,
     pops_all: bool,
     crit: f64,
+    damage: f64, // on top of its own
+    pierce: f64,
+}
+
+/// When a weapon may fire again.
+#[derive(Clone, Copy, Default)]
+struct Timer {
+    ready: f64,
+    fired: usize,
+    due: usize, // shots of the first weapon after which this one follows
+    until: f64, // end of the ability it is part of
+    again: f64,
+}
+
+/// What changes about a tower during a round.
+#[derive(Default)]
+struct State {
+    timers: Vec<Timer>,
+    heat_end: f64,
+    heat_damage: f64,
+    heat_pierce: f64,
+    turbo_end: f64,
+    turbo_ready: f64,
 }
 
 struct Flying {
@@ -106,9 +129,19 @@ impl<'a> Round<'a> {
             self.spare.push(one.hit);
         }
         (self.tick, self.now, self.next_id) = (0, 0.0, 0);
-        let mut ready: Vec<Vec<(f64, usize)>> = units
+        let mut states: Vec<State> = units
             .iter()
-            .map(|unit| vec![(0.0, 0); unit.weapons.len()])
+            .map(|unit| State {
+                timers: unit
+                    .weapons
+                    .iter()
+                    .map(|weapon| Timer {
+                        due: weapon.after,
+                        ..Timer::default()
+                    })
+                    .collect(),
+                ..State::default()
+            })
             .collect();
         let (mut sent, mut lost, mut touched) = (0, 0.0, Vec::new());
         while (sent < coming.len() || !self.bloons.is_empty()) && self.now < LONGEST && lost < most
@@ -120,7 +153,7 @@ impl<'a> Round<'a> {
                 self.add(coming[sent].1, sent % world.paths.len(), 0.0);
                 sent += 1;
             }
-            self.shoot(units, &mut ready);
+            self.shoot(units, &mut states);
             self.flying.append(&mut self.made);
             if !self.flying.is_empty() {
                 self.fill_grid();
@@ -152,24 +185,61 @@ impl<'a> Round<'a> {
         }
     }
 
-    fn shoot(&mut self, units: &[&Unit], ready: &mut [Vec<(f64, usize)>]) {
-        for (unit, ready) in units.iter().zip(ready) {
-            for (weapon, (ready, fired)) in unit.weapons.iter().zip(ready) {
-                if *ready > self.now || self.flying.len() >= MOST_SHOTS {
+    fn shoot(&mut self, units: &[&Unit], states: &mut [State]) {
+        let now = self.now;
+        for number in 0..units.len() {
+            let unit = units[number];
+            if let Some(turbo) = &unit.turbo
+                && states[number].turbo_ready <= now
+                && unit
+                    .weapons
+                    .first()
+                    .is_some_and(|weapon| self.target(unit, weapon).is_some())
+            {
+                states[number].turbo_end = now + turbo.life;
+                states[number].turbo_ready = now + turbo.cooldown;
+            }
+            for (slot, weapon) in unit.weapons.iter().enumerate() {
+                let state = &states[number];
+                let timer = state.timers[slot];
+                let early = weapon.after > 0 && state.timers[0].fired < timer.due;
+                let resting = weapon.ability > 0.0 && timer.until <= now && timer.again > now;
+                if timer.ready > now || early || resting || self.flying.len() >= MOST_SHOTS {
                     continue;
                 }
-                let Some(first) = self.first(unit, weapon.camo) else {
+                let Some(target) = self.target(unit, weapon) else {
                     continue;
                 };
-                *ready = ready.max(self.now - STEP) + weapon.cooldown;
-                *fired += 1;
+                let turbo = unit.turbo.as_ref().filter(|_| state.turbo_end > now);
+                let heated = state.heat_end > now;
+                let fired = timer.fired + 1;
                 let crit = weapon.crit_every > 0 && fired.is_multiple_of(weapon.crit_every);
                 let origin = Origin {
                     camo: weapon.camo,
-                    pops_all: weapon.pops_all,
+                    pops_all: weapon.pops_all || heated,
                     crit: if crit { weapon.crit_damage } else { 0.0 },
+                    damage: turbo.map_or(0.0, |turbo| turbo.damage)
+                        + if heated { state.heat_damage } else { 0.0 },
+                    pierce: if heated { state.heat_pierce } else { 0.0 },
                 };
-                let target = self.bloons[first].at;
+                let cooldown = weapon.cooldown * turbo.map_or(1.0, |turbo| turbo.factor);
+                let due = states[number].timers[0].fired + weapon.after;
+                let timer = &mut states[number].timers[slot];
+                if weapon.ability > 0.0 && timer.until <= now {
+                    (timer.until, timer.again) = (now + weapon.span, now + weapon.ability);
+                }
+                timer.ready = timer.ready.max(now - STEP) + cooldown;
+                (timer.fired, timer.due) = (fired, due);
+                if let Some(heat) = &self.world.shots[weapon.shot].heat {
+                    let reach = self.world.shots[weapon.shot].radius;
+                    for (other, state) in units.iter().zip(states.iter_mut()) {
+                        if (other.at.0 - unit.at.0).hypot(other.at.1 - unit.at.1) <= reach {
+                            state.heat_end = now + heat.life;
+                            (state.heat_damage, state.heat_pierce) = (heat.damage, heat.pierce);
+                        }
+                    }
+                }
+                let target = self.bloons[target].at;
                 self.send(
                     (weapon.shot, weapon.count, weapon.angle),
                     origin,
@@ -181,25 +251,30 @@ impl<'a> Round<'a> {
         }
     }
 
-    /// The bloon furthest along that a weapon can shoot at.
-    fn first(&self, unit: &Unit, camo: bool) -> Option<usize> {
-        let mut found: Option<usize> = None;
+    /// The bloon a weapon shoots at: of those in sight the one its aim puts before the others.
+    fn target(&self, unit: &Unit, weapon: &Weapon) -> Option<usize> {
+        let mut found: Option<(usize, (f64, f64))> = None;
         for (index, bloon) in self.bloons.iter().enumerate() {
-            if !bloon.alive() || found.is_some_and(|best| bloon.along <= self.bloons[best].along) {
+            if !bloon.alive() || (bloon.camo && !weapon.camo) {
                 continue;
             }
-            if bloon.camo && !camo {
+            let rank = match weapon.aim {
+                Aim::First => (bloon.along, 0.0),
+                Aim::Last => (-bloon.along, 0.0),
+                Aim::Close => (-(bloon.at.0 - unit.at.0).hypot(bloon.at.1 - unit.at.1), 0.0),
+                Aim::Strong => (self.world.kinds[bloon.kind].lives, bloon.along),
+            };
+            if found.is_some_and(|(_, best)| rank <= best) {
                 continue;
             }
-            if unit
-                .sees
-                .iter()
-                .any(|&(path, a, b)| path == bloon.path && a <= bloon.along && bloon.along <= b)
-            {
-                found = Some(index);
+            let seen = |&(path, a, b): &(usize, f64, f64)| {
+                path == bloon.path && a <= bloon.along && bloon.along <= b
+            };
+            if unit.sees.iter().any(seen) {
+                found = Some((index, rank));
             }
         }
-        found
+        found.map(|(index, _)| index)
     }
 
     /// Sends off projectiles, given as (shot, count, angle), from `at` towards `target`.
@@ -228,7 +303,7 @@ impl<'a> Round<'a> {
                     let speed = (target.0 - at.0).hypot(target.1 - at.1) / life;
                     towards = (towards.0 * speed, towards.1 * speed);
                 }
-                Move::Instant => (from, life) = (target, 0.0),
+                Move::Instant => from = target,
                 Move::Returning => life = 2.0 * range / model.speed.max(1.0),
                 _ => {}
             }
@@ -241,7 +316,7 @@ impl<'a> Round<'a> {
                 towards,
                 age: 0.0,
                 life,
-                pierce: model.pierce,
+                pierce: model.pierce + origin.pierce,
                 next_make: 0.0,
                 cleared: 0.0,
                 hit,
@@ -257,6 +332,9 @@ impl<'a> Round<'a> {
         if model.rehit > 0.0 && flying.age - flying.cleared >= model.rehit {
             flying.cleared = flying.age;
             flying.hit.clear();
+            if model.refills {
+                flying.pierce = model.pierce + flying.origin.pierce;
+            }
         }
         for makes in model
             .makes
@@ -297,7 +375,7 @@ impl<'a> Round<'a> {
             };
             self.make(model, When::Touch, flying, from);
         }
-        if flying.pierce >= 1.0 && flying.age < flying.life {
+        if (flying.pierce >= 1.0 || model.refills) && flying.age < flying.life {
             return true;
         }
         self.make(model, When::End, flying, flying.at);
@@ -441,7 +519,7 @@ impl<'a> Round<'a> {
             .iter()
             .filter(|hurt| hurts(hurt.immune))
             .map(|hurt| {
-                hurt.damage.max(origin.crit)
+                (hurt.damage + origin.damage).max(origin.crit)
                     + if kind.blimp { hurt.blimp } else { 0.0 }
                     + if kind.ceramic { hurt.ceramic } else { 0.0 }
             })

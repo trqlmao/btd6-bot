@@ -5,16 +5,21 @@
 //! path                                            a track; its points follow
 //! point X Y
 //! group ROUND BLOON COUNT START END               seconds
-//! shot MOVE SPEED LIFE RADIUS PIERCE TURN REHIT MEETS   a projectile; MOVE counts through `Move`,
-//!                                                 MEETS through `Meets`
+//! shot MOVE SPEED LIFE RADIUS PIERCE TURN REHIT MEETS REFILLS   a projectile; MOVE counts through `Move`,
+//!                                                 MEETS through `Meets`; its pierce REFILLS at each REHIT
 //! hurt DAMAGE BLIMP_BONUS CERAMIC_BONUS IMMUNE    what its touch does
 //! burn DAMAGE EVERY LIFE IMMUNE
 //! slow FACTOR LIFE BLIMPS LAYERS FREEZES          LAYERS of a bloon it lasts for
+//! heat PIERCE DAMAGE LIFE                         helps the towers within its radius, which pop all
 //! strip                                           takes camo off
 //! makes WHEN SHOT COUNT ANGLE EVERY               projectiles it makes; WHEN counts through `When`
 //! unit FROM TO X Y RANGE                          a tower as it is in rounds FROM to TO
 //! sees PATH A B                                   a stretch of a path it sees
-//! weapon COOLDOWN CAMO POPS_ALL SHOT COUNT ANGLE CRIT_EVERY CRIT_DAMAGE
+//! turbo COOLDOWN LIFE FACTOR DAMAGE               an ability that multiplies its cooldowns for a while
+//! weapon COOLDOWN CAMO POPS_ALL SHOT COUNT ANGLE CRIT_EVERY CRIT_DAMAGE AIM ABILITY SPAN AFTER
+//!                                                 AIM counts through `Aim`; with ABILITY it only fires
+//!                                                 for SPAN seconds every ABILITY seconds, with AFTER
+//!                                                 once the first weapon has fired that many times
 //! lives LIVES                                     a plan that loses this many is not played on
 //! plan UNIT...                                    a defence, as the numbers of its units
 //! ```
@@ -44,6 +49,27 @@ pub enum Meets {
     NoBlimps,
     OnlyBlimps,
     Nothing,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Aim {
+    First,
+    Last,
+    Close,
+    Strong,
+}
+
+pub struct Heat {
+    pub pierce: f64,
+    pub damage: f64,
+    pub life: f64,
+}
+
+pub struct Turbo {
+    pub cooldown: f64,
+    pub life: f64,
+    pub factor: f64,
+    pub damage: f64,
 }
 
 pub struct Kind {
@@ -111,6 +137,8 @@ pub struct Shot {
     pub turn: f64,
     pub rehit: f64,
     pub meets: Meets,
+    pub refills: bool,
+    pub heat: Option<Heat>,
     pub hurts: Vec<Hurt>,
     pub burns: Vec<Burn>,
     pub slows: Vec<Slow>,
@@ -127,6 +155,10 @@ pub struct Weapon {
     pub angle: f64,
     pub crit_every: usize,
     pub crit_damage: f64,
+    pub aim: Aim,
+    pub ability: f64,
+    pub span: f64,
+    pub after: usize,
 }
 
 pub struct Unit {
@@ -136,6 +168,7 @@ pub struct Unit {
     pub range: f64,
     pub sees: Vec<(usize, f64, f64)>,
     pub weapons: Vec<Weapon>,
+    pub turbo: Option<Turbo>,
 }
 
 #[derive(Default)]
@@ -203,13 +236,15 @@ pub fn read(text: &str) -> World {
                     2 => Meets::OnlyBlimps,
                     _ => Meets::Nothing,
                 },
+                refills: n[8] != 0.0,
+                heat: None,
                 hurts: Vec::new(),
                 burns: Vec::new(),
                 slows: Vec::new(),
                 strips: false,
                 makes: Vec::new(),
             }),
-            "hurt" | "burn" | "slow" | "strip" | "makes" => {
+            "hurt" | "burn" | "slow" | "strip" | "heat" | "makes" => {
                 add_effect(world.shots.last_mut().expect("a shot first"), what, &n)
             }
             "lives" => world.lives = Some(n[0]),
@@ -223,7 +258,17 @@ pub fn read(text: &str) -> World {
                 range: n[4],
                 sees: Vec::new(),
                 weapons: Vec::new(),
+                turbo: None,
             }),
+            "turbo" => {
+                let unit = world.units.last_mut().expect("a unit first");
+                unit.turbo = Some(Turbo {
+                    cooldown: n[0],
+                    life: n[1],
+                    factor: n[2],
+                    damage: n[3],
+                });
+            }
             "sees" | "weapon" => {
                 let unit = world.units.last_mut().expect("a unit first");
                 if what == "sees" {
@@ -238,6 +283,15 @@ pub fn read(text: &str) -> World {
                         angle: n[5],
                         crit_every: n[6] as usize,
                         crit_damage: n[7],
+                        aim: match n[8] as u32 {
+                            0 => Aim::First,
+                            1 => Aim::Last,
+                            2 => Aim::Close,
+                            _ => Aim::Strong,
+                        },
+                        ability: n[9],
+                        span: n[10],
+                        after: n[11] as usize,
                     });
                 }
             }
@@ -274,6 +328,13 @@ fn add_effect(shot: &mut Shot, what: &str, n: &[f64]) {
             immune: n[3] as u32,
         }),
         "strip" => shot.strips = true,
+        "heat" => {
+            shot.heat = Some(Heat {
+                pierce: n[0],
+                damage: n[1],
+                life: n[2],
+            });
+        }
         "slow" => shot.slows.push(Slow {
             factor: n[0],
             life: n[1],

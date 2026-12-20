@@ -17,6 +17,7 @@ LONGEST_RANGE = 400.0  # world units; a sniper's is endless
 ONE_STEP = 1 / 60  # seconds
 STILL, STRAIGHT, HOMING, LOBBED, INSTANT, RETURNING = range(6)  # how a projectile moves, as input.rs numbers it
 ALL, NO_BLIMPS, ONLY_BLIMPS, NOTHING = range(4)  # what a projectile touches
+AIMS = {"first": 0, "last": 1, "close": 2, "strong": 3}
 TOUCH, END, INTERVAL = range(3)  # when a projectile makes others
 MAKES = {
     "CreateProjectileOnContactModel": TOUCH,
@@ -98,13 +99,14 @@ def flight(named, tower_range):
     life = straight.get("lifespan") or (named.get("AgeModel") or {}).get("lifespan") or ONE_STEP
     speed = straight.get("speed") or 0
     if "InstantModel" in named:
-        return INSTANT, 0, 0, 0
+        return INSTANT, 0, (named.get("AgeModel") or {}).get("lifespan") or 0, 0  # a wall of fire stays
     if "FollowPathModel" in named:  # a boomerang: its curve is taken for a way out and back
         return RETURNING, named["FollowPathModel"].get("speed") or tower_range, life, 0
     if "ArriveAtTargetModel" in named:
         return LOBBED, 0, named["ArriveAtTargetModel"].get("timeToTake") or ONE_STEP, 0
-    if "TrackTargetModel" in named and speed:
-        return HOMING, speed, life, named["TrackTargetModel"].get("turnRate") or 360
+    tracks = named.get("TrackTargetModel") or named.get("TrackTargetWithinTimeModel")
+    if tracks and speed:
+        return HOMING, speed, life, tracks.get("turnRate") or 360
     return (STRAIGHT if speed else STILL), speed, life, 0
 
 
@@ -146,6 +148,10 @@ class Arsenal:
         named = {part["class"]: part["values"] for part in parts}
         effects = [line for part in parts for line in self.effects(part, parts)]
         makes = [line for part in parts if part["class"] in MAKES for line in self.makes(part, tower_range)]
+        if "PierceUpTowersModel" in named:
+            heat = named["PierceUpTowersModel"]
+            more = int("HeatItUpDamageBuffModel" in named)  # the model does not say how much
+            effects.append(f"heat {heat.get('increase') or 0} {more} {heat.get('lifespan') or 0}")
         self.left_out.update(name for name in named if name in LEFT_OUT)
         if not effects and not makes:
             return None
@@ -155,9 +161,10 @@ class Arsenal:
         if linked is not None:
             radius = tower_range + (linked.get("projectileRadiusOffset") or 0)
         rehit = (named.get("ClearHitBloonsModel") or {}).get("interval") or 0
+        refills = int("RefreshPierceModel" in named)
         touches = meets([projectile, *parts])
         pierce = max(projectile["values"].get("pierce") or 1, 1)
-        lines = (f"shot {move} {speed} {life} {radius} {pierce} {turn} {rehit} {touches}", *effects, *makes)
+        lines = (f"shot {move} {speed} {life} {radius} {pierce} {turn} {rehit} {touches} {refills}", *effects, *makes)
         if lines not in self.known:
             self.known[lines] = len(self.shots)
             self.shots.append(lines)
@@ -210,29 +217,73 @@ class Arsenal:
         return [f"makes {MAKES[part['class']]} {one} {count} {angle} {every}" for one in numbers if one is not None]
 
     def of(self, tree):
-        """Return the weapons of a tower model as [(cooldown, whether it sees camo, the rest of its line)]."""
-        if id(tree) not in self.weapons:
-            self.weapons[id(tree)] = (tree, list(self.weapons_in(tree)))  # kept, so that its id stays its own
-        return self.weapons[id(tree)][1]
+        """Return (the weapons of a tower model, the lines of its abilities that are not weapons).
 
-    def weapons_in(self, tree):
-        """Yield the weapons for of()."""
-        for attack in damage.children(tree, "behaviors"):
-            if attack["class"] not in damage.ATTACKS:
+        A weapon is {"rate", "camo", "shot" (the middle of its line), "ability", "span", "after"}.
+        """
+        if id(tree) not in self.weapons:
+            found = [one for attack in self.attacks(tree) for one in self.weapons_in(tree, attack)]
+            self.weapons[id(tree)] = (tree, (found + list(self.abilities(tree)), self.turbos(tree)))
+        return self.weapons[id(tree)][1]  # the tree is kept with it, so that its id stays its own
+
+    @staticmethod
+    def attacks(node):
+        """Return the attacks among the behaviours of `node`."""
+        return [one for one in damage.children(node, "behaviors") if one["class"] in damage.ATTACKS]
+
+    def weapons_in(self, tree, attack):
+        """Yield the weapons of one attack, and after each the shots it adds every so often."""
+        reach = min(attack["values"].get("range") or tree["values"].get("range") or 0, LONGEST_RANGE)
+        for node in damage.children(attack, "weapons"):
+            parts = damage.children(node, "behaviors")
+            self.left_out.update(part["class"] for part in parts if part["class"] in LEFT_OUT)
+            crit = next((part["values"] for part in parts if part["class"] == "CritMultiplierModel"), None)
+            critical = f"{round((crit['lower'] + crit['upper']) / 2)} {crit['damage']}" if crit else "0 0"
+            yield from self.weapon(attack, node, node["values"].get("rate"), reach, critical)
+            for part in parts:
+                if part["class"] == "BonusProjectileAfterIntervalModel":
+                    after = int(part["values"].get("interval") or 1)
+                    yield from self.weapon(attack, part, part["values"].get("cooldown") or ONE_STEP, reach, after=after)
+
+    def weapon(self, attack, node, rate, reach, critical="0 0", after=0):
+        """Yield a weapon for each projectile of `node` that does something."""
+        count, angle = emission_of(node)
+        for made in damage.children(node, "projectile"):
+            number = self.add(made, reach)
+            if number is not None and rate:
+                filters = [*damage.children(attack, "behaviors"), made, *damage.children(made, "behaviors")]
+                yield {"rate": rate, "camo": not damage.blind(filters), "shot": f"{number} {count} {angle} {critical}",
+                       "ability": 0, "span": 0, "after": after}  # fmt: skip
+
+    def abilities(self, tree):
+        """Yield the weapons that abilities bring. They are used as soon as they are ready and see a bloon."""
+        for ability in damage.children(tree, "behaviors"):
+            if ability["class"] != "AbilityModel":
                 continue
-            reach = min(attack["values"].get("range") or tree["values"].get("range") or 0, LONGEST_RANGE)
-            for node in damage.children(attack, "weapons"):
-                parts = damage.children(node, "behaviors")
-                self.left_out.update(part["class"] for part in parts if part["class"] in LEFT_OUT)
-                crit = next((part["values"] for part in parts if part["class"] == "CritMultiplierModel"), None)
-                critical = f"{round((crit['lower'] + crit['upper']) / 2)} {crit['damage']}" if crit else "0 0"
-                count, angle = emission_of(node)
-                for made in damage.children(node, "projectile"):
-                    number = self.add(made, reach)
-                    if number is not None and node["values"].get("rate"):
-                        filters = [*damage.children(attack, "behaviors"), made, *damage.children(made, "behaviors")]
-                        rest = f"{number} {count} {angle} {critical}"
-                        yield node["values"]["rate"], not damage.blind(filters), rest
+            cooldown = ability["values"].get("cooldown") or FAR
+            for part in damage.children(ability, "behaviors"):
+                if part["class"] != "ActivateAttackModel":
+                    if part["class"] != "TurboModel" and not part["class"].startswith("Create"):
+                        self.left_out.add(part["class"])
+                    continue
+                span = part["values"].get("lifespan") or ONE_STEP
+                for attack in (one for one in damage.walk(part) if one["class"] in damage.ATTACKS):
+                    for one in self.weapons_in(tree, attack):
+                        once = part["values"].get("isOneShot") or one["rate"] > span
+                        yield {**one, "rate": ONE_STEP if once else one["rate"], "ability": cooldown,
+                               "span": ONE_STEP / 2 if once else span}  # fmt: skip
+
+    @staticmethod
+    def turbos(tree):
+        """Return the line for an ability that makes the tower itself faster, as a list."""
+        return [
+            f"turbo {ability['values'].get('cooldown') or FAR} {part['values'].get('lifespan') or 0} "
+            f"{part['values'].get('multiplier') or 1} {part['values'].get('extraDamage') or 0}"
+            for ability in damage.children(tree, "behaviors")
+            if ability["class"] == "AbilityModel"
+            for part in damage.children(ability, "behaviors")
+            if part["class"] == "TurboModel"
+        ][:1]
 
 
 def plan_line(now, teams, seen, arsenal):
@@ -259,19 +310,22 @@ def plan_line(now, teams, seen, arsenal):
 def unit(now, first, last, tower, build, aid, seen, arsenal):
     """Return the number of a tower that stands from round `first` to `last`, adding it to `arsenal` if it is new."""
     position = tower["position"]
-    key = (id(build["tree"]), position, aid, first, last)
+    aim = AIMS[tower.get("aim", "first")]
+    key = (id(build["tree"]), position, aid, first, last, aim)
     if key not in arsenal.placed:
         speed, sees, pops_all = aid
         where = (position, build["reach"], build["through_walls"] or build["reach"] > maker.EVERYWHERE)
         if where not in seen:
             seen[where] = [f"sees {path} {a} {b}" for path, a, b in sight(now, *where)]
-        weapons = [
-            f"weapon {rate / speed} {int(camo or sees)} {int(pops_all)} {rest}"
-            for rate, camo, rest in arsenal.of(build["tree"])
+        weapons, turbos = arsenal.of(build["tree"])
+        lines = [
+            f"weapon {one['rate'] / speed} {int(one['camo'] or sees)} {int(pops_all)} {one['shot']} "
+            f"{aim} {one['ability']} {one['span']} {one['after']}"
+            for one in weapons
         ]
         place = f"{position[0]} {position[1]} {min(build['reach'], LONGEST_RANGE)}"
         arsenal.placed[key] = len(arsenal.units)
-        arsenal.units.append([f"unit {first} {last} {place}", *seen[where], *weapons])
+        arsenal.units.append([f"unit {first} {last} {place}", *seen[where], *turbos, *lines])
     return arsenal.placed[key]
 
 
