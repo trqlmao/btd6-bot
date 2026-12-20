@@ -57,6 +57,7 @@ It only plays single-player.
 ## Docs
 
 [Getting started](docs/getting-started.md) ·
+[Simulator](docs/simulator.md) ·
 [Strategies](docs/strategies.md) ·
 [Configuration](docs/configuration.md) ·
 [How it works](docs/how-it-works.md) ·

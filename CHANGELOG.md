@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A simulator in Rust (`sim/`) that plays rounds against a defence without the
+  game, with heroes, abilities and targeting. `docs/simulator.md` says how far
+  it can be trusted.
+- A strategy can name its `hero`. The bot picks it on the hero screen if you
+  own it, and never buys one.
+- Strategies can wait for a number of one bloon (`wait` with `bloon`), and stop
+  an ability that repeats (`ability` with `stop`).
 - `btd6-bot engine --map M --difficulty D` plays real matches by itself,
   learns how strong a defence each round needs, and keeps the best strategy.
   What it learned is saved after every match, and `btd6-bot solves` lists it.

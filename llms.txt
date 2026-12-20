@@ -11,6 +11,7 @@ The repository is private for now, so these links need access to resolve.
 - [README](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/README.md): Overview, features, quickstart, links to the guides.
 - [Getting started](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/getting-started.md): Install, first use, keys, commands, troubleshooting.
 - [Strategies](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/strategies.md): The bundled strategy, writing one, every step.
+- [Simulator](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/simulator.md): The Rust round simulator, how accurate it is, and what it leaves out.
 - [Configuration](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/configuration.md): Every setting, towers and keys, XP targets, limits, user files.
 - [How it works](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/how-it-works.md): Memory reading, prices and monkey knowledge, match checks, probes, input.
 - [MCP server](https://raw.githubusercontent.com/trqlmao/btd6-bot/main/docs/mcp.md): Starting it, tools, live input, security.
