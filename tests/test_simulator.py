@@ -31,8 +31,8 @@ def tower(damage=1.0, pierce=1, camo=False, immune=0, shots=10.0, extra=()):
 def simulate(rounds, *plans):
     world = simulator.world_lines(MAP["tracks"], rounds, BLOONS, 1.0, 1, len(rounds))
     arsenal, last = simulator.Arsenal(), len(rounds) + 1
-    plans = [simulator.plan_lines(MAP, dict.fromkeys(range(1, last), team), {}, arsenal) for team in plans]
-    lines = [*world, *arsenal.lines(), *(line for plan in plans for line in plan)]
+    plans = [simulator.plan_line(MAP, dict.fromkeys(range(1, last), team), {}, arsenal) for team in plans]
+    lines = [*world, *arsenal.lines(), *plans]
     out = subprocess.run([PROGRAM], input="\n".join(lines), capture_output=True, text=True, check=True)
     return simulator.results(out.stdout)
 
@@ -44,8 +44,9 @@ def test_a_tower_sees_one_stretch_of_a_straight_track():
 
 def test_a_tower_that_stays_the_same_is_one_unit():
     same, better = tower(), tower(damage=2.0)
-    lines = simulator.plan_lines(MAP, {1: [same], 2: [same], 3: [better]}, {}, simulator.Arsenal())
-    assert [line for line in lines if line.startswith("unit")] == ["unit 1 2 0 20 40.0", "unit 3 3 0 20 40.0"]
+    arsenal = simulator.Arsenal()
+    assert simulator.plan_line(MAP, {1: [same], 2: [same], 3: [better]}, {}, arsenal) == "plan 0 1"
+    assert [unit[0] for unit in arsenal.units] == ["unit 1 2 0 20 40.0", "unit 3 3 0 20 40.0"]
 
 
 def test_results_are_read_per_plan():
@@ -90,3 +91,21 @@ def test_a_projectile_is_kept_once_with_what_it_makes():
     arsenal.of(bomb)
     arsenal.of(tower(damage=0.0, extra=[boom])["build"]["tree"])
     assert len(arsenal.shots) == 2 and arsenal.shots[1][-1].startswith(f"makes {simulator.TOUCH} 0 1")
+
+
+@built
+def test_a_chill_outlasts_a_freeze_and_a_frozen_bloon_shrugs_off_darts():
+    freeze = node("FreezeModel", {"lifespan": 1.0, "layers": 1})
+    chill = node("SlowModel", {"multiplier": 0.5, "lifespan": 99.0, "layers": 1})
+    rounds = [[("Red", 1, 0.0, 0.0)]]
+    ice = tower(damage=0.0, shots=0.01, extra=[freeze, chill])
+    assert simulate(rounds, [ice]) == [{1: 10}]  # it is not frozen for good
+    always = {**tower(damage=0.0, shots=10.0, extra=[freeze]), "id": "ice1"}
+    with pytest.raises(AssertionError):  # frozen for good, so the round never ends and nothing gets through
+        assert simulate(rounds, [always, tower(immune=16)]) == [{1: 10}]
+
+
+def test_filters_say_what_a_projectile_touches():
+    assert simulator.meets([node("FilterOutTagModel", {"tag": "Moabs"})]) == simulator.NO_BLIMPS
+    assert simulator.meets([node("ProjectileFilterModel", filters=[node("FilterAllModel")])]) == simulator.NOTHING
+    assert simulator.meets([node("DamageModel")]) == simulator.ALL

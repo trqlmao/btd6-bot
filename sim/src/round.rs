@@ -1,6 +1,6 @@
 //! One round being played.
 
-use crate::input::{Move, Path, Shot, Unit, When, World};
+use crate::input::{Meets, Move, Path, Shot, Unit, When, World};
 
 const STEP: f64 = 1.0 / 60.0;
 const LONGEST: f64 = 400.0; // seconds after which a round is given up
@@ -9,6 +9,7 @@ const COLUMNS: usize = 18;
 const ROWS: usize = 14;
 const MOST_SHOTS: usize = 4000; // projectiles in the air at which weapons hold their fire
 const MADE_RANGE: f64 = 60.0; // how far projectiles made by others may go before they turn around
+const FROZEN: u32 = 16; // the property a frozen bloon has on top of its own: sharp things do not hurt it
 const BEHIND: f64 = 2.0; // distance between the bloons that come out of one
 const BEHIND_IN_BLIMP: f64 = 6.0;
 
@@ -30,6 +31,10 @@ struct Bloon {
     burn_end: f64,
     slow: f64,
     slow_end: f64,
+    slow_layers: u32,
+    stop_end: f64,
+    stop_layers: u32,
+    frozen: bool,
 }
 
 impl Bloon {
@@ -336,6 +341,9 @@ impl<'a> Round<'a> {
     /// Lists in `touched` the bloons a projectile met on its way from `before`, in the order it met them.
     fn meet(&self, flying: &Flying, model: &Shot, before: Point, touched: &mut Vec<(f64, u32)>) {
         touched.clear();
+        if model.meets == Meets::Nothing {
+            return;
+        }
         let reach = model.radius + self.largest;
         let (left, top) = cell(
             before.0.min(flying.at.0) - reach,
@@ -351,7 +359,13 @@ impl<'a> Round<'a> {
                     let bloon = &self.bloons[index as usize];
                     let kind = &self.world.kinds[bloon.kind];
                     let near = model.radius + kind.radius;
+                    let spared = match model.meets {
+                        Meets::NoBlimps => kind.blimp,
+                        Meets::OnlyBlimps => !kind.blimp,
+                        _ => false,
+                    };
                     if !bloon.alive()
+                        || spared
                         || (bloon.camo && !flying.origin.camo)
                         || off_line(bloon.at, before, flying.at) > near * near
                         || flying.hit.contains(&bloon.id)
@@ -369,10 +383,18 @@ impl<'a> Round<'a> {
     /// What one projectile's touch does to a bloon.
     fn touch(&mut self, shot: &Shot, origin: Origin, index: usize, hit: &mut Vec<u32>) {
         let (now, kind) = (self.now, &self.world.kinds[self.bloons[index].kind]);
-        let hurts = |immune: u32| origin.pops_all || immune & kind.properties == 0;
+        let frozen = self.bloons[index].frozen && self.bloons[index].stop_end > now;
+        let properties = kind.properties | if frozen { FROZEN } else { 0 };
+        let hurts = |immune: u32| origin.pops_all || immune & properties == 0;
         let bloon = &mut self.bloons[index];
         bloon.camo &= !shot.strips;
         for slow in shot.slows.iter().filter(|slow| slow.blimps || !kind.blimp) {
+            if slow.factor == 0.0 {
+                bloon.frozen = slow.freezes || (bloon.frozen && bloon.stop_end > now);
+                bloon.stop_end = bloon.stop_end.max(now + slow.life);
+                bloon.stop_layers = slow.layers;
+                continue;
+            }
             let running = if bloon.slow_end > now {
                 bloon.slow
             } else {
@@ -380,6 +402,7 @@ impl<'a> Round<'a> {
             };
             if slow.factor <= running {
                 bloon.slow = slow.factor;
+                bloon.slow_layers = slow.layers;
                 bloon.slow_end = bloon.slow_end.max(now + slow.life);
             }
         }
@@ -434,6 +457,14 @@ impl<'a> Round<'a> {
             if kind.blimp {
                 continue;
             }
+            if gone.slow_layers > 1 {
+                (bloon.slow, bloon.slow_end) = (gone.slow, gone.slow_end);
+                bloon.slow_layers = gone.slow_layers - 1;
+            }
+            if gone.stop_layers > 1 {
+                (bloon.stop_end, bloon.frozen) = (gone.stop_end, gone.frozen);
+                bloon.stop_layers = gone.stop_layers - 1;
+            }
             (bloon.burn, bloon.burn_every) = (gone.burn, gone.burn_every);
             (bloon.burn_next, bloon.burn_end) = (gone.burn_next, gone.burn_end);
             if gone.health < 0.0 {
@@ -466,13 +497,14 @@ impl<'a> Round<'a> {
                 return false;
             }
             let (kind, path) = (&world.kinds[bloon.kind], &world.paths[bloon.path]);
-            bloon.along += kind.speed
-                * STEP
-                * if bloon.slow_end > now {
+            if bloon.stop_end <= now {
+                let slow = if bloon.slow_end > now {
                     bloon.slow
                 } else {
                     1.0
                 };
+                bloon.along += kind.speed * STEP * slow;
+            }
             let through = path.along.last().is_none_or(|&end| bloon.along >= end);
             if through {
                 lost += kind.lives;
@@ -501,6 +533,10 @@ impl<'a> Round<'a> {
             burn_end: 0.0,
             slow: 1.0,
             slow_end: 0.0,
+            slow_layers: 0,
+            stop_end: 0.0,
+            stop_layers: 0,
+            frozen: false,
         };
         put(&mut bloon, &self.world.paths[path]);
         self.bloons.push(bloon);

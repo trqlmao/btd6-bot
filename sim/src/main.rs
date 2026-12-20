@@ -14,6 +14,7 @@ mod round;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
+use std::time::Instant;
 
 fn main() {
     let mut text = String::new();
@@ -21,14 +22,16 @@ fn main() {
         .read_to_string(&mut text)
         .expect("stdin can be read");
     let world = input::read(&text);
+    let started = Instant::now();
     let mut rounds: Vec<usize> = world.groups.iter().map(|group| group.round).collect();
     rounds.sort_unstable();
     rounds.dedup();
     let jobs = world.plans.len() * rounds.len();
     let next = AtomicUsize::new(0);
     let mut results = vec![0.0; jobs];
-    let workers = thread::available_parallelism()
-        .map_or(1, |count| count.get())
+    let threads = std::env::args().nth(1).and_then(|count| count.parse().ok());
+    let workers = threads
+        .unwrap_or_else(|| thread::available_parallelism().map_or(1, |count| count.get()))
         .min(jobs.max(1));
     thread::scope(|scope| {
         let handles: Vec<_> = (0..workers)
@@ -43,6 +46,7 @@ fn main() {
                         let (plan, number) = (job / rounds.len(), rounds[job % rounds.len()]);
                         let units: Vec<_> = world.plans[plan]
                             .iter()
+                            .map(|&unit| &world.units[unit])
                             .filter(|unit| unit.from <= number && number <= unit.to)
                             .collect();
                         done.push((job, round::Round::new(&world).play(number, &units)));
@@ -56,6 +60,11 @@ fn main() {
             }
         }
     });
+    let took = started.elapsed().as_secs_f64();
+    eprintln!(
+        "{} plans in {took:.3} s on {workers} threads",
+        world.plans.len()
+    );
     let mut out = io::stdout().lock();
     for plan in results.chunks(rounds.len().max(1)) {
         let line: Vec<String> = rounds

@@ -5,16 +5,17 @@
 //! path                                            a track; its points follow
 //! point X Y
 //! group ROUND BLOON COUNT START END               seconds
-//! shot MOVE SPEED LIFE RADIUS PIERCE TURN REHIT   a projectile; MOVE counts through `Move`
+//! shot MOVE SPEED LIFE RADIUS PIERCE TURN REHIT MEETS   a projectile; MOVE counts through `Move`,
+//!                                                 MEETS through `Meets`
 //! hurt DAMAGE BLIMP_BONUS CERAMIC_BONUS IMMUNE    what its touch does
 //! burn DAMAGE EVERY LIFE IMMUNE
-//! slow FACTOR LIFE BLIMPS
+//! slow FACTOR LIFE BLIMPS LAYERS FREEZES          LAYERS of a bloon it lasts for
 //! strip                                           takes camo off
 //! makes WHEN SHOT COUNT ANGLE EVERY               projectiles it makes; WHEN counts through `When`
-//! plan                                            a new defence; what follows belongs to it
 //! unit FROM TO X Y RANGE                          a tower as it is in rounds FROM to TO
 //! sees PATH A B                                   a stretch of a path it sees
 //! weapon COOLDOWN CAMO POPS_ALL SHOT COUNT ANGLE CRIT_EVERY CRIT_DAMAGE
+//! plan UNIT...                                    a defence, as the numbers of its units
 //! ```
 //!
 //! `rules/simulator.py` writes them.
@@ -34,6 +35,14 @@ pub enum When {
     Touch,
     End,
     Interval,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Meets {
+    All,
+    NoBlimps,
+    OnlyBlimps,
+    Nothing,
 }
 
 pub struct Kind {
@@ -80,6 +89,8 @@ pub struct Slow {
     pub factor: f64,
     pub life: f64,
     pub blimps: bool,
+    pub layers: u32,
+    pub freezes: bool,
 }
 
 pub struct Makes {
@@ -98,6 +109,7 @@ pub struct Shot {
     pub pierce: f64,
     pub turn: f64,
     pub rehit: f64,
+    pub meets: Meets,
     pub hurts: Vec<Hurt>,
     pub burns: Vec<Burn>,
     pub slows: Vec<Slow>,
@@ -131,7 +143,8 @@ pub struct World {
     pub paths: Vec<Path>,
     pub groups: Vec<Group>,
     pub shots: Vec<Shot>,
-    pub plans: Vec<Vec<Unit>>,
+    pub units: Vec<Unit>,
+    pub plans: Vec<Vec<usize>>,
 }
 
 /// Reads the whole input. Panics with the line that makes no sense.
@@ -182,6 +195,12 @@ pub fn read(text: &str) -> World {
                 pierce: n[4],
                 turn: n[5],
                 rehit: n[6],
+                meets: match n[7] as u32 {
+                    0 => Meets::All,
+                    1 => Meets::NoBlimps,
+                    2 => Meets::OnlyBlimps,
+                    _ => Meets::Nothing,
+                },
                 hurts: Vec::new(),
                 burns: Vec::new(),
                 slows: Vec::new(),
@@ -191,8 +210,10 @@ pub fn read(text: &str) -> World {
             "hurt" | "burn" | "slow" | "strip" | "makes" => {
                 add_effect(world.shots.last_mut().expect("a shot first"), what, &n)
             }
-            "plan" => world.plans.push(Vec::new()),
-            "unit" => world.plans.last_mut().expect("a plan first").push(Unit {
+            "plan" => world
+                .plans
+                .push(n.iter().map(|&unit| unit as usize).collect()),
+            "unit" => world.units.push(Unit {
                 from: n[0] as usize,
                 to: n[1] as usize,
                 at: (n[2], n[3]),
@@ -201,11 +222,7 @@ pub fn read(text: &str) -> World {
                 weapons: Vec::new(),
             }),
             "sees" | "weapon" => {
-                let unit = world
-                    .plans
-                    .last_mut()
-                    .and_then(|plan| plan.last_mut())
-                    .expect("a unit first");
+                let unit = world.units.last_mut().expect("a unit first");
                 if what == "sees" {
                     unit.sees.push((n[0] as usize, n[1], n[2]));
                 } else {
@@ -258,6 +275,8 @@ fn add_effect(shot: &mut Shot, what: &str, n: &[f64]) {
             factor: n[0],
             life: n[1],
             blimps: n[2] != 0.0,
+            layers: n[3] as u32,
+            freezes: n[4] != 0.0,
         }),
         _ => shot.makes.push(Makes {
             when: match n[0] as u32 {

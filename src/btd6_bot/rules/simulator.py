@@ -16,6 +16,7 @@ FAR = 1e9
 LONGEST_RANGE = 400.0  # world units; a sniper's is endless
 ONE_STEP = 1 / 60  # seconds
 STILL, STRAIGHT, HOMING, LOBBED, INSTANT, RETURNING = range(6)  # how a projectile moves, as input.rs numbers it
+ALL, NO_BLIMPS, ONLY_BLIMPS, NOTHING = range(4)  # what a projectile touches
 TOUCH, END, INTERVAL = range(3)  # when a projectile makes others
 MAKES = {
     "CreateProjectileOnContactModel": TOUCH,
@@ -107,19 +108,37 @@ def flight(named, tower_range):
     return (STRAIGHT if speed else STILL), speed, life, 0
 
 
+def meets(nodes):
+    """Return which bloons the filters among `nodes` let a projectile touch."""
+    filters = [one for node in nodes for one in (node, *damage.children(node, "filters"))]
+    named = {one["class"] for one in filters}
+    if "FilterAllModel" in named:
+        return NOTHING  # it only carries what it makes
+    for one in filters:
+        if one["values"].get("tag") == BLIMPS and one["class"] == "FilterOutTagModel":
+            return NO_BLIMPS
+        if one["values"].get("tag") == BLIMPS and one["class"] == "FilterWithTagModel":
+            return ONLY_BLIMPS
+        if one["class"] == "FilterMoabModel":
+            return ONLY_BLIMPS if one["values"].get("flip") else NO_BLIMPS
+    return ALL
+
+
 class Arsenal:
-    """Turns the attacks of tower models into the simulator's projectiles, each kept once."""
+    """Turns towers into the simulator's projectiles and units, each kept once."""
 
     def __init__(self):
         """Start with no projectiles."""
         self.shots = []  # the lines of each
+        self.units = []  # the lines of each tower as it stands somewhere for some rounds
+        self.placed = {}  # what a unit is -> its number
         self.known = {}  # its lines -> its number
         self.weapons = {}  # id of a model tree -> (the tree, its weapons)
         self.left_out = set()  # classes in LEFT_OUT that came up
 
     def lines(self):
-        """Return the lines of every projectile."""
-        return [line for shot in self.shots for line in shot]
+        """Return the lines of every projectile and unit, which come before those of the plans."""
+        return [line for one in (*self.shots, *self.units) for line in one]
 
     def add(self, projectile, tower_range):
         """Return the number of a projectile, or None if neither it nor what it makes does anything."""
@@ -136,8 +155,9 @@ class Arsenal:
         if linked is not None:
             radius = tower_range + (linked.get("projectileRadiusOffset") or 0)
         rehit = (named.get("ClearHitBloonsModel") or {}).get("interval") or 0
+        touches = meets([projectile, *parts])
         pierce = max(projectile["values"].get("pierce") or 1, 1)
-        lines = (f"shot {move} {speed} {life} {radius} {pierce} {turn} {rehit}", *effects, *makes)
+        lines = (f"shot {move} {speed} {life} {radius} {pierce} {turn} {rehit} {touches}", *effects, *makes)
         if lines not in self.known:
             self.known[lines] = len(self.shots)
             self.shots.append(lines)
@@ -178,7 +198,8 @@ class Arsenal:
                 for one in parts
             )
             blimps = int(name == "SlowModel" and not spared)
-            return [f"slow {values.get('multiplier') or 0} {values.get('lifespan') or 0} {blimps}"]
+            lasts, layers = values.get("lifespan") or 0, min(values.get("layers") or 1, 999)
+            return [f"slow {values.get('multiplier') or 0} {lasts} {blimps} {layers} {int(name == 'FreezeModel')}"]
         return []
 
     def makes(self, part, tower_range):
@@ -214,41 +235,44 @@ class Arsenal:
                         yield node["values"]["rate"], not damage.blind(filters), rest
 
 
-def plan_lines(now, teams, seen, arsenal):
-    """Return the lines of one defence, given as {round: team} with teams as Maker.team.
+def plan_line(now, teams, seen, arsenal):
+    """Return the line of one defence, given as {round: team} with teams as Maker.team.
 
-    `seen` keeps what sight() found between calls. The projectiles go into
+    `seen` keeps what sight() found between calls. The towers go into
     `arsenal`, whose lines() have to be sent before those of the plans.
     """
-    units = {}  # (tower, what it is then) -> [first round, last round, its place, its lines]
+    spans = {}  # (tower, what it is then) -> [first round, last round, tower, build, aid]
     for number, team in sorted(teams.items()):
         for tower in team:
             build = maker.Maker.at_round(tower, number)
             if "support" in build:
                 continue
-            speed, sees, pops_all = aid = maker.Maker.aid(team, tower["position"])
+            aid = maker.Maker.aid(team, tower["position"])
             key = (tower["id"], id(build), aid)
-            if key in units and units[key][1] == number - 1:
-                units[key][1] = number
-                continue
-            where = (tower["position"], build["reach"], build["through_walls"] or build["reach"] > maker.EVERYWHERE)
-            if where not in seen:
-                seen[where] = [f"sees {path} {a} {b}" for path, a, b in sight(now, *where)]
-            weapons = [
-                f"weapon {rate / speed} {int(camo or sees)} {int(pops_all)} {rest}"
-                for rate, camo, rest in arsenal.of(build["tree"])
-            ]
-            (x, y), reach = tower["position"], min(build["reach"], LONGEST_RANGE)
-            units[(*key, number) if key in units else key] = [
-                number,
-                number,
-                f"{x} {y} {reach}",
-                [*seen[where], *weapons],
-            ]
-    return [
-        "plan",
-        *(line for first, last, at, lines in units.values() for line in (f"unit {first} {last} {at}", *lines)),
-    ]
+            if key in spans and spans[key][1] == number - 1:
+                spans[key][1] = number
+            else:
+                spans[(*key, number) if key in spans else key] = [number, number, tower, build, aid]
+    return " ".join(["plan", *(str(unit(now, *span, seen, arsenal)) for span in spans.values())])
+
+
+def unit(now, first, last, tower, build, aid, seen, arsenal):
+    """Return the number of a tower that stands from round `first` to `last`, adding it to `arsenal` if it is new."""
+    position = tower["position"]
+    key = (id(build["tree"]), position, aid, first, last)
+    if key not in arsenal.placed:
+        speed, sees, pops_all = aid
+        where = (position, build["reach"], build["through_walls"] or build["reach"] > maker.EVERYWHERE)
+        if where not in seen:
+            seen[where] = [f"sees {path} {a} {b}" for path, a, b in sight(now, *where)]
+        weapons = [
+            f"weapon {rate / speed} {int(camo or sees)} {int(pops_all)} {rest}"
+            for rate, camo, rest in arsenal.of(build["tree"])
+        ]
+        place = f"{position[0]} {position[1]} {min(build['reach'], LONGEST_RANGE)}"
+        arsenal.placed[key] = len(arsenal.units)
+        arsenal.units.append([f"unit {first} {last} {place}", *seen[where], *weapons])
+    return arsenal.placed[key]
 
 
 def results(text):
