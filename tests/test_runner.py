@@ -584,3 +584,10 @@ def test_the_match_is_looked_at_more_often_while_an_ability_repeats(ability_play
     game.end_after = 6
     assert run.run() == "victory"
     assert waits and set(waits) == {runner.CLOSE_DELAY}
+
+
+def test_a_repeated_ability_can_be_stopped(ability_play):
+    run, game = ability_play([{**PHOENIX, "repeat": True}, {**PHOENIX, "stop": True}])
+    game.end_after = 6
+    assert run.run() == "victory"
+    assert game.keys == []

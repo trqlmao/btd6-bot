@@ -164,8 +164,8 @@ class Arsenal:
         makes = [line for part in parts if part["class"] in MAKES for line in self.makes(part, tower_range)]
         if "PierceUpTowersModel" in named:
             heat = named["PierceUpTowersModel"]
-            more = int("HeatItUpDamageBuffModel" in named)  # the model does not say how much
-            effects.append(f"heat {heat.get('increase') or 0} {more} {heat.get('lifespan') or 0}")
+            # Measured in a match: one more pierce and no immunity, but the damage stays the same
+            effects.append(f"heat {heat.get('increase') or 0} 0 {heat.get('lifespan') or 0}")
         self.left_out.update(name for name in named if name in LEFT_OUT)
         if not effects and not makes:
             return None

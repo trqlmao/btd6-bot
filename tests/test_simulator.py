@@ -154,7 +154,7 @@ def test_an_ability_fires_once_and_heat_helps_the_towers_around():
     assert one["ability"] == 99.0 and one["span"] < simulator.ONE_STEP and not turbos
     heat = node("PierceUpTowersModel", {"increase": 1.0, "lifespan": 8.0})
     arsenal.of(tower(extra=[heat, node("HeatItUpDamageBuffModel")])["build"]["tree"])
-    assert "heat 1.0 1 8.0" in arsenal.lines()
+    assert "heat 1.0 0 8.0" in arsenal.lines()
 
 
 @built

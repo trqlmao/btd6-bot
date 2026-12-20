@@ -17,6 +17,7 @@ Steps, in the order they are written:
     wait     bloon, [count]         until that many of a bloon, by its name in the game, are on the track
     target   tower, presses         cycle a tower's targeting
     ability  tower, name, [repeat]  use an ability once ready, or whenever it is ready
+    ability  tower, name, stop      no longer use an ability that repeats
     ability  key                    press an ability key
     sell     tower                  sell a tower
     remove   obstacle, [cash]       pay to remove an obstacle, by its name in the game
@@ -46,7 +47,7 @@ STEPS = {
     "start": (set(), set()),
     "wait": (set(), {"round", "cash", "seconds", "until", "bloon", "count"}),
     "target": ({"tower"}, {"presses", "mode"}),
-    "ability": (set(), {"key", "tower", "name", "repeat"}),
+    "ability": (set(), {"key", "tower", "name", "repeat", "stop"}),
     "sell": ({"tower"}, set()),
     "shuffle": ({"steps"}, set()),
     "remove": (set(), {"obstacle", "spot", "confirm", "cash"}),
@@ -139,7 +140,11 @@ def check_step(step, declared, where):
         raise Invalid(f'{where} (wait): until can only be "end"')
     if kind == "target" and len(given & {"presses", "mode"}) > 1:
         raise Invalid(f"{where} (target): give presses or mode, not both")
-    if kind == "ability" and given - {"repeat"} != {"tower", "name"} and given != {"key"}:
+    if (
+        kind == "ability"
+        and given - {"repeat"} != {"tower", "name"}
+        and given not in ({"key"}, {"tower", "name", "stop"})
+    ):
         raise Invalid(f"{where} (ability): give either key, or both tower and name")
     if kind == "remove" and given - {"cash"} not in ({"obstacle"}, {"spot", "confirm"}):
         raise Invalid(f"{where} (remove): give either obstacle, or both spot and confirm")

@@ -200,6 +200,9 @@ class Runner:
         if tower not in self.placed:
             return None
         tower_id = self.actions.ids.get(point_key(self.placed[tower]))
+        if step.get("stop"):
+            self.repeated = [one for one in self.repeated if one != (tower_id, name)]
+            return None
         slot = self.actions.ability_slot(tower_id, name)
         if slot is None or slot["key"] is None:
             ui.warn(f"{tower} has no ability '{name}' the bot can use, left alone")
