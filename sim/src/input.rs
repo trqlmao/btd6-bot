@@ -15,6 +15,7 @@
 //! unit FROM TO X Y RANGE                          a tower as it is in rounds FROM to TO
 //! sees PATH A B                                   a stretch of a path it sees
 //! weapon COOLDOWN CAMO POPS_ALL SHOT COUNT ANGLE CRIT_EVERY CRIT_DAMAGE
+//! lives LIVES                                     a plan that loses this many is not played on
 //! plan UNIT...                                    a defence, as the numbers of its units
 //! ```
 //!
@@ -145,6 +146,7 @@ pub struct World {
     pub shots: Vec<Shot>,
     pub units: Vec<Unit>,
     pub plans: Vec<Vec<usize>>,
+    pub lives: Option<f64>,
 }
 
 /// Reads the whole input. Panics with the line that makes no sense.
@@ -210,6 +212,7 @@ pub fn read(text: &str) -> World {
             "hurt" | "burn" | "slow" | "strip" | "makes" => {
                 add_effect(world.shots.last_mut().expect("a shot first"), what, &n)
             }
+            "lives" => world.lives = Some(n[0]),
             "plan" => world
                 .plans
                 .push(n.iter().map(|&unit| unit as usize).collect()),

@@ -109,3 +109,16 @@ def test_filters_say_what_a_projectile_touches():
     assert simulator.meets([node("FilterOutTagModel", {"tag": "Moabs"})]) == simulator.NO_BLIMPS
     assert simulator.meets([node("ProjectileFilterModel", filters=[node("FilterAllModel")])]) == simulator.NOTHING
     assert simulator.meets([node("DamageModel")]) == simulator.ALL
+
+
+@built
+def test_a_plan_out_of_lives_is_dropped_and_one_that_holds_is_played_out():
+    rounds = [[("Red", 30, 0.0, 10.0)], [("Red", 1, 0.0, 0.0)]]
+    world = simulator.world_lines(MAP["tracks"], rounds, BLOONS, 1.0, 1, 2)
+    arsenal = simulator.Arsenal()
+    plans = [simulator.plan_line(MAP, dict.fromkeys((1, 2), team), {}, arsenal) for team in ([], [tower(damage=100.0)])]
+    text = "\n".join([*world, *arsenal.lines(), "lives 5", *plans])
+    out = subprocess.run([PROGRAM], input=text, capture_output=True, text=True, check=True)
+    dead, held = simulator.results(out.stdout)
+    assert sum(dead.values()) >= 5 and 2 not in dead
+    assert held == {1: 0, 2: 0}

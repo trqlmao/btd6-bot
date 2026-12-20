@@ -70,7 +70,9 @@ pub struct Round<'a> {
     flying: Vec<Flying>,
     made: Vec<Flying>,
     grid: Vec<Vec<u32>>,
-    largest: f64,
+    used: Vec<usize>, // the cells of the grid that hold bloons
+    largest: f64,     // radius of the largest bloon in the grid
+    tick: u32,
     now: f64,
     next_id: u32,
     spare: Vec<Vec<u32>>,
@@ -84,53 +86,70 @@ impl<'a> Round<'a> {
             flying: Vec::new(),
             made: Vec::new(),
             grid: vec![Vec::new(); COLUMNS * ROWS],
-            largest: world
-                .kinds
-                .iter()
-                .map(|kind| kind.radius)
-                .fold(0.0, f64::max),
+            used: Vec::new(),
+            largest: 0.0,
+            tick: 0,
             now: 0.0,
             next_id: 0,
             spare: Vec::new(),
         }
     }
 
-    /// Plays the round. Returns the lives it costs.
-    pub fn play(mut self, number: usize, units: &[&Unit]) -> f64 {
+    /// Plays a round of the bloons in `coming`, given as (second, kind). Returns the lives it costs.
+    ///
+    /// It stops as soon as `most` lives are lost. A `Round` can play any number of them in turn.
+    pub fn play(&mut self, coming: &[(f64, usize)], units: &[&Unit], most: f64) -> f64 {
         let world = self.world;
-        let mut coming: Vec<(f64, usize)> = Vec::new();
-        for group in world.groups.iter().filter(|group| group.round == number) {
-            let gap = (group.end - group.start) / (group.count.max(2) - 1) as f64;
-            coming.extend((0..group.count).map(|one| (group.start + gap * one as f64, group.kind)));
+        self.bloons.clear();
+        self.made.clear();
+        for one in self.flying.drain(..) {
+            self.spare.push(one.hit);
         }
-        coming.sort_by(|a, b| a.0.total_cmp(&b.0));
+        (self.tick, self.now, self.next_id) = (0, 0.0, 0);
         let mut ready: Vec<Vec<(f64, usize)>> = units
             .iter()
             .map(|unit| vec![(0.0, 0); unit.weapons.len()])
             .collect();
         let (mut sent, mut lost, mut touched) = (0, 0.0, Vec::new());
-        while (sent < coming.len() || !self.bloons.is_empty()) && self.now < LONGEST {
+        while (sent < coming.len() || !self.bloons.is_empty()) && self.now < LONGEST && lost < most
+        {
+            if self.bloons.is_empty() && self.flying.is_empty() {
+                self.skip_to(coming[sent].0);
+            }
             while sent < coming.len() && coming[sent].0 <= self.now {
                 self.add(coming[sent].1, sent % world.paths.len(), 0.0);
                 sent += 1;
             }
             self.shoot(units, &mut ready);
             self.flying.append(&mut self.made);
-            self.fill_grid();
-            let mut flying = std::mem::take(&mut self.flying);
-            flying.retain_mut(|one| {
-                let on = self.fly(one, &mut touched);
-                if !on {
-                    self.spare.push(std::mem::take(&mut one.hit));
-                }
-                on
-            });
-            self.flying = flying;
+            if !self.flying.is_empty() {
+                self.fill_grid();
+                let mut flying = std::mem::take(&mut self.flying);
+                flying.retain_mut(|one| {
+                    let on = self.fly(one, &mut touched);
+                    if !on {
+                        self.spare.push(std::mem::take(&mut one.hit));
+                    }
+                    on
+                });
+                self.flying = flying;
+            }
             self.burn();
-            self.now += STEP;
+            self.tick += 1;
+            self.now = f64::from(self.tick) * STEP;
             lost += self.walk();
         }
         lost
+    }
+
+    /// Goes on to the first step at or after `time`.
+    fn skip_to(&mut self, time: f64) {
+        self.tick = self.tick.max((time / STEP) as u32);
+        self.now = f64::from(self.tick) * STEP;
+        while self.now < time {
+            self.tick += 1;
+            self.now = f64::from(self.tick) * STEP;
+        }
     }
 
     fn shoot(&mut self, units: &[&Unit], ready: &mut [Vec<(f64, usize)>]) {
@@ -544,10 +563,18 @@ impl<'a> Round<'a> {
     }
 
     fn fill_grid(&mut self) {
-        self.grid.iter_mut().for_each(Vec::clear);
+        for at in self.used.drain(..) {
+            self.grid[at].clear();
+        }
+        self.largest = 0.0;
         for (index, bloon) in self.bloons.iter().enumerate() {
             let (column, row) = cell(bloon.at.0, bloon.at.1);
-            self.grid[row * COLUMNS + column].push(index as u32);
+            let at = row * COLUMNS + column;
+            if self.grid[at].is_empty() {
+                self.used.push(at);
+            }
+            self.grid[at].push(index as u32);
+            self.largest = self.largest.max(self.world.kinds[bloon.kind].radius);
         }
     }
 }
