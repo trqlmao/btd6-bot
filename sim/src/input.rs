@@ -16,10 +16,12 @@
 //! unit FROM TO X Y RANGE                          a tower as it is in rounds FROM to TO
 //! sees PATH A B                                   a stretch of a path it sees
 //! turbo COOLDOWN LIFE FACTOR DAMAGE               an ability that multiplies its cooldowns for a while
-//! weapon COOLDOWN CAMO POPS_ALL SHOT COUNT ANGLE CRIT_EVERY CRIT_DAMAGE AIM ABILITY SPAN AFTER
+//! weapon COOLDOWN CAMO POPS_ALL SHOT COUNT ANGLE CRIT_EVERY CRIT_DAMAGE AIM ABILITY SPAN AFTER HOLD
 //!                                                 AIM counts through `Aim`; with ABILITY it only fires
 //!                                                 for SPAN seconds every ABILITY seconds, with AFTER
-//!                                                 once the first weapon has fired that many times
+//!                                                 once the first weapon has fired that many times;
+//!                                                 it stays silent for the first HOLD seconds
+//! drops X Y                                       where weapons that aim at the track hit it
 //! lives LIVES                                     a plan that loses this many is not played on
 //! plan UNIT...                                    a defence, as the numbers of its units
 //! ```
@@ -57,6 +59,7 @@ pub enum Aim {
     Last,
     Close,
     Strong,
+    Track,
 }
 
 pub struct Heat {
@@ -159,6 +162,7 @@ pub struct Weapon {
     pub ability: f64,
     pub span: f64,
     pub after: usize,
+    pub hold: f64,
 }
 
 pub struct Unit {
@@ -169,6 +173,7 @@ pub struct Unit {
     pub sees: Vec<(usize, f64, f64)>,
     pub weapons: Vec<Weapon>,
     pub turbo: Option<Turbo>,
+    pub drops: (f64, f64),
 }
 
 #[derive(Default)]
@@ -259,7 +264,9 @@ pub fn read(text: &str) -> World {
                 sees: Vec::new(),
                 weapons: Vec::new(),
                 turbo: None,
+                drops: (n[2], n[3]),
             }),
+            "drops" => world.units.last_mut().expect("a unit first").drops = (n[0], n[1]),
             "turbo" => {
                 let unit = world.units.last_mut().expect("a unit first");
                 unit.turbo = Some(Turbo {
@@ -287,11 +294,13 @@ pub fn read(text: &str) -> World {
                             0 => Aim::First,
                             1 => Aim::Last,
                             2 => Aim::Close,
-                            _ => Aim::Strong,
+                            3 => Aim::Strong,
+                            _ => Aim::Track,
                         },
                         ability: n[9],
                         span: n[10],
                         after: n[11] as usize,
+                        hold: n[12],
                     });
                 }
             }

@@ -136,6 +136,7 @@ impl<'a> Round<'a> {
                     .weapons
                     .iter()
                     .map(|weapon| Timer {
+                        ready: weapon.hold,
                         due: weapon.after,
                         ..Timer::default()
                     })
@@ -240,7 +241,11 @@ impl<'a> Round<'a> {
                         }
                     }
                 }
-                let target = self.bloons[target].at;
+                let target = if weapon.aim == Aim::Track {
+                    unit.drops
+                } else {
+                    self.bloons[target].at
+                };
                 self.send(
                     (weapon.shot, weapon.count, weapon.angle),
                     origin,
@@ -260,7 +265,7 @@ impl<'a> Round<'a> {
                 continue;
             }
             let rank = match weapon.aim {
-                Aim::First => (bloon.along, 0.0),
+                Aim::First | Aim::Track => (bloon.along, 0.0),
                 Aim::Last => (-bloon.along, 0.0),
                 Aim::Close => (-(bloon.at.0 - unit.at.0).hypot(bloon.at.1 - unit.at.1), 0.0),
                 Aim::Strong => (self.world.kinds[bloon.kind].lives, bloon.along),

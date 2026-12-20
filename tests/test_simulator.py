@@ -155,3 +155,18 @@ def test_an_ability_fires_once_and_heat_helps_the_towers_around():
     heat = node("PierceUpTowersModel", {"increase": 1.0, "lifespan": 8.0})
     arsenal.of(tower(extra=[heat, node("HeatItUpDamageBuffModel")])["build"]["tree"])
     assert "heat 1.0 1 8.0" in arsenal.lines()
+
+
+@built
+def test_an_ability_is_held_back_until_its_time():
+    bolt = tower(damage=10.0, pierce=99)["build"]["tree"]["children"]["behaviors"][0]
+    ability = node("AbilityModel", {"cooldown": 99.0, "displayName": "Bolt"}, behaviors=[
+        node("ActivateAttackModel", {"isOneShot": True}, behaviors=[bolt])])  # fmt: skip
+    tree = node("TowerModel", {"range": 40.0}, behaviors=[ability])
+    one = {**tower(), "build": {**tower()["build"], "tree": tree}}
+    rounds = [[("Red", 1, 0.0, 0.0)]]
+    assert simulate(rounds, [one], [{**one, "holds": {1: {"Bolt": 300.0}}}]) == [{1: 0}, {1: 10}]
+
+
+def test_the_nearest_point_of_the_track():
+    assert simulator.nearest_track({"tracks": [[(0, 0), (10, 0), (10, 10)]]}, (4, 3)) == (4, 0)

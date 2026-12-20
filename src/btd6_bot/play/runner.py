@@ -156,7 +156,9 @@ class Runner:
             inputs.tab_out()
 
     def step_wait(self, step):
-        """Wait for a round, a cash amount, some seconds, or the end of the match."""
+        """Wait for a round, a cash amount, some seconds, bloons of one kind, or the end of the match."""
+        if "bloon" in step:
+            return self.wait_for_bloons(step["bloon"], step.get("count", 1))
         if "seconds" in step:
             end = time.perf_counter() + step["seconds"]
             return self.watch(lambda state: time.perf_counter() >= end)
@@ -165,6 +167,18 @@ class Runner:
         if "cash" in step:
             return self.watch(lambda state: state["cash"] >= step["cash"])
         return self.watch(lambda state: False)
+
+    def wait_for_bloons(self, name, count):
+        """Wait until `count` bloons called `name` are on the track, at the longest until the round is over."""
+        began = (self.game.state() or {}).get("round")
+
+        def there(state):
+            if began is not None and state["round"] > began:
+                ui.warn(f"{count} {name} never showed in round {began}")
+                return True
+            return sum(bloon["name"] == name for bloon in read_game(self.game, "bloons") or []) >= count
+
+        return self.watch(there)
 
     def step_target(self, step):
         """Set a placed tower's targeting by name, or cycle it."""

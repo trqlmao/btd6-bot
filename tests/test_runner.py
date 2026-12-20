@@ -560,3 +560,18 @@ def test_the_cursor_rests_in_the_middle_of_the_farms(farm, monkeypatch):
     cursor[0] = {"fx": 0.31, "fy": 0.7}
     run.park(run.farm_centre())
     assert len(moves) == 1
+
+
+def test_a_wait_for_bloons_ends_when_enough_are_on_the_track_or_the_round_is_over(play):
+    run, game = play(0, [])
+    shown = iter([[], [{"name": "LeadCamo"}], [{"name": "LeadCamo"}, {"name": "Red"}, {"name": "LeadCamo"}]])
+    game.bloons = lambda: next(shown)
+    assert run.step_wait({"do": "wait", "bloon": "LeadCamo", "count": 2}) is None
+    assert next(shown, "all read") == "all read"
+
+    def nothing():
+        game.round = 2
+        return []
+
+    game.bloons = nothing
+    assert run.step_wait({"do": "wait", "bloon": "LeadCamo"}) is None

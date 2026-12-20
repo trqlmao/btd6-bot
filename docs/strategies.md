@@ -100,6 +100,7 @@ are in `src/btd6_bot/rules/towers.py`.
 | `start` | | Start the round on fast-forward |
 | `wait` | `round`, `cash`, `seconds` or `until = "end"` | Wait inside the match |
 | `target` | `tower`, `mode` or `presses` | Set a tower's targeting by name, such as `"Strong"`, or cycle it |
+| `wait` | `bloon`, `count` | Wait until `count` bloons (1 if left out) of that name, such as `LeadCamo`, are on the track, or the round is over |
 | `ability` | `tower`, `name`, `repeat` | Wait until the tower's ability is ready in a running round, then use it. `name` is the name in the game, such as `Turbo Charge`. With `repeat = true` the bot carries on with the next step and uses the ability whenever it is ready and the game has focus |
 | `ability` | `key` | Press an ability key |
 | `sell` | `tower` | Sell a tower |

@@ -18,6 +18,8 @@ ONE_STEP = 1 / 60  # seconds
 STILL, STRAIGHT, HOMING, LOBBED, INSTANT, RETURNING = range(6)  # how a projectile moves, as input.rs numbers it
 ALL, NO_BLIMPS, ONLY_BLIMPS, NOTHING = range(4)  # what a projectile touches
 AIMS = {"first": 0, "last": 1, "close": 2, "strong": 3}
+TRACK = 4  # aims at the point of the track nearest to the tower
+AT_TRACK = ("TargetSelectedPointModel", "TargetTrackOrDefaultModel")
 TOUCH, END, INTERVAL = range(3)  # when a projectile makes others
 MAKES = {
     "CreateProjectileOnContactModel": TOUCH,
@@ -79,6 +81,18 @@ def sight(now, position, reach, through_walls):
         if begun is not None:
             found.append((path, begun, at))
     return found
+
+
+def nearest_track(now, position):
+    """Return the point of the tracks nearest to `position`."""
+    found = []
+    for a, b in (pair for track in now["tracks"] for pair in pairwise(track)):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = dx * dx + dy * dy
+        part = ((position[0] - a[0]) * dx + (position[1] - a[1]) * dy) / length if length else 0
+        part = min(max(part, 0), 1)
+        found.append((a[0] + part * dx, a[1] + part * dy))
+    return min(found, key=lambda point: math.dist(point, position), default=position)
 
 
 def emission_of(node):
@@ -219,7 +233,8 @@ class Arsenal:
     def of(self, tree):
         """Return (the weapons of a tower model, the lines of its abilities that are not weapons).
 
-        A weapon is {"rate", "camo", "shot" (the middle of its line), "ability", "span", "after"}.
+        A weapon is {"rate", "camo", "shot" (the middle of its line), "ability", "span", "after",
+        "track" (whether it aims at the track), "name" (of its ability, or None)}.
         """
         if id(tree) not in self.weapons:
             found = [one for attack in self.attacks(tree) for one in self.weapons_in(tree, attack)]
@@ -253,7 +268,9 @@ class Arsenal:
             if number is not None and rate:
                 filters = [*damage.children(attack, "behaviors"), made, *damage.children(made, "behaviors")]
                 yield {"rate": rate, "camo": not damage.blind(filters), "shot": f"{number} {count} {angle} {critical}",
-                       "ability": 0, "span": 0, "after": after}  # fmt: skip
+                       "ability": 0, "span": 0, "after": after,
+                       "track": any(one["class"] in AT_TRACK for one in damage.children(attack, "behaviors")),
+                       "name": None}  # fmt: skip
 
     def abilities(self, tree):
         """Yield the weapons that abilities bring. They are used as soon as they are ready and see a bloon."""
@@ -270,7 +287,8 @@ class Arsenal:
                 for attack in (one for one in damage.walk(part) if one["class"] in damage.ATTACKS):
                     for one in self.weapons_in(tree, attack):
                         once = part["values"].get("isOneShot") or one["rate"] > span
-                        yield {**one, "rate": ONE_STEP if once else one["rate"], "ability": cooldown,
+                        yield {**one, "name": ability["values"].get("displayName"), "ability": cooldown,
+                               "rate": ONE_STEP if once else one["rate"],
                                "span": ONE_STEP / 2 if once else span}  # fmt: skip
 
     @staticmethod
@@ -299,19 +317,23 @@ def plan_line(now, teams, seen, arsenal):
             if "support" in build:
                 continue
             aid = maker.Maker.aid(team, tower["position"])
-            key = (tower["id"], id(build), aid)
+            hold = tuple(sorted(tower.get("holds", {}).get(number, {}).items()))
+            key = (tower["id"], id(build), aid, hold)
             if key in spans and spans[key][1] == number - 1:
                 spans[key][1] = number
             else:
-                spans[(*key, number) if key in spans else key] = [number, number, tower, build, aid]
+                spans[(*key, number) if key in spans else key] = [number, number, tower, build, aid, hold]
     return " ".join(["plan", *(str(unit(now, *span, seen, arsenal)) for span in spans.values())])
 
 
-def unit(now, first, last, tower, build, aid, seen, arsenal):
-    """Return the number of a tower that stands from round `first` to `last`, adding it to `arsenal` if it is new."""
+def unit(now, first, last, tower, build, aid, hold, seen, arsenal):
+    """Return the number of a tower that stands from round `first` to `last`, adding it to `arsenal` if it is new.
+
+    `hold` is ((ability, seconds it is held back in each of these rounds), ...).
+    """
     position = tower["position"]
     aim = AIMS[tower.get("aim", "first")]
-    key = (id(build["tree"]), position, aid, first, last, aim)
+    key = (id(build["tree"]), position, aid, first, last, aim, hold)
     if key not in arsenal.placed:
         speed, sees, pops_all = aid
         where = (position, build["reach"], build["through_walls"] or build["reach"] > maker.EVERYWHERE)
@@ -320,9 +342,12 @@ def unit(now, first, last, tower, build, aid, seen, arsenal):
         weapons, turbos = arsenal.of(build["tree"])
         lines = [
             f"weapon {one['rate'] / speed} {int(one['camo'] or sees)} {int(pops_all)} {one['shot']} "
-            f"{aim} {one['ability']} {one['span']} {one['after']}"
+            f"{TRACK if one['track'] else aim} {one['ability']} {one['span']} {one['after']} "
+            f"{dict(hold).get(one['name'], 0)}"
             for one in weapons
         ]
+        x, y = nearest_track(now, position)
+        lines.append(f"drops {x} {y}")
         place = f"{position[0]} {position[1]} {min(build['reach'], LONGEST_RANGE)}"
         arsenal.placed[key] = len(arsenal.units)
         arsenal.units.append([f"unit {first} {last} {place}", *seen[where], *turbos, *lines])

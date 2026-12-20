@@ -14,6 +14,7 @@ Steps, in the order they are written:
     free     type, spots, chance    place a tower that costs nothing
     start                           start the round on fast-forward
     wait     round | cash | seconds | until = "end"
+    wait     bloon, [count]         until that many of a bloon, by its name in the game, are on the track
     target   tower, presses         cycle a tower's targeting
     ability  tower, name, [repeat]  use an ability once ready, or whenever it is ready
     ability  key                    press an ability key
@@ -43,7 +44,7 @@ STEPS = {
     "spend": ({"type", "spots"}, {"upgrades"}),
     "free": ({"type", "spots"}, {"chance"}),
     "start": (set(), set()),
-    "wait": (set(), {"round", "cash", "seconds", "until"}),
+    "wait": (set(), {"round", "cash", "seconds", "until", "bloon", "count"}),
     "target": ({"tower"}, {"presses", "mode"}),
     "ability": (set(), {"key", "tower", "name", "repeat"}),
     "sell": ({"tower"}, set()),
@@ -132,8 +133,8 @@ def check_step(step, declared, where):
     for name in ("to", "upgrades"):
         if name in step and towers.upgrade_problem(step[name]):
             raise Invalid(f"{where} ({kind}): {name} = {step[name]}: {towers.upgrade_problem(step[name])}")
-    if kind == "wait" and len(given) != 1:
-        raise Invalid(f"{where} (wait): give exactly one of round, cash, seconds, until")
+    if kind == "wait" and len(given) != 1 and given != {"bloon", "count"} or given == {"count"}:
+        raise Invalid(f"{where} (wait): give exactly one of round, cash, seconds, until, bloon (with or without count)")
     if kind == "wait" and step.get("until", "end") != "end":
         raise Invalid(f'{where} (wait): until can only be "end"')
     if kind == "target" and len(given & {"presses", "mode"}) > 1:
