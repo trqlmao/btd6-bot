@@ -22,6 +22,7 @@ MEASURE_SECONDS = 10  # between two reads of what the towers did, besides one pe
 STALL_SECONDS = 60  # no round change for this long: assume an unseen popup
 STALL_LIMIT = 3  # stalls in a row without the round moving: the match is stuck
 POLL_DELAY = 2.0  # seconds between looks at the match while waiting
+CLOSE_DELAY = 0.3  # the same while an ability or a wait for bloons depends on the moment
 WATCH_MOVE_CHANCE = 0.2  # share of those waits in which the idle cursor may move
 TRIP_SECONDS = 6  # longest the cursor collects bananas before the match is looked at again
 BANANA_SPREAD = 0.008  # scatter around a banana, as a share of window height
@@ -178,7 +179,7 @@ class Runner:
                 return True
             return sum(bloon["name"] == name for bloon in read_game(self.game, "bloons") or []) >= count
 
-        return self.watch(there)
+        return self.watch(there, CLOSE_DELAY)
 
     def step_target(self, step):
         """Set a placed tower's targeting by name, or cycle it."""
@@ -211,7 +212,7 @@ class Runner:
             found = self.actions.ability_slot(tower_id, name)
             return found is None or bool(found["ready"] and not state.get("between_rounds"))
 
-        result = self.watch(ready)
+        result = self.watch(ready, CLOSE_DELAY)
         if not result and not self.actions.use_ability(tower_id, name):
             ui.warn(f"ability '{name}' of {tower} was not used")
         return result
@@ -383,8 +384,8 @@ class Runner:
             return "round is not advancing"
         return None
 
-    def watch(self, done):
-        """Poll the match until `done(state)`. Return the result if the match ends first.
+    def watch(self, done, delay=POLL_DELAY):
+        """Poll the match every `delay` seconds until `done(state)`. Return the result if the match ends first.
 
         The mouse stays the user's: the bot only clicks away a popup that
         pauses the match, and see `rest` for the idle cursor.
@@ -424,7 +425,7 @@ class Runner:
                     self.last_change = time.perf_counter()
                 else:
                     self.use_repeated(state)
-            self.rest()
+            self.rest(CLOSE_DELAY if self.repeated else delay)
         return records.TIMEOUT
 
     def measure(self, state):
@@ -435,8 +436,8 @@ class Runner:
             self.measured = now
             self.trial.look_at_towers(read_game(self.game, "towers"), read_game(self.game, "tower_stats"))
 
-    def rest(self):
-        """Wait until the next look at the match, collecting bananas or sometimes moving the cursor.
+    def rest(self, delay=POLL_DELAY):
+        """Wait `delay` seconds until the next look at the match, collecting bananas or sometimes moving the cursor.
 
         Only while no hand uses it (see motion.mouse_is_ours), so never
         while the user is tabbed out, which is timed here too.
@@ -448,11 +449,11 @@ class Runner:
         centre = self.farm_centre() if free and self.collect else None
         if centre:
             self.park(centre)
-            inputs.sleep(POLL_DELAY)
-        elif free and self.idle_moves and rand.chance(WATCH_MOVE_CHANCE):
-            inputs.idle(POLL_DELAY)
+            inputs.sleep(delay)
+        elif free and self.idle_moves and rand.chance(WATCH_MOVE_CHANCE * delay / POLL_DELAY):
+            inputs.idle(delay)
         else:
-            inputs.sleep(POLL_DELAY)
+            inputs.sleep(delay)
 
     def farm_centre(self):
         """Return the window point in the middle of the placed farms, or None with fewer than FARMS_TO_PARK."""

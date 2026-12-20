@@ -575,3 +575,12 @@ def test_a_wait_for_bloons_ends_when_enough_are_on_the_track_or_the_round_is_ove
 
     game.bloons = nothing
     assert run.step_wait({"do": "wait", "bloon": "LeadCamo"}) is None
+
+
+def test_the_match_is_looked_at_more_often_while_an_ability_repeats(ability_play, monkeypatch):
+    run, game = ability_play([{**PHOENIX, "repeat": True}])
+    waits = []
+    monkeypatch.setattr(run, "rest", waits.append)
+    game.end_after = 6
+    assert run.run() == "victory"
+    assert waits and set(waits) == {runner.CLOSE_DELAY}
