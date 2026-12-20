@@ -10,7 +10,7 @@
 //! hurt DAMAGE BLIMP_BONUS CERAMIC_BONUS IMMUNE    what its touch does
 //! burn DAMAGE EVERY LIFE IMMUNE
 //! slow FACTOR LIFE BLIMPS LAYERS FREEZES          LAYERS of a bloon it lasts for
-//! heat PIERCE DAMAGE LIFE                         helps the towers within its radius, which pop all
+//! heat PIERCE DAMAGE LIFE                         helps the other towers in its radius, which pop all
 //! strip                                           takes camo off
 //! makes WHEN SHOT COUNT ANGLE EVERY               projectiles it makes; WHEN counts through `When`
 //! unit FROM TO X Y RANGE                          a tower as it is in rounds FROM to TO

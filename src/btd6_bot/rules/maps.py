@@ -38,9 +38,7 @@ LEFT_ARROW = at(360, 560, MEDIUM)
 RIGHT_ARROW = at(2195, 560, MEDIUM)
 ARROWS = {"left": LEFT_ARROW, "right": RIGHT_ARROW}
 TILES = [at(x, y, LARGE) for y in (350, 760) for x in (714, 1280, 1845)]  # slots 0-5 of a page
-# The button on the home screen that opens the hero screen. None until it is
-# measured: the bot then asks the user to pick the hero.
-HEROES = None
+HEROES = at(705, 1285, MEDIUM)  # on the home screen
 # The hero screen before any scrolling: its tiles, the heroes they show, and
 # the button that picks the hero shown. For a hero not owned that same button
 # is UNLOCK and spends monkey money.

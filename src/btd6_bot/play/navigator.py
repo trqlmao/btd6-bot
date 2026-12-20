@@ -316,7 +316,7 @@ class Navigator:
             return
         if hero not in (heroes["owned"] or ()):
             raise RuntimeError(f"Stopped: the strategy needs {hero}, which is not unlocked.")
-        if maps.HEROES is None or hero not in maps.HERO_ORDER:
+        if hero not in maps.HERO_ORDER:  # further down the list, which the bot cannot scroll
             inputs.summon(f"pick {hero} and return home", lambda: self.picked_hero() == hero and self.at_home())
             return
         try:

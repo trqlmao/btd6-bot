@@ -232,8 +232,9 @@ impl<'a> Round<'a> {
                 (timer.fired, timer.due) = (fired, due);
                 if let Some(heat) = &self.world.shots[weapon.shot].heat {
                     let reach = self.world.shots[weapon.shot].radius;
-                    for (other, state) in units.iter().zip(states.iter_mut()) {
-                        if (other.at.0 - unit.at.0).hypot(other.at.1 - unit.at.1) <= reach {
+                    for (index, (other, state)) in units.iter().zip(states.iter_mut()).enumerate() {
+                        let away = (other.at.0 - unit.at.0).hypot(other.at.1 - unit.at.1);
+                        if index != number && away <= reach {
                             state.heat_end = now + heat.life;
                             (state.heat_damage, state.heat_pierce) = (heat.damage, heat.pierce);
                         }

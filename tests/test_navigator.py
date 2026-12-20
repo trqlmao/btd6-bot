@@ -216,9 +216,8 @@ def test_the_reader_gap_during_a_scene_switch_is_not_a_failure(menu_game, asked)
 
 
 @pytest.fixture
-def hero_game(menu_game, monkeypatch):
+def hero_game(menu_game):
     """A game at home with a hero screen: Psi is picked, Gwendolin and Sauda are owned, Ezili is not."""
-    monkeypatch.setattr(maps, "HEROES", maps.at(900, 1300, maps.SMALL))
     game = menu_game()
     game.hero = {"owned": {"Psi", "Gwendolin", "Sauda"}, "prices": {}, "selected": "Psi"}
     game.shown, game.order, game.bought, real = "Psi", list(maps.HERO_ORDER), [], game.menu_click
