@@ -233,7 +233,7 @@ class FakeMenus:
         if key != "esc" or self.swallowed():
             return
         back = {"MapSelectUI": "MainMenuUi", "DifficultySelectUI": "MapSelectUI", "ModeSelectUI": "DifficultySelectUI",
-                "HotkeysUI": "PauseScreenUI", "PauseScreenUI": None}  # fmt: skip
+                "HotkeysUI": "PauseScreenUI", "PauseScreenUI": None, "HeroDetailsUI": "MainMenuUi"}  # fmt: skip
         if self.screen is None and self.loaded:
             self._go("PauseScreenUI")
         elif self.screen in back:

@@ -267,6 +267,8 @@ class Session:
             inputs.call_user("starting a match")
             inputs.pick_mood()
             self.navigator.reach_home()
+            if plan.hero:
+                self.navigator.choose_hero(plan.hero)
             self.navigator.enter_match(plan.map, place, plan.difficulty, plan.mode)
         actions = Actions(self.game, place["spots"]["safe"])
         runner = Runner(

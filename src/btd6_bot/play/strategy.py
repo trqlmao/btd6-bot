@@ -67,6 +67,7 @@ class Strategy:
     mode: str
     towers: dict = field(default_factory=dict)  # id -> {"type", "spot", "upgrades"}
     steps: list = field(default_factory=list)
+    hero: str | None = None  # the game's id of the hero to pick before the match, such as "Gwendolin"
 
     def flat_steps(self):
         """Yield every step, including the ones inside a shuffle."""
@@ -190,6 +191,9 @@ def parse(key, data):
         if name not in data:
             raise Invalid(f"missing '{name}'")
     check(lambda mode: maps.mode_button(data["difficulty"], mode), data["mode"], "mode")
+    hero = data.get("hero")
+    if hero is not None and not (isinstance(hero, str) and hero.isalnum()):
+        raise Invalid('hero: needs the game\'s name of a hero, such as "Gwendolin"')
     declared = {}
     for tower_id, tower in data.get("towers", {}).items():
         if "type" not in tower or "spot" not in tower:
@@ -202,7 +206,7 @@ def parse(key, data):
     for index, step in enumerate(data["steps"]):
         check_step(step, declared, f"step {index + 1}")
     strategy = Strategy(
-        key, data.get("name", key), data["map"], data["difficulty"], data["mode"], declared, data["steps"]
+        key, data.get("name", key), data["map"], data["difficulty"], data["mode"], declared, data["steps"], hero
     )
     check_order(strategy)
     return strategy

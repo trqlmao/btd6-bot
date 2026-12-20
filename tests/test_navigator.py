@@ -212,6 +212,76 @@ def test_the_reader_gap_during_a_scene_switch_is_not_a_failure(menu_game, asked)
     assert asked[0] == []
 
 
+# -- heroes ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def hero_game(menu_game, monkeypatch):
+    """A game at home with a hero screen: Psi is picked, Gwendolin and Sauda are owned, Ezili is not."""
+    monkeypatch.setattr(maps, "HEROES", maps.at(900, 1300, maps.SMALL))
+    game = menu_game()
+    game.hero = {"owned": {"Psi", "Gwendolin", "Sauda"}, "prices": {}, "selected": "Psi"}
+    game.shown, game.order, game.bought, real = "Psi", list(maps.HERO_ORDER), [], game.menu_click
+
+    def click(point):
+        if game.screen == "MainMenuUi" and point is maps.HEROES:
+            game._go("HeroDetailsUI")
+        elif game.screen == "HeroDetailsUI" and point in maps.HERO_TILES:
+            game.shown = game.order[maps.HERO_TILES.index(point)]
+        elif game.screen == "HeroDetailsUI" and point is maps.HERO_SELECT:
+            if game.shown in game.hero["owned"]:
+                game.hero["selected"] = game.shown
+            else:
+                game.bought.append(game.shown)
+        else:
+            real(point)
+
+    game.menu_click = click
+    game.heroes = lambda: dict(game.hero)
+    game.hero_shown = lambda: game.shown if game.screen == "HeroDetailsUI" else None
+    return game
+
+
+def test_a_hero_is_picked_and_the_bot_comes_back_home(hero_game, asked):
+    navigator.Navigator({}, hero_game).choose_hero("Gwendolin")
+    assert hero_game.hero["selected"] == "Gwendolin" and hero_game.screen == "MainMenuUi"
+    assert not hero_game.bought and not asked[0]
+
+
+def test_a_hero_on_another_tile_is_searched_for(hero_game, asked):
+    hero_game.order.reverse()
+    navigator.Navigator({}, hero_game).choose_hero("Gwendolin")
+    assert hero_game.hero["selected"] == "Gwendolin" and not hero_game.bought
+
+
+def test_a_hero_already_picked_needs_no_click(hero_game, asked):
+    navigator.Navigator({}, hero_game).choose_hero("Psi")
+    assert hero_game.menu_clicks == [] and hero_game.screen == "MainMenuUi"
+
+
+def test_a_hero_that_is_not_owned_is_never_bought(hero_game, asked):
+    with pytest.raises(RuntimeError, match="not unlocked"):
+        navigator.Navigator({}, hero_game).choose_hero("Ezili")
+    assert hero_game.screen == "MainMenuUi" and not hero_game.bought
+
+
+def test_the_pick_button_is_left_alone_while_another_hero_shows(hero_game, asked):
+    nav = navigator.Navigator({}, hero_game)
+    hero_game._go("HeroDetailsUI")
+    hero_game.shown = "Ezili"
+    asked[1]["act"] = hero_game._home
+    with pytest.raises(navigator.Lost):
+        nav.pick_shown("Gwendolin")
+    assert not hero_game.bought and hero_game.hero["selected"] == "Psi"
+
+
+def test_the_user_picks_a_hero_whose_tile_is_not_known(hero_game, asked):
+    asked[1]["act"] = lambda: hero_game.hero.update(selected="Geraldo")
+    hero_game.hero["owned"].add("Geraldo")
+    navigator.Navigator({}, hero_game).choose_hero("Geraldo")
+    assert asked[0] == ["pick Geraldo and return home"]
+
+
 # -- the timed fallback, when the menu reader is broken -------------------------
 
 

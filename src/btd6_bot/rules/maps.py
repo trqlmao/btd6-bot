@@ -38,6 +38,16 @@ LEFT_ARROW = at(360, 560, MEDIUM)
 RIGHT_ARROW = at(2195, 560, MEDIUM)
 ARROWS = {"left": LEFT_ARROW, "right": RIGHT_ARROW}
 TILES = [at(x, y, LARGE) for y in (350, 760) for x in (714, 1280, 1845)]  # slots 0-5 of a page
+# The button on the home screen that opens the hero screen. None until it is
+# measured: the bot then asks the user to pick the hero.
+HEROES = None
+# The hero screen before any scrolling: its tiles, the heroes they show, and
+# the button that picks the hero shown. For a hero not owned that same button
+# is UNLOCK and spends monkey money.
+HERO_TILES = [at(x, y, SMALL) for y in (296, 552, 808, 1064) for x in (138, 339, 541)]
+HERO_ORDER = ("Quincy", "Gwendolin", "StrikerJones", "ObynGreenfoot", "Rosalia", "Benjamin",
+              "PatFusty", "CaptainChurchill", "Ezili", "Silas", "Etienne", "Sauda")  # fmt: skip
+HERO_SELECT = at(1486, 822, SMALL)
 # The round controls of a Sandbox match: the button that swaps shop and bloon
 # panel, and on the panel the round field and the button that sends the round.
 SANDBOX_PANEL = at(2323, 1365, SMALL)

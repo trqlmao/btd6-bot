@@ -108,3 +108,11 @@ def test_an_ability_takes_a_key_or_a_tower_and_name():
     for step in ({}, {"tower": "wizard"}, {"key": "1", "repeat": True}, {"key": "1", "tower": "wizard", "name": "x"}):
         with pytest.raises(strategy.Invalid, match="either key"):
             build([{"do": "ability", **step}])
+
+
+def test_a_strategy_can_name_its_hero():
+    data = {"map": "monkey_meadow", "difficulty": "easy", "mode": "deflation", "steps": [{"do": "start"}]}
+    assert strategy.parse("one", data).hero is None
+    assert strategy.parse("one", {**data, "hero": "Gwendolin"}).hero == "Gwendolin"
+    with pytest.raises(strategy.Invalid, match="hero"):
+        strategy.parse("one", {**data, "hero": 3})

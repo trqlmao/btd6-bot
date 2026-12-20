@@ -47,6 +47,7 @@ BROWSE_MOST = 3  # pages looked at on the way, at most
 LOAD_TIMEOUT = 45  # give up on a match that has not loaded after this long
 NOTICE_WAIT = 3  # after the load, how long a first-time panel may take to appear
 ATTEMPTS = 2  # tries at loading the right match before the session ends
+HERO_TIMEOUT = 3  # for a clicked hero to show, or to be picked
 HOME_TIMEOUT = 25  # not on the home screen after this long: ask the user
 RECOVERY_STEPS = 10  # clicks spent finding the way home before asking the user
 
@@ -56,10 +57,17 @@ DIFFICULTY_SELECT = "DifficultySelectUI"
 MODE_SELECT = "ModeSelectUI"
 PAUSE = "PauseScreenUI"
 HOTKEYS = "HotkeysUI"
+HERO_SCREEN = "HeroDetailsUI"
 VICTORY = "VictoryUI"
 DEFEAT = "DefeatUI"
 # Screens left with Escape, and the screen Escape leads to.
-BACK_TO = {MAP_SELECT: HOME, DIFFICULTY_SELECT: MAP_SELECT, MODE_SELECT: DIFFICULTY_SELECT, HOTKEYS: PAUSE}
+BACK_TO = {
+    MAP_SELECT: HOME,
+    DIFFICULTY_SELECT: MAP_SELECT,
+    MODE_SELECT: DIFFICULTY_SELECT,
+    HERO_SCREEN: HOME,
+    HOTKEYS: PAUSE,
+}
 # Screens left with their Home button.
 HOME_BUTTONS = {PAUSE: maps.PAUSE_HOME, VICTORY: maps.VICTORY_HOME, DEFEAT: maps.DEFEAT_HOME}
 OVERWRITE_TITLE = "Overwrite save?"
@@ -288,6 +296,67 @@ class Navigator:
             ui.detail(f"screenshot: {path}")
             reason = "unknown screen: take the game back to the home screen"
         inputs.summon(reason, self.at_home)
+
+    # -- heroes ---------------------------------------------------------------
+
+    def picked_hero(self):
+        """Return the id of the hero the next match gets, or None if unknown."""
+        return (self.read("heroes") or {}).get("selected")
+
+    def choose_hero(self, hero):
+        """From the home screen, make `hero` the one the next match gets, and come back.
+
+        The button that picks a hero buys one that is not owned, so it is only
+        pressed while memory says that `hero` is owned and the one shown.
+        """
+        heroes = self.read("heroes")
+        if heroes is None:
+            raise RuntimeError("Stopped: the heroes cannot be read, so the bot cannot tell which one is picked.")
+        if heroes["selected"] == hero:
+            return
+        if hero not in (heroes["owned"] or ()):
+            raise RuntimeError(f"Stopped: the strategy needs {hero}, which is not unlocked.")
+        if maps.HEROES is None or hero not in maps.HERO_ORDER:
+            inputs.summon(f"pick {hero} and return home", lambda: self.picked_hero() == hero and self.at_home())
+            return
+        try:
+            self.no_popup(self.look(), "home")
+            self.step(maps.HEROES, self.shows(HERO_SCREEN), "heroes", floor=min(SCREEN_SETTLE))
+            if not self.show_hero(hero):
+                self.stuck("hero", f"{hero} was not found on the hero screen")
+            self.pick_shown(hero)
+            self.step(BACK_KEY, self.shows(HOME), f"back-from-{HERO_SCREEN}")
+        except Lost as error:
+            if self.picked_hero() != hero:
+                raise RuntimeError(f"Stopped: {error}.") from None
+        ui.detail(f"hero {hero} picked")
+
+    def show_hero(self, hero):
+        """Click the tile of `hero`, then the others in sight, until it shows. Return whether it does."""
+        first = maps.HERO_ORDER.index(hero)
+        tiles = [maps.HERO_TILES[first], *maps.HERO_TILES[:first], *maps.HERO_TILES[first + 1 :]]
+        for tile in [None, *tiles]:
+            if tile is not None:
+                inputs.click(tile)
+            timeout = HERO_TIMEOUT if tile is tiles[0] else MENU_DELAY
+            if self.wait_for(lambda seen: self.read("hero_shown") == hero, timeout if tile else 0)[1]:
+                inputs.sleep(random.uniform(*HUMAN_BEAT), exact=True)
+                return True
+            if self.screen(self.look()) != HERO_SCREEN:
+                return False
+        return False
+
+    def pick_shown(self, hero):
+        """Press the button for the hero shown, once everything says that it is `hero` and owned."""
+        inputs.call_user("picking a hero")  # now, not between the check and the click
+        seen = self.look()
+        self.no_popup(seen, "hero")
+        owned = (self.read("heroes") or {}).get("owned") or ()
+        if not self.shows(HERO_SCREEN)(seen) or hero not in owned or self.read("hero_shown") != hero:
+            self.stuck("hero", f"the hero screen does not show {hero}")
+        inputs.click(maps.HERO_SELECT)
+        if not self.wait_for(lambda seen: self.picked_hero() == hero, HERO_TIMEOUT)[1]:
+            self.stuck("hero", f"{hero} could not be picked")
 
     # -- into a match ---------------------------------------------------------
 

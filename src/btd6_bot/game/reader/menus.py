@@ -24,6 +24,8 @@ MENU_CLASSES = {
 END_MENUS = ("VictoryUI", "DefeatUI")
 MONKEY_MONEY_LOOT = "MonkeyMoneyLoot"
 
+HERO_MENU = "HeroDetailsUI"  # its menuStack entry is a HeroScreenData
+
 # The managed component that carries a popup's texts.
 POPUP_CLASS = "Popup"
 POPUP_TEXTS = {"title": "title", "body": "body", "ok": "okText", "cancel": "cancelText"}
@@ -135,6 +137,15 @@ class MenuReader:
             return None
         tab, page = self.process.i32(tab), self.process.i32(page)
         return None if tab is None or page is None else {"tab": tab, "page": page}
+
+    @or_none
+    def hero_shown(self):
+        """Return the id of the hero the hero screen shows, or None when it is not open.
+
+        Shown is not picked: heroes()["selected"] is the one a match gets.
+        """
+        data = dict((self.menu() or {}).get("stack") or ()).get(HERO_MENU)
+        return self.process.string_field(data, "selectedHero") if data else None
 
     # -- popups ---------------------------------------------------------------
 
