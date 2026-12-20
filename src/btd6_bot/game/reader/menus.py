@@ -24,7 +24,7 @@ MENU_CLASSES = {
 END_MENUS = ("VictoryUI", "DefeatUI")
 MONKEY_MONEY_LOOT = "MonkeyMoneyLoot"
 
-HERO_MENU = "HeroDetailsUI"  # its menuStack entry is a HeroScreenData
+HERO_SCREEN_CLASS = "HeroUpgradeDetails"
 
 # The managed component that carries a popup's texts.
 POPUP_CLASS = "Popup"
@@ -142,10 +142,14 @@ class MenuReader:
     def hero_shown(self):
         """Return the id of the hero the hero screen shows, or None when it is not open.
 
-        Shown is not picked: heroes()["selected"] is the one a match gets.
+        Shown is not picked: heroes()["selected"] is the one a match gets. The
+        hero in the screen's menuStack entry is the one it opened with.
         """
-        data = dict((self.menu() or {}).get("stack") or ()).get(HERO_MENU)
-        return self.process.string_field(data, "selectedHero") if data else None
+        process = self.process
+        screen = process.follow(self._menu_manager(), "OnTransitioningChanged", "m_target", "gameMenu")
+        if not screen or process.class_name(screen) != HERO_SCREEN_CLASS:
+            return None
+        return process.string_field(screen, "<LastHeroShown>k__BackingField")
 
     # -- popups ---------------------------------------------------------------
 
